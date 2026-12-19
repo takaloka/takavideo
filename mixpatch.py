@@ -1,0 +1,27 @@
+def audio(s):
+ s=s.replace('function setPlay(p){if(p&&!total())return;',open('mix.js').read()+'\n'+open('voice.js').read()+"""
+function setPlay(p){
+ const request=++playRequest
+ if(p&&!total())return
+ if(!p)stopStem()
+ if(p&&voicePlan()){
+  audioGraph();AC?.resume?.().catch(()=>{})
+  const key=voicePlan().signature
+  if(!rec&&key!==stem?.signature&&key!==stemFailed){
+   const from=S.t
+   prepareStem().then(()=>{if(request===playRequest&&from===S.t&&!rec)setPlay(true)})
+   return
+  }
+ }
+ """)
+ s=s.replace('if(!p&&rec)stopRec(false);','if(p)startStem();if(!p&&rec)stopRec(false);')
+ s=s.replace('if(playing){S.t+=dt;', 'if(playing){S.t=stemTime(dt);')
+ s=s.replace('function syncPlayers(act,t){','function syncPlayers(act,t){\n followStem()')
+ s=s.replace('setVol(m,S.tracks[c.track].m?0:', 'setVol(m,stemRun?.ids.has(c.id)||S.tracks[c.track].m?0:')
+ s=s.replace("const type=$('format').value;FPS=", """if(voicePlan()){
+  await prepareStem()
+  if(voicePlan()?.signature!==stem?.signature)return say('Audio belum siap. Coba ekspor lagi.')
+ }
+ const type=$('format').value;FPS=""")
+ s=s.replace('rec.stopping=true;rec.cancel=cancel;', 'stopStem();rec.stopping=true;rec.cancel=cancel;')
+ return s

@@ -1,0 +1,93 @@
+// A single playback clock owns both preview windows and ordinary playback.
+let previewEnd=null
+function previewRange(from,to){
+ if(rec)return
+ if(playing)setPlay(false)
+ S.t=Math.max(0,from)
+ setPlay(true)
+ previewEnd=Math.min(total()-.00001,to)
+}
+const easeMix=x=>x*x*(3-2*x)
+function joinsAt(t){
+ const joins=[]
+ for(const a of S.clips){
+  if(!a.tr||!TR.includes(a.tr.n))continue
+  const e=a.start+a.dur
+  if(Math.abs(t-e)>.5)continue
+  const b=nextOf(a)
+  if(!b||![a,b].every(c=>isVis(c)||c.type==='gen'))continue
+  const d=Math.min(a.dur,b.dur,a.tr.d||.5),p=(t-e)/d+.5
+  if(p>=0&&p<1)joins.push({a,b,n:a.tr.n,p,lt:d*p})
+ }
+ return joins
+}
+function syncPlayers(act,t){
+ const assigned=new Map(act.filter(isAV).map(c=>[playerFor(c),c]))
+ // Stage the nearest incoming frame on an idle decoder.
+ const warm=new Map()
+ for(const c of S.clips){
+  if(c.start<=t||c.start>t+.9||!isAV(c))continue
+  const m=playerFor(c)
+  if(!assigned.has(m)&&(!warm.has(m)||warm.get(m).start>c.start))warm.set(m,c)
+ }
+ for(const m of [...Object.values(media),...players.values()]){
+  if(m.kind==='img')continue
+  const el=m.el,c=assigned.get(m),target=c||warm.get(m)
+  if(!playing||!c){if(!el.paused)el.pause()}
+  if(!target||el.readyState<1)continue
+  const lt=c?srcT(c,t):(target.in||0)
+  if(!el.seeking&&!(playing&&c&&el.ended&&lt>=el.duration-.04)&&Math.abs(el.currentTime-lt)>(playing&&c&&!el.paused ? .24:.018))el.currentTime=lt
+  if(!c)continue
+  if(AC&&!m.g)route(m)
+  setVol(m,S.tracks[c.track].m?0:clamp(c.vol??1,0,1))
+  setNr(m,clamp(+c.nr||0,0,1))
+  if(el.playbackRate!==sp(c))el.playbackRate=sp(c)
+  if(playing&&el.paused&&!el.ended)el.play().catch(()=>{})
+ }
+}
+function available(c){
+ if(!isVis(c)||media[c.src].kind==='img')return true
+ const v=playerFor(c).el
+ return !v.seeking&&v.readyState>=2
+}
+function paintClip(c,t){
+ const local=clamp(t,c.start,c.start+c.dur-.000001)
+ if(c.type==='gen'){scene(oc,c.sc,srcT(c,local));return}
+ const b=mbox(c,local)
+ if(b)drawClip(c,playerFor(c),b,local)
+}
+function paintTrack(c,t,j){
+ if(!j){paintClip(c,t);return}
+ const {a,b,n,p}=j,u=easeMix(p)
+ if(n==='Cross Dissolve'||n==='Wipe'){
+  if(!available(b)){paintClip(a,t);return}
+  if(!available(a)){paintClip(b,t);return}
+  paintClip(a,t)
+  oc.save()
+  if(n==='Wipe'){oc.beginPath();oc.rect(0,0,W*u,H);oc.clip()}
+  else oc.globalAlpha=u
+  paintClip(b,t);oc.restore();return
+ }
+ const strength=easeMix(1-Math.abs(p*2-1))
+ oc.save()
+ if(n==='Whip'||n==='Zoom punch'){
+  const offset=n==='Whip'?(p<.5?-1:1)*W*.12*strength:0
+  const scale=1+(n==='Whip' ? .34:.24)*strength
+  oc.translate(W/2+offset,H/2);oc.scale(scale,scale);oc.translate(-W/2,-H/2)
+  oc.filter='blur('+strength*Math.min(W,H)*.009+'px)'
+ }
+ paintClip(c,t)
+ if(n==='Flash'||n==='Dip hitam'){
+  oc.globalAlpha=strength;oc.fillStyle=n==='Flash'?'#fff':'#000';oc.fillRect(0,0,W,H)
+ }
+ oc.restore()
+}
+function render(){
+ const t=S.t,act=S.clips.filter(c=>t>=c.start&&t<c.start+c.dur)
+ const joins=joinsAt(t)
+ syncPlayers(act,t)
+ const vis=act.filter(c=>c.type==='gen'||isVis(c)).sort((a,b)=>b.track-a.track)
+ // Hold the last complete composite while the browser decodes a seek.
+ if(vis.some(c=>!available(c)))return false
+ oc.fillStyle='#000';oc.fillRect(0,0,W,H)
+ for(const c of vis)paintTrack(c,t,joins.find(j=>j.a===c||j.b===c))

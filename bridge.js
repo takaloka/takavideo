@@ -1,0 +1,102 @@
+let commandBusy=false,exportResult=null
+async function audioSample(src,start,duration){
+ const m=mInfo[src],file=localFiles[m.key]||await fileDB(m.key)
+ if(!file||file.size>1024**3)throw Error('Media tidak tersedia atau terlalu besar')
+ const rate=16000,ctx=new OfflineAudioContext(1,rate,rate)
+ const sound=await ctx.decodeAudioData(await file.arrayBuffer())
+ const offset=Math.round(start*rate),n=Math.min(sound.length-offset,Math.round(duration*rate))
+ if(n<1)throw Error('Waktu audio di luar sumber')
+ const wav=new Uint8Array(44+2*n),v=new DataView(wav.buffer)
+ const tag=(i,s)=>wav.set(new TextEncoder().encode(s),i)
+ tag(0,'RIFF');v.setUint32(4,wav.length-8,true);tag(8,'WAVEfmt ');v.setUint32(16,16,true)
+ v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true)
+ v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,n*2,true)
+ const channels=Array.from({length:sound.numberOfChannels},(_,i)=>sound.getChannelData(i))
+ for(let i=0;i<n;i++){
+  let a=0;for(const ch of channels)a+=ch[offset+i]
+  v.setInt16(44+2*i,Math.round(32767*clamp(a/channels.length,-1,1)),true)
+ }
+ let binary=''
+ for(let i=0;i<wav.length;i+=8192)binary+=String.fromCharCode(...wav.subarray(i,i+8192))
+ return btoa(binary)
+}
+async function runStudio(j){
+ const a=j.action,c=S.clips.find(x=>x.id===j.id)
+ if(j.revision!==revision||baseline!==project()||loading||rec||conflict||drag||tdrag||speechJob)throw Error('Editor berubah atau sedang digunakan')
+ if(a==='pause'){setPlay(false);return 'Dijeda'}
+ if(a==='listen')return {audio:await audioSample(j.src,j.time,j.duration),detail:'Cuplikan suara sumber'}
+ if(a==='transcribe'){
+  const count=speechTargets().length
+  if(!count)return 'Transkrip sudah tersedia'
+  await speechStart.onclick()
+  if(speechTargets().length)throw Error(speechNote.textContent||'Transkripsi belum lengkap')
+  return 'Transkrip lokal selesai'
+ }
+ if(a==='backup'){$('backup').click();return 'Unduhan JSON diminta'}
+ if(a==='fit'){fitClips();return 'Timeline disesuaikan'}
+ if(a==='zoom'){zoom(j.zoom);return 'Skala '+S.pps}
+ if(playing)setPlay(false)
+ if(a==='undo'||a==='redo'){
+  if(!(a==='undo'?undo:redo).length)throw Error('Riwayat kosong')
+  if(a==='undo')doUndo();else doRedo()
+  return 'Riwayat diterapkan'
+ }
+ if(a==='beats'){
+  const beats=await getBeats(c.src)
+  if(!beats||!beats.length||!S.clips.includes(c)||baseline!==project())throw Error('Ketukan tidak tersedia atau proyek berubah')
+  const times=beats.filter(t=>t>=c.in&&t<c.in+c.dur*sp(c)).map(t=>c.start+(t-c.in)/sp(c))
+  if(!times.length)throw Error('Ketukan tidak terdeteksi')
+  save();for(const t of times)if(!S.markers.some(m=>Math.abs(m.t-t)<.05))S.markers.push({id:'k'+crypto.randomUUID(),t,label:BEAT})
+  S.markers.sort((a,b)=>a.t-b.t);draw();return 'Ketukan ditandai'
+ }
+ if(a==='export'){
+  if(document.hidden)throw Error('Tab Studio perlu aktif untuk ekspor')
+  const f=[...$('format').options].find(x=>!j.format||x.value.startsWith('video/'+j.format))
+  if(!f)throw Error('Format tidak didukung')
+  $('format').value=f.value;$('rate').value=j.fps||30;$('resolution').value=j.resolution||1080
+  exportResult=null
+  try{await exportVideo()}catch(e){stopRec(true);throw e}
+  while(rec)await sleep(300)
+  if(!exportResult)throw Error(toast.textContent||'Ekspor tidak selesai')
+  return 'Hasil ekspor · '+exportResult
+ }
+ if(!['play','frame','seek'].includes(a))throw Error('Perintah tidak valid')
+ if(j.time!=null)S.t=j.time
+ if(c)sel=c.id
+ if(a==='frame')sel=null
+ upd();draw();insp();render()
+ if(a==='play'){setPlay(true);return 'Pemutaran diminta'}
+ if(a==='frame'){
+  const end=Date.now()+6000
+  if(S.clips.some(x=>x.type==='media'&&x.start<=S.t&&x.start+x.dur>S.t&&!media[x.src]))throw Error('Media belum terhubung')
+  while(render()===false){if(Date.now()>end)throw Error('Frame belum tersedia');await sleep(40)}
+  if(S.t!==j.time||playing||baseline!==project())throw Error('Pratinjau berubah')
+  const canvas=document.createElement('canvas'),ratio=Math.min(1,800/Math.max(cv.width,cv.height))
+  canvas.width=Math.round(cv.width*ratio);canvas.height=Math.round(cv.height*ratio)
+  canvas.getContext('2d').drawImage(cv,0,0,canvas.width,canvas.height)
+  return {detail:'Pratinjau pada '+S.t,image:canvas.toDataURL('image/jpeg',.84).split(',')[1]}
+ }
+ return 'Posisi '+S.t
+}
+async function commandTick(){
+ if(commandBusy||finishPending||writingFile||!ready||updating||conflict||loading||rec||speechJob||drag||tdrag||beatBusy||project()!==baseline||document.querySelector('dialog[open]')||document.activeElement?.matches('input,select'))return
+ commandBusy=true
+ let interval
+ try{
+  const {job}=await post('/browser',{type:'poll',revision,available:Object.keys(media),hasMedia:!!Object.keys(media).length})
+  if(!job)return
+  const report=(state,payload)=>post('/browser',{token:job.token,state,...payload})
+  interval=setInterval(()=>report('running',{detail:rec?'Ekspor '+rec.pct+'%':speechJob?speechNote.textContent:'Memproses'}).catch(()=>{}),18000)
+  let result
+  try{
+   result=await runStudio(job)
+   if(['undo','redo','transcribe','beats'].includes(job.action)){
+    for(let n=0;n<25&&!conflict&&(updating||project()!==baseline);n++){await sync();await sleep(180)}
+    if(conflict||project()!==baseline)throw Error('Belum tersimpan')
+   }
+  }catch(e){clearInterval(interval);await report('failed',{detail:e.message});return}
+  clearInterval(interval)
+  await report('done',typeof result==='string'?{detail:result}:result)
+ }catch{}finally{clearInterval(interval);commandBusy=false}
+}
+setInterval(commandTick,4000)

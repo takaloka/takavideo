@@ -1,0 +1,97 @@
+/* Editor video — generated from tokens.json */
+:root, [data-theme="dark"] {
+  --surface: #1f1e1d; /* Latar halaman, timeline dan baris toolbar. Teks di atasnya: ink atau ink-muted. */
+  --surface-raised: #262624; /* Panel melayang: popover, bilah teks, bilah klip, toast. */
+  --track: #2a2a28; /* Isi jalur timeline di belakang klip. */
+  --line: #30302e; /* Garis pemisah antara area (misalnya di atas timeline). */
+  --border: #3a3936; /* Tepi panel melayang, pemisah vertikal di toolbar, rel slider. */
+  --hover: #ffffff0f; /* Latar tombol ikon saat disorot atau menunya terbuka, dan latar baris menu yang disorot. */
+  --ink: #f0eee6; /* Teks utama, ikon aktif, playhead, thumb slider. Kontras 14:1 di surface. */
+  --ink-muted: #9c9a92; /* Ikon diam, label kecil, judul bagian menu, angka penggaris. Kontras 6,6:1 di surface dan 6,1:1 di surface-raised. */
+  --clip: #acdcec; /* Identitas editor: klip efek dan transisi, tepi klip video, gagang pemotong, fokus keyboard. */
+  --on-clip: #163a47; /* Teks dan ikon di atas warna clip. */
+  --clip-media: #2b4f5c; /* Latar klip video sebelum gambar mininya muncul. Teks di atasnya: ink. */
+  --clip-audio: #2f5a3c; /* Latar klip audio. Teks di atasnya: ink. */
+  --clip-text: #f1dc8f; /* Klip teks di timeline. Teks di atasnya: on-clip-text. */
+  --on-clip-text: #3d3208; /* Teks dan ikon di atas clip-text. */
+  --marker: #7fd1c7; /* Penanda marker di penggaris waktu. */
+  --muted-track: #e0806a; /* Ikon speaker jalur yang dibisukan. Satu-satunya warna peringatan. */
+  --stage: #000000; /* Kanvas pratinjau video. */
+  --shadow-pop: 0 10px 30px #00000088; /* Popover menu. */
+  --shadow-float: 0 8px 24px #00000070; /* Bilah melayang dan toast. */
+}
+:root {
+  --space-0: 1px; /* Jarak antar tombol ikon di toolbar utama. */
+  --space-1: 2px; /* Jarak antar tombol di bilah melayang. */
+  --space-2: 4px; /* Padding jalur timeline (atas-bawah), jarak klip ke tepi jalur. */
+  --space-3: 6px; /* Jarak antar grup di baris kontrol. */
+  --space-4: 8px; /* Padding kiri-kanan baris menu, jarak bulatan warna. */
+  --space-5: 10px; /* Padding kiri-kanan baris toolbar dan tombol berteks. */
+  --space-6: 12px; /* Jarak panel melayang dari tepi atas pratinjau. */
+  --space-8: 20px; /* Padding area pratinjau. */
+  --radius-sm: 6px; /* Klip timeline, jalur, baris menu. */
+  --radius-md: 8px; /* Tombol ikon, kolom input. */
+  --radius-lg: 10px; /* Bilah melayang dan toast. */
+  --radius-xl: 12px; /* Popover menu. */
+  --radius-full: 50%; /* Bulatan warna teks dan thumb slider. */
+  --icon: 18px; /* Semua ikon toolbar. Di dalam menu 15px, di klip 13px. */
+  --icon-button: 34px; /* Tombol ikon di toolbar utama (30px di layar di bawah 520px). */
+  --icon-button-compact: 30px; /* Tombol dan kolom di dalam bilah melayang. */
+  --track-height: 44px; /* Tinggi satu jalur timeline. */
+  --clip-height: 36px; /* Tinggi klip di dalam jalur. */
+  --menu-row: 34px; /* Tinggi minimum baris menu popover. */
+  --swatch: 14px; /* Bulatan pilihan warna teks. */
+  --separator: 18px; /* Tinggi garis pemisah vertikal di toolbar. */
+  --icon-stroke: 1.7; /* Tebal garis setiap ikon, di semua ukuran. */
+  --hairline: 1px; /* Tepi panel, pemisah, playhead. */
+  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, Menlo, monospace;
+  --text-label: 500 13px/18px var(--font-sans); /* Tombol berteks (16:9, Biasa, 1x), label di bilah melayang. */
+  --text-menu-item: 400 13px/18px var(--font-sans); /* Baris menu popover, isi toast, kolom teks. */
+  --text-menu-heading: 500 11px/14px var(--font-sans); /* Judul bagian di dalam popover, warna ink-muted. */
+  --text-clip-label: 500 11px/14px var(--font-sans); /* Nama klip di timeline. */
+  --text-timecode: 500 13px/18px var(--font-mono); /* Waktu playhead dan durasi total (00:03:00 | 00:25:00). */
+  --text-ruler: 400 10px/12px var(--font-mono); /* Angka di penggaris waktu, warna ink-muted. */
+}
+.label {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.menu-item {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.menu-heading {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.clip-label {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.timecode {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.ruler {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 12px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
