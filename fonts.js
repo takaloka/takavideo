@@ -52,8 +52,90 @@ function ensureFace(face){
  FONT_JOBS.set(face.k,job)
  return job
 }
-function faceReady(face){
- return ensureFace(face).then(()=>document.fonts?document.fonts.load(face.w+' 40px '+face.f):null).catch(()=>null)
+function textAlignOf(c){return c?.align==='left'||c?.align==='right'?c.align:'center'}
+function textWeight(c,face){
+ if(!c?.bold)return face.w
+ return face.w>=700?900:700
+}
+function textFaceCss(c,face,px,italic){
+ return `${italic||c?.italic?'italic ':''}${textWeight(c,face)} ${px}px ${face.f}`
+}
+function textEdges(align,x,width){
+ if(align==='left')return {l:x,r:x+width}
+ if(align==='right')return {l:x-width,r:x}
+ return {l:x-width/2,r:x+width/2}
+}
+function styleHref(face,c){
+ if(!face?.g||(!c?.bold&&!c?.italic))return ''
+ const weight=textWeight(c,face),ital=c.italic?1:0
+ return 'https://fonts.googleapis.com/css2?family='+face.k.replace(/ /g,'+')+(ital?':ital,wght@1,'+weight:':wght@'+weight)+'&display=swap'
+}
+function styleFace(face,c){
+ const href=styleHref(face,c)
+ if(!href)return Promise.resolve()
+ const id='gf-style-'+face.k.replace(/[^A-Za-z0-9]+/g,'-')+'-'+(c.bold?'b':'')+(c.italic?'i':'')
+ let link=document.getElementById(id)
+ if(link?.dataset.ready)return Promise.resolve()
+ return new Promise(resolve=>{
+  if(!link){
+   link=document.createElement('link')
+   link.id=id;link.rel='stylesheet';link.href=href
+   document.head.append(link)
+  }
+  const done=()=>{link.dataset.ready='1';resolve()}
+  link.addEventListener('load',done,{once:true})
+  link.addEventListener('error',()=>resolve(),{once:true})
+  if(link.sheet)done()
+ })
+}
+function faceReady(face,style){
+ const italic=style?.italic?'italic ':''
+ const weight=style?textWeight(style,face):face.w
+ return ensureFace(face).then(()=>styleFace(face,style)).then(()=>document.fonts?document.fonts.load(italic+weight+' 40px '+face.f):null).catch(()=>null)
+}
+function textInk(g,text,x,y,align,fs,baseline){
+ const metrics=g.measureText(text),width=metrics.width
+ let left=x
+ if(align==='center')left=x-width/2
+ else if(align==='right'||align==='end')left=x-width
+ const ascent=metrics.actualBoundingBoxAscent||fs*(baseline==='middle'?.5:.78)
+ const descent=metrics.actualBoundingBoxDescent||fs*.22
+ return {width,left,ascent,descent,top:y-ascent,bottom:y+descent}
+}
+function paintTextPlate(g,c,text,x,y,fs,align,baseline){
+ if(!c.bg)return
+ const ink=textInk(g,text,x,y,align,fs,baseline),padX=fs*.22,padY=fs*.12
+ g.save()
+ g.shadowColor='transparent';g.shadowBlur=0;g.shadowOffsetY=0
+ g.fillStyle=c.bg
+ g.fillRect(ink.left-padX,ink.top-padY,ink.width+padX*2,Math.max(fs*.7,ink.bottom-ink.top)+padY*2)
+ g.restore()
+}
+function paintTextMarks(g,c,text,x,y,fs,align,baseline){
+ if(!c.under&&!c.strike)return
+ const ink=textInk(g,text,x,y,align,fs,baseline)
+ g.save()
+ g.shadowColor='transparent';g.shadowBlur=0;g.shadowOffsetY=0
+ g.strokeStyle=g.fillStyle
+ g.lineWidth=Math.max(1,fs*.055)
+ g.beginPath()
+ if(c.under){
+  const uy=baseline==='middle'?ink.bottom+fs*.06:y+Math.max(fs*.1,ink.descent+fs*.04)
+  g.moveTo(ink.left,uy);g.lineTo(ink.left+ink.width,uy)
+ }
+ if(c.strike){
+  const sy=baseline==='middle'?y:y-ink.ascent*.38
+  g.moveTo(ink.left,sy);g.lineTo(ink.left+ink.width,sy)
+ }
+ g.stroke()
+ g.restore()
+}
+function paintTextRun(g,c,text,x,y,fs,align,baseline){
+ align=align||textAlignOf(c)
+ paintTextPlate(g,c,text,x,y,fs,align,baseline)
+ g.textAlign=align
+ g.fillText(text,x,y)
+ paintTextMarks(g,c,text,x,y,fs,align,baseline)
 }
 function watchFonts(root){
  fontWatch?.disconnect()

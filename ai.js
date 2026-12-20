@@ -2,7 +2,7 @@
 function controlGuide(){
  return {
   tool:'edit_clips',usage:'Use steps [{op:"set",id:"c2",settings:{...}}]. Target one clip at a time. Read the actual IDs first. Pass dryRun:true for a simulation. With older clients put previewOnly:true in the first set settings. Repeat without simulation to commit at the same revision. Steps run in order.',
-  controls:'rot degrees, x/y normalized center .5, zm scale 1=100%, vol/op/nr 0..1, fadeIn/fadeOut/ainDur/aoutDur seconds. adj and crop patch individual fields. null clears a setting. For animated properties edit the key or clear its automation first.',
+  controls:'rot degrees, x/y normalized center .5, zm scale 1=100%, vol/op/nr 0..1, fadeIn/fadeOut/ainDur/aoutDur seconds. Text style: bold, italic, under, strike booleans, bg hex, align left/center/right. adj and crop patch individual fields. null clears a setting. For animated properties edit the key or clear its automation first.',
   mask:'mask circle/rrect/linear/mirror/star/heart, ms scale, mx/my offsets relative to video, mr degrees, mf feather, invertMask boolean. unlockMask:true enables mw/mh multipliers. radius 0..1 for rrect. mask:null resets mask and its keys.',
   color:'settings.adj accepts tp,tint,sa,ev,br,ct,hi,sh,whites,blacks,brilliance,vignette (-1..1), sharp,clarity,grain,fade (0..1). settings.autoColor = {mode:"autoAdjust"|"colorMatch"|"colorCorrect",enabled:true,intensity:0.8,ref:"c3"}. Match requires another visual clip ID. Uses available source samples within clip, no guess if missing. Keyframe intensity with mode name. Disable to preserve manual values.',
   keyframe:'settings.keyframe = {action:"upsert",property:"zm",time:2,value:1.2,easing:"smooth"}. Absolute timeline seconds, nearest local frame at 30 fps. Text clips keyframe sz, x, and y. Other actions move (to), delete, ease (easing), clear (entire property). Easing linear/smooth/in/out applies to outgoing interval. Default volume linear, other smooth. Keys stored [fraction,value,easing], neighbours outside clip preserve trims.',
@@ -58,7 +58,7 @@ function patchClip(p,c,settings){
  const s={...settings},kind=p.media[c.src]?.kind
  delete s.previewOnly;delete s.probe
  const media=c.type==='media'
- const fields='in start dur track vol fadeIn fadeOut joinMs gainDb nr op sp x y sz zm col ff flt adj crop ain aout ainDur aoutDur tr bl mask ck name rot'.split(' ').concat(maskFields)
+ const fields='in start dur track vol fadeIn fadeOut joinMs gainDb nr op sp x y sz zm col ff bold italic under strike bg align flt adj crop ain aout ainDur aoutDur tr bl mask ck name rot'.split(' ').concat(maskFields)
  function compatible(k){
   if(k==='vol')requireEdit(media&&kind!=='img','Klip tidak memiliki audio')
   else if(k==='sz')requireEdit(c.type==='text','Ukuran keyframe hanya untuk teks')
@@ -79,7 +79,7 @@ function patchClip(p,c,settings){
   if(s.curve!=null){
    const {name,points=speedProfiles[name]}=s.curve
    requireEdit(Object.hasOwn(speedProfiles,name)&&Array.isArray(points)&&points.length===5&&points.every(v=>Number.isFinite(v)&&v>=.25&&v<=3),'Gunakan preset valid atau lima titik 0.25–3')
-   requireEdit(name==='Custom'||points.every((v,i)=>v===speedProfiles[name][i]),'Gunakan Custom untuk titik manual')
+   requireEdit(name==='Custom'||points.every((v,i)=>v===speedProfiles[name][i]),'Gunakan Kustom untuk titik manual')
    Object.assign(c,speedShape(length,name,points))
   }else{
    const v=s.sp??1
@@ -108,6 +108,10 @@ function patchClip(p,c,settings){
   if(v!==null&&k==='flt')requireEdit(['hangat','sejuk','film','vivid','bw','pudar'].includes(v),'Filter tidak dikenal')
   if(v!==null&&k==='col')requireEdit(typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v),'Warna tidak valid')
   if(v!==null&&k==='ff')requireEdit(typeof v==='string'&&(['biasa','anton','bebas','playfair','pacifico','mono'].includes(v)||/^[A-Za-z0-9][A-Za-z0-9 +\-]{0,79}$/.test(v)),'Font tidak dikenal')
+  if(['bold','italic','under','strike','bg','align'].includes(k))requireEdit(c.type==='text','Gaya teks hanya untuk klip teks')
+  if(v!==null&&['bold','italic','under','strike'].includes(k))requireEdit(typeof v==='boolean','Gaya teks tidak valid')
+  if(v!==null&&k==='bg')requireEdit(typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v),'Warna latar tidak valid')
+  if(v!==null&&k==='align')requireEdit(['left','center','right'].includes(v),'Perataan tidak valid')
   if(media&&['rot','mask','zm','op','bl','adj','crop','ck','flt',...maskFields].includes(k))compatible(k)
   requireEdit(!c.keys?.[k],'Properti '+k+' memakai keyframe. Edit titik atau clear dahulu.')
   if(k==='adj'||k==='crop'){

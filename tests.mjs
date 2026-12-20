@@ -51,6 +51,16 @@ for(const n of ['Cross Dissolve','Dip hitam','Wipe','Whip','Zoom punch','Flash']
  assert.deepEqual((await current()).project.clips,clips)
 }
 console.log('Six transitions persisted and reloaded')
+{
+ const before=await current()
+ assert.ok(!(await call('edit_timeline',{revision:before.revision,clips:before.project.clips.map(c=>c.id===edits[0].id?{...c,tr:{n:'Whip',d:.4,tune:{dir:'r',blur:140,slide:80}}}:c)})).isError)
+ assert.deepEqual((await current()).project.clips.find(c=>c.id===edits[0].id).tr,{n:'Whip',d:.4,tune:{dir:'r',blur:140,slide:80}})
+ const saved=await current()
+ assert.ok((await call('edit_timeline',{revision:saved.revision,clips:saved.project.clips.map(c=>c.id===edits[0].id?{...c,tr:{n:'Whip',d:.4,tune:{amt:40}}}:c)})).isError)
+ assert.ok((await call('edit_timeline',{revision:saved.revision,clips:saved.project.clips.map(c=>c.id===edits[0].id?{...c,tr:{n:'Flash',d:.4,tune:{amt:140}}}:c)})).isError)
+ assert.ok(!(await call('edit_timeline',{revision:saved.revision,clips:saved.project.clips.map(c=>c.id===edits[0].id?{...c,tr:{n:'Cross Dissolve',d:.3}}:c)})).isError)
+ console.log('Transition tune values persist and reject foreign or out-of-range settings')
+}
 const dialogProject={...project,tracks:[{k:'video',m:false},{k:'video',m:false}],markers:[{t:2,label:'mid'},{t:4,label:'after'}],media:{m1:{...project.media.m1,dur:12,words:[[1,2,'Aku'],[3,5,'eh'],[5,6,'suka'],[7,9,'baca.']]}},clips:[{...project.clips[0],in:1,sp:2,track:1},{...project.clips[0],id:'c3',start:.5,dur:3,in:2,vol:0}]}
 assert.equal((await req('/project',{project:dialogProject,revision:(await current()).revision})).status,200)
 const d=JSON.parse((await call('read_dialogue')).content[0].text)
@@ -620,11 +630,22 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
  assert.equal((await req('/project',{project,revision:'0'},user)).status,200)
  assert.equal((await req('/project',{project:{...project,clips:[{...clip,ff:'Bad"Font'}]},revision:'1'},user)).status,400)
  assert.equal((await req('/project',{project:{...project,clips:[{...clip,col:'red'}]},revision:'1'},user)).status,400)
+ const fontRevision=JSON.parse(await (await req('/project',null,user)).text()).revision
+ assert.equal((await req('/project',{project:{...project,clips:[{...clip,bold:true,italic:true,under:true,strike:true,bg:'#112233',align:'left'}]},revision:fontRevision},user)).status,200)
+ const styledRevision=JSON.parse(await (await req('/project',null,user)).text()).revision
+ assert.equal((await req('/project',{project:{...project,clips:[{...clip,align:'justify'}]},revision:styledRevision},user)).status,400)
+ assert.equal((await req('/project',{project:{...project,clips:[{...clip,bg:'black'}]},revision:styledRevision},user)).status,400)
+ assert.equal((await req('/project',{project:{...project,clips:[{...clip,bold:'yes'}]},revision:styledRevision},user)).status,400)
  const fontCall=async(name,args)=>(await (await req('/mcp',{id:1,method:'tools/call',params:{name,arguments:args}},user)).json()).result
  const revision=JSON.parse((await fontCall('read_timeline',{})).content[0].text).revision
  assert.ok(!(await fontCall('edit_clips',{revision,steps:[{op:'set',id:'c9',settings:{ff:'Playfair Display',col:'#f4a261'}}]})).isError)
+ const styled=JSON.parse((await fontCall('read_timeline',{})).content[0].text)
+ assert.ok(!(await fontCall('edit_clips',{revision:styled.revision,steps:[{op:'set',id:'c9',settings:{bold:true,italic:true,under:true,strike:true,bg:'#224466',align:'right'}}]})).isError)
+ const savedStyle=JSON.parse((await fontCall('read_timeline',{})).content[0].text).project.clips.find(c=>c.id==='c9')
+ assert.equal(savedStyle.bold,true);assert.equal(savedStyle.italic,true);assert.equal(savedStyle.under,true);assert.equal(savedStyle.strike,true);assert.equal(savedStyle.bg,'#224466');assert.equal(savedStyle.align,'right')
  const next=JSON.parse((await fontCall('read_timeline',{})).content[0].text).revision
  assert.ok((await fontCall('edit_clips',{revision:next,steps:[{op:'set',id:'c9',settings:{ff:'Nope<script>'}}]})).isError)
+ assert.ok((await fontCall('edit_clips',{revision:next,steps:[{op:'set',id:'c9',settings:{align:'justify'}}]})).isError)
  console.log('Custom text color and Google Fonts family names accepted, unsafe values rejected')
 }
 {
@@ -796,8 +817,8 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
  // and the preview starts lying about what clicking it will do.
  assert.ok(updated.includes('function composeFx(ctx,cv,off,W,H,fx,clock)'))
  assert.ok(updated.includes(' composeFx(ctx,cv,off,W,H,fx,S.t);'))
- assert.ok(playback.includes('function composeTransition(oc,W,H,n,p,paintA,paintB,paintCurrent)'))
- assert.match(playback,/function paintTrack\(c,t,j\)\{[\s\S]*composeTransition\(oc,W,H,n,p,/)
+ assert.ok(playback.includes('function composeTransition(oc,W,H,n,p,paintA,paintB,paintCurrent,tr)'))
+ assert.match(playback,/function paintTrack\(c,t,j\)\{[\s\S]*composeTransition\(oc,W,H,n,p,[\s\S]*tr\)/)
  assert.ok(panel.includes('composeFx(')&&panel.includes('composeTransition('))
  // The panel must stay ignorant of individual effects: tiles are built from the
  // menu, so adding an effect gives it a preview with no further work.
@@ -836,11 +857,18 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
  for(const [tab,items] of [['Teks',styles.map(s=>s.name)],['Efek',editor.match(/const FX=\[(.*?)\]/)[1].replaceAll("'","").split(',')],['Transisi',editor.match(/const TR=\[(.*?)\]/)[1].replaceAll("'","").split(',')]]){
   assert.deepEqual(Object.values(JSON.parse(groups[1])[tab]).flat().sort(),items.sort(),tab+' category coverage')
  }
- assert.ok(panel.includes("'Buat subtitle'")&&!/speechImport|speechSource|speechFile|Impor subtitle/.test(editor),'One subtitle action without file import')
+ assert.ok(readFileSync('updated.html','utf8').includes('id="bSubs"')&&readFileSync('speech.js','utf8').includes("$('bSubs').onclick=()=>createSubtitles($('bSubs'))")&&!panel.includes("'Subtitle'")&&!/speechImport|speechSource|speechFile|Impor subtitle/.test(editor),'Subtitle creation stays on the timeline, without a library tab')
  assert.ok(!panel.includes("Subtitle:['Subtitle','Teks','Animasi']")&&panel.includes("c.type==='text'?'Teks'"),'Caption clips use the Text inspector tabs')
- assert.ok(panel.includes("keyed(place,'Ukuran','sz'")&&panel.includes("keyButtons(place.previousSibling,c,keys,'Transformasi'")&&!panel.includes("Tanpa zoom"),'Text transform uses the same keyframe controls')
- assert.ok(panel.includes("iconAction(line,'Buka transkrip','transcript'")&&panel.includes("iconAction(styleLine,'Tekankan kata pilihan','emphasize'")&&!panel.includes('quietAction'),'Caption and word actions are icon buttons on the right')
- assert.ok(panel.includes("group(c.name,c.tune?['tune']:[])")&&panel.includes("range(time,'Durasi',c.dur")&&!panel.includes("group('Efek visual')"),'Effect properties tune the timeline effect and use the shared duration control')
+ assert.ok(panel.includes("keyed(place,'Ukuran','sz'")&&panel.includes("keyButtons(placeHead,c,keys,'Transformasi'")&&!panel.includes("Tanpa zoom"),'Text transform uses the same keyframe controls')
+ assert.ok(panel.includes("iconAction(line,'Buka dialog','transcript'")&&panel.includes("iconAction(styleLine,'Tekankan kata pilihan','emphasize'")&&!panel.includes('quietAction'),'Caption and word actions are icon buttons on the right')
+ assert.ok(panel.includes("flatGroup('Transformasi'")&&panel.includes("flatGroup('Pangkas'")&&panel.includes("flatGroup('Campuran'")&&panel.includes("flatGroup('Chroma key'")&&panel.includes("flatGroup('Bentuk'")&&panel.includes('panelSides'),'Video and image properties use the flat text panel sections')
+ assert.ok(panel.includes("flatGroup('Volume'")&&panel.includes("textSplit('Redam bising'")&&panel.includes("flatGroup('Kecepatan normal'")&&panel.includes("textSplit('Preset'")&&panel.includes("flatGroup(title,fields)")&&panel.includes("['fadeIn','Masuk'],['fadeOut','Keluar']")&&panel.includes("'Laju'")&&panel.includes("'Kurva'")&&panel.includes("hi:'Sorotan'")&&panel.includes("vignette:'Vinyet'")&&!panel.includes("'Fade in'")&&!panel.includes("'Speed'")&&!panel.includes("group('Volume'")&&!panel.includes("group('Kecepatan normal'")&&!panel.includes("group('Preset'"),'Audio, speed and color properties use the flat text panel sections')
+ assert.ok(panel.includes("flatGroup('Proyek aktif'")&&panel.includes("flatGroup('Media belum terhubung'")&&!panel.includes("group('Proyek aktif'")&&!panel.includes("group('Media belum terhubung'"),'Project and missing-media panels use the flat text panel sections')
+ assert.ok(panel.includes("iconAction(p.head,'Ambil dari pratinjau','eyedrop'")&&panel.includes("keyAlign")&&panel.includes("maskAlign")&&!panel.includes("panelButton(p,'Ambil dari pratinjau'"),'Chroma preview pick is an icon beside the color dropdown')
+ assert.ok(panel.includes("textRow('Gaya'")&&panel.includes("textRow('Perataan'")&&panel.includes("textSplit('Efek teks'")&&panel.includes("textSplit('Jenis huruf'")&&panel.includes("'fontSize','Ukuran huruf'")&&panel.includes("textSplit('Latar teks'")&&panel.includes("alignLeft")&&panel.includes("'Rata kiri'")&&!panel.includes("['left','Kiri']")&&panel.includes("textSplit('Warna'")&&panel.includes("'Tanpa latar'")&&panel.includes('noneSwatch')&&!panel.includes("choices(latar,[['','Tanpa latar']]")&&panel.includes("textarea','copyField'"),'Text properties include style, icon alignment and background')
+ assert.ok(readFileSync('updated.html','utf8').includes('paintTextMarks(')&&readFileSync('kinetic.js','utf8').includes('textFaceCss('),'Styled text is painted on titles, captions and motion text')
+ assert.ok(panel.includes("flatGroup(c.name,c.tune?['tune']:[])")&&panel.includes("const time=flatGroup('Durasi')")&&panel.includes("range(time,'Durasi',c.dur")&&!panel.includes("group(c.name")&&!panel.includes("group('Durasi')")&&!panel.includes("group('Efek visual')"),'Effect properties tune the timeline effect and use the shared duration control')
+ assert.ok(panel.includes('flatGroup(c.tr.n)')&&panel.includes("textSplit('Sambungan')")&&panel.includes('TR_TUNE[c.tr.n]')&&panel.includes("range(time,'Durasi',c.tr.d")&&!panel.includes('group(c.tr.n)')&&!panel.includes('Kembali ke klip')&&!panel.includes("choices(p,[['','Tidak ada'],...TR"),'Transition properties tune the selected transition and use the shared duration control')
  const source=readFileSync('speech.js','utf8')
  const fn=source.match(/function subtitleSources\(p\)\{[\s\S]*?\n\}/)
  assert.ok(fn)
@@ -887,9 +915,11 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
  console.log('Kinetic captions: eight styles, timed accents, camera, regeneration and invalid choices passed')
  const built=readFileSync('editor.html','utf8')
  assert.ok(built.includes('function kineticLayout('),'Canvas needs a shared typography layout')
- const {kineticLayout,paintKinetic,cameraScale}=Function('textFont','motionFocus',readFileSync('kinetic.js','utf8')+';return {kineticLayout,paintKinetic,cameraScale}')(k=>({f:k||'sans',w:700}),()=>2)
+ const textPaint=readFileSync('fonts.js','utf8')
+ const textHelpers=textPaint.slice(textPaint.indexOf('function textAlignOf'),textPaint.indexOf('function watchFonts'))
+ const {kineticLayout,paintKinetic,cameraScale}=Function('textFont','motionFocus',textHelpers+'\n'+readFileSync('kinetic.js','utf8')+';return {kineticLayout,paintKinetic,cameraScale}')(k=>({f:k||'sans',w:700}),()=>2)
  const draws=[]
- const g={measureText:s=>({width:s.length*parseFloat(g.font.match(/[\d.]+px/)[0])*.6}),save(){},restore(){},translate(...v){draws.push(v)},rotate(){},scale(...v){draws.push(v)},fillText(...v){draws.push([this.fillStyle,this.globalAlpha,...v])},strokeText(){}}
+ const g={measureText:s=>({width:s.length*parseFloat(g.font.match(/[\d.]+px/)[0])*.6}),save(){},restore(){},translate(...v){draws.push(v)},rotate(){},scale(...v){draws.push(v)},fillText(...v){draws.push([this.fillStyle,this.globalAlpha,...v])},strokeText(){},fillRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){}}
  for(const motion of ['Editorial','Punch','Keynote','Highlight','Minimal','Impact','Dynamic','Cinematic']){
   const c={motion,type:'text',name:'yang paling penting itu konsisten',focusWord:2,dur:2,start:0,camera:true}
   const b=kineticLayout(g,c,540,960)
@@ -915,7 +945,7 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
   assert.ok(c.name.length<=26&&c.dur<=2.801&&c.y<=.75)
   if(i)assert.ok(Math.abs(pieces[i-1].start+pieces[i-1].dur-c.start)<1e-6)
  }
- const layout=Function('textFont',readFileSync('dialog.js','utf8')+'\n'+readFileSync('kinetic.js','utf8')+';return captionLayout')(()=>({f:'sans',w:600}))
+ const layout=Function('textFont',textHelpers+'\n'+readFileSync('dialog.js','utf8')+'\n'+readFileSync('kinetic.js','utf8')+';return captionLayout')(()=>({f:'sans',w:600}))
  for(const [w,h] of [[1080,1920],[1920,1080],[1080,1080]]){
   const legacy={name:phraseText,start:0,dur:11,y:.81,sz:.057}
   const boxes=[0,3,6,9,10.99].map(t=>layout(g,legacy,w,h,t))
@@ -929,4 +959,60 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
   for(const b of boxes)assert.ok(b.lines.length<=2&&b.l>=w*.09&&b.r<=w*.91&&b.b<=h*.79)
  }
  console.log('Long Whisper segments and existing captions stay inside the safe area')
+}
+{
+ const panel=readFileSync('inspector.js','utf8')
+ assert.ok(!panel.includes("'Lacak'")&&!panel.includes("sub==='Lacak'")&&!panel.includes('paintTrackPanel('))
+ const built=readFileSync('editor.html','utf8')
+ assert.ok(!built.includes('function runTrack(')&&!built.includes('function frameFollow(')&&!built.includes('/tracker.js')&&!built.includes('id=\'bTrack\''))
+ assert.equal((await req('/tracker.js')).status,403)
+ const before=await current()
+ const clip=before.project.clips.find(c=>c.type==='media'&&before.project.media[c.src]?.kind==='vid')
+ assert.ok(clip)
+ const tracked={...clip,follow:{subject:'face',apply:'frame',before:{keys:{x:[[0,.5,'smooth']]}},box:[.2,.2,.3,.3]}}
+ assert.ok(!(await call('edit_timeline',{revision:before.revision,clips:before.project.clips.map(c=>c.id===clip.id?tracked:c)})).isError)
+ assert.equal((await current()).project.clips.find(c=>c.id===clip.id).follow,undefined)
+ assert.ok(!(await call('edit_timeline',{revision:(await current()).revision,clips:before.project.clips})).isError)
+ console.log('Tracking tab, tracker route and saved follow state are gone')
+}
+{
+ const math=readFileSync('stabmath.js','utf8')
+ const api=Function(math+';return {stabShift,stabTrajectory,stabSmooth,stabCorrect,stabAt,stabScale,stabFit,stabTimes}')()
+ const w=96,h=72,prev=new Uint8Array(w*h),next=new Uint8Array(w*h)
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)prev[y*w+x]=(x*13+y*7+(x*y)%17)%220
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)next[y*w+x]=x>=4&&y>=3?prev[(y-3)*w+(x-4)]:0
+ const shift=api.stabShift(prev,next,w,h)
+ assert.ok(shift.ok&&Math.abs(shift.dx-4)<.6&&Math.abs(shift.dy-3)<.6)
+ const raw=api.stabTrajectory([{dx:0,dy:0,rot:0},{dx:6,dy:-2,rot:0},{dx:-5,dy:3,rot:0},{dx:4,dy:-1,rot:0},{dx:-3,dy:1,rot:0}])
+ const smooth=api.stabSmooth(raw,2)
+ const corrected=api.stabCorrect(raw,smooth)
+ const rough=raw.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p.x-raw[i].x,p.y-raw[i].y),0)
+ const calm=corrected.slice(1).reduce((sum,p,i)=>sum+Math.hypot((raw[i+1].x+p.x)-(raw[i].x+corrected[i].x),(raw[i+1].y+p.y)-(raw[i].y+corrected[i].y)),0)
+ assert.ok(calm<rough)
+ const path=corrected.map((p,i)=>[i/(corrected.length-1),p.x,p.y,p.rot])
+ const mid=api.stabAt(path,.5)
+ assert.ok(Number.isFinite(mid.x)&&Number.isFinite(mid.y))
+ const box={cx:500,cy:250,w:1000,h:500,l:0,t:0}
+ const rect={l:0,t:0,r:1000,b:500}
+ assert.equal(api.stabScale(box,0,0,0,rect),1)
+ const grown=api.stabScale(box,18,0,0,rect)
+ assert.ok(grown>1.03&&grown<1.08)
+ const fitted=api.stabFit(box,{x:80,y:0,rot:0},rect,1.05)
+ assert.ok(fitted.held&&Math.abs(fitted.x)<80)
+ assert.ok(api.stabTimes(2).length>8&&api.stabTimes(2).at(-1)<2)
+ assert.ok(api.stabTimes(3).length>=80)
+ const built=readFileSync('editor.html','utf8')
+ assert.ok(built.includes('function runStab(')&&built.includes('function stabShift(')&&built.includes('paintStabPanel('))
+ assert.ok(built.includes('target+.001')&&built.includes('lt+.001')&&built.includes('function stabShown(')&&built.includes('function stabSource(')&&built.includes('requestVideoFrameCallback'))
+ assert.ok(built.includes('playing&&c&&!el.paused ? .24:.018')&&!built.includes('!locked ? .24:.018'))
+ const before=await current()
+ const clip=before.project.clips.find(c=>c.type==='media'&&before.project.media[c.src]?.kind==='vid')
+ assert.ok(clip)
+ const stabilized={...clip,stab:{on:true,sig:'0|5|1|',aw:96,ah:72,path:[[0,0,0,0],[1,-2,1,0.01]]}}
+ assert.ok(!(await call('edit_timeline',{revision:before.revision,clips:before.project.clips.map(c=>c.id===clip.id?stabilized:c)})).isError)
+ assert.equal((await current()).project.clips.find(c=>c.id===clip.id).stab.on,true)
+ const bad=await current()
+ assert.ok((await call('edit_timeline',{revision:bad.revision,clips:bad.project.clips.map(c=>c.id===clip.id?{...stabilized,stab:{on:true,sig:'x',aw:96,ah:72,path:[[0,0,0,0]]}}:c)})).isError)
+ assert.ok(!(await call('edit_timeline',{revision:(await current()).revision,clips:before.project.clips})).isError)
+ console.log('Stabilization math, cover scale and saved toggle passed')
 }

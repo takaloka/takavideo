@@ -1,5 +1,5 @@
 const gradeBusy=new WeakMap()
-const gradeLabels={autoAdjust:'Auto Adjust',colorMatch:'Color Match',colorCorrect:'Color Correction'}
+const gradeLabels={autoAdjust:'Sesuaikan otomatis',colorMatch:'Samakan warna',colorCorrect:'Koreksi warna'}
 const gradeRefs=c=>S.clips.filter(x=>x!==c&&x.type==='media'&&isVis(x)&&media[x.src])
 function gradeSignature(c){return JSON.stringify([c.src,c.in,c.dur,c.sp,c.curve,c.crop,mInfo[c.src]?.key])}
 async function analyzeColor(c){
@@ -55,22 +55,25 @@ function gradePanel(body,c,{keyed,dropdown,change,repaint}){
  }
  for(const k of autoModes){
   const label=gradeLabels[k],g=c.grades?.[k],on=!!g?.enabled
-  const p=elementAt(body,'div','fields switchFields gradeBlock')
+  const head=elementAt(body,'div','textSplit')
+  elementAt(head,'span','',label)
+  const note=elementAt(head,'span','stabNote','Menganalisis…')
+  note.hidden=task?.k!==k
   const matching=k==='colorMatch'
   const ref=matching?(refs.find(x=>x.id===(task?.ref||g?.ref))||preferred):null
-  const b=panelButton(p,label,()=>{
+  const b=panelButton(head,'',()=>{
    if(task?.k===k){gradeBusy.delete(c);repaint();return}
    if(on){change(()=>setGrade(c,k,false));return}
    if(matching&&!ref){say('Tambahkan satu klip video atau gambar lain sebagai acuan.');return}
    analyze(k,ref)
   })
-  b.classList.remove('studioAction')
-  b.setAttribute('role','switch');b.setAttribute('aria-checked',String(on))
+  b.setAttribute('role','switch');b.setAttribute('aria-checked',String(on));b.setAttribute('aria-label',label)
   if(task){
    b.disabled=task.k!==k
-   if(task.k===k){b.textContent=label+' · Menganalisis…';b.setAttribute('aria-busy','true')}
+   if(task.k===k)b.setAttribute('aria-busy','true')
   }
   if(!on||task?.k===k)continue
+  const p=elementAt(body,'div','fields textBlock flatFields gradeBlock')
   if(matching){
    const options=refs.map(x=>[x.id,fmt(x.start)+' · '+x.name])
    if(!refs.some(x=>x.id===g.ref))options.unshift(['','Acuan tidak tersedia'])

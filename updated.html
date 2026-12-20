@@ -48,7 +48,7 @@ body.rec .bar>.grp,body.rec .tl,body.rec #cv{pointer-events:none;opacity:.45}
 #tcol button:focus-visible{outline:2px solid var(--clip);outline-offset:2px}
 #file{position:absolute;opacity:0;width:1px;height:1px}
 </style>
-<section id="stage"><canvas id="cv" width="1280" height="720" aria-label="Pratinjau video"></canvas><div id="tbar" hidden><input id="tin" aria-label="Isi teks" maxlength="60"><span class="sep"></span><div id="tcol" role="group" aria-label="Warna teks"></div><span class="sep"></span><button id="bFf" class="ic t" aria-label="Jenis huruf" title="Jenis huruf" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 19 9 5l5 14M6 14h6M17 19v-7M14.5 12h5"/></svg><span id="ffL">Biasa</span></button><span class="sep"></span><button id="bAniT" class="ic" aria-label="Animasi" title="Animasi" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 8h5M3 12h4M3 16h5"/><circle cx="15" cy="12" r="6"/></svg></button></div><div id="ffM" class="pop" role="menu" hidden></div><div id="cbar" hidden><label id="volW" title="Volume"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg><input id="vol" type="range" min="0" max="100" step="1" aria-label="Volume klip"><span id="volL">100%</span></label><span class="sep" id="spdS"></span><button id="bSpd" class="ic t" aria-label="Kecepatan klip" title="Kecepatan" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4.5 16a8 8 0 1 1 15 0"/><path d="m12 13 4-4"/></svg><span id="spdL">1x</span></button><button id="bNr" class="ic" aria-label="Kurangi kebisingan" title="Kurangi kebisingan" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 10v4M8 6v12M12 9v6M16 5v14M20 10v4"/></svg></button><button id="bBeat" class="ic" aria-label="Tandai ketukan" title="Tandai ketukan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 21 10 3h4l4 18z"/><path d="m12 15 6-8"/></svg></button><span class="sep"></span><button id="bAdj" class="ic" aria-label="Sesuaikan" title="Sesuaikan" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button><button id="bFlt" class="ic" aria-label="Filter" title="Filter" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8.5" r="5.5"/><circle cx="8.5" cy="15" r="5.5"/><circle cx="15.5" cy="15" r="5.5"/></svg></button><button id="bAni" class="ic" aria-label="Animasi" title="Animasi" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 8h5M3 12h4M3 16h5"/><circle cx="15" cy="12" r="6"/></svg></button><button id="bCrop" class="ic" aria-label="Pangkas" title="Pangkas" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 3v14h14M3 7h14v14"/></svg></button><span class="sep" id="lyS"></span><button id="bBl" class="ic" aria-label="Mode campur" title="Mode campur" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m12 4 9 5-9 5-9-5z"/><path d="m3 14 9 5 9-5"/></svg></button><button id="bMask" class="ic" aria-label="Masker" title="Masker" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="16" height="16" rx="2"/><circle cx="12" cy="12" r="4.5"/></svg></button><button id="bKey" class="ic" aria-label="Chroma key" title="Chroma key" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M19 5a2.1 2.1 0 0 0-3 0l-2 2 3 3 2-2a2.1 2.1 0 0 0 0-3zM14 7l-8 8-1 4 4-1 8-8"/></svg></button><span class="sep"></span><button id="bRep" class="ic" aria-label="Ganti media" title="Ganti media"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 10a8 8 0 0 1 14-4.5L20 7M20 3v4h-4M20 14a8 8 0 0 1-14 4.5L4 17M4 21v-4h4"/></svg></button><button id="bExt" class="ic" aria-label="Ekstrak audio" title="Ekstrak audio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></button><button id="bFit" class="ic" aria-label="Pas layar" title="Pas layar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div><div id="spdM" class="pop" role="menu" hidden></div><div id="adjM" class="pop" hidden></div><div id="fltM" class="pop" role="menu" hidden></div><div id="aniM" class="pop" role="menu" hidden></div><div id="cropM" class="pop" hidden></div><div id="blM" class="pop" role="menu" hidden></div><div id="maskM" class="pop" hidden></div><div id="keyM" class="pop" hidden></div><div id="nrM" class="pop" hidden></div><div id="toast" role="status" hidden></div></section><div id="trM" class="pop" role="menu" hidden></div>
+<section id="stage"><canvas id="cv" width="1280" height="720" aria-label="Pratinjau video"></canvas><div id="tbar" hidden><input id="tin" aria-label="Isi teks" maxlength="60"><span class="sep"></span><div id="tstyle" role="group" aria-label="Gaya teks"><button type="button" data-style="bold" aria-label="Tebal" title="Tebal">B</button><button type="button" data-style="under" aria-label="Garis bawah" title="Garis bawah">U</button><button type="button" data-style="italic" aria-label="Miring" title="Miring">I</button><button type="button" data-style="strike" aria-label="Coret" title="Coret">S</button></div><span class="sep"></span><div id="talign" role="group" aria-label="Perataan"><button type="button" data-align="left" aria-label="Rata kiri" title="Rata kiri"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="6" width="16" height="2" rx="1"/><rect x="4" y="11" width="10" height="2" rx="1"/><rect x="4" y="16" width="16" height="2" rx="1"/></svg></button><button type="button" data-align="center" aria-label="Rata tengah" title="Rata tengah"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="6" width="16" height="2" rx="1"/><rect x="7" y="11" width="10" height="2" rx="1"/><rect x="4" y="16" width="16" height="2" rx="1"/></svg></button><button type="button" data-align="right" aria-label="Rata kanan" title="Rata kanan"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="6" width="16" height="2" rx="1"/><rect x="10" y="11" width="10" height="2" rx="1"/><rect x="4" y="16" width="16" height="2" rx="1"/></svg></button></div><span class="sep"></span><button type="button" id="tbgOff" class="noneSwatch" aria-label="Tanpa latar" title="Tanpa latar" aria-pressed="true"></button><button type="button" id="tbg" aria-label="Latar teks" title="Latar teks" aria-haspopup="dialog" aria-expanded="false" aria-controls="textColorMenu">Latar</button><span class="sep"></span><div id="tcol" role="group" aria-label="Warna teks"></div><span class="sep"></span><button id="bFf" class="ic t" aria-label="Jenis huruf" title="Jenis huruf" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 19 9 5l5 14M6 14h6M17 19v-7M14.5 12h5"/></svg><span id="ffL">Biasa</span></button><span class="sep"></span><button id="bAniT" class="ic" aria-label="Animasi" title="Animasi" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 8h5M3 12h4M3 16h5"/><circle cx="15" cy="12" r="6"/></svg></button></div><div id="ffM" class="pop" role="menu" hidden></div><div id="cbar" hidden><label id="volW" title="Volume"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg><input id="vol" type="range" min="0" max="100" step="1" aria-label="Volume klip"><span id="volL">100%</span></label><span class="sep" id="spdS"></span><button id="bSpd" class="ic t" aria-label="Kecepatan klip" title="Kecepatan" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4.5 16a8 8 0 1 1 15 0"/><path d="m12 13 4-4"/></svg><span id="spdL">1x</span></button><button id="bNr" class="ic" aria-label="Kurangi kebisingan" title="Kurangi kebisingan" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 10v4M8 6v12M12 9v6M16 5v14M20 10v4"/></svg></button><button id="bBeat" class="ic" aria-label="Tandai ketukan" title="Tandai ketukan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 21 10 3h4l4 18z"/><path d="m12 15 6-8"/></svg></button><span class="sep"></span><button id="bAdj" class="ic" aria-label="Sesuaikan" title="Sesuaikan" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button><button id="bFlt" class="ic" aria-label="Filter" title="Filter" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8.5" r="5.5"/><circle cx="8.5" cy="15" r="5.5"/><circle cx="15.5" cy="15" r="5.5"/></svg></button><button id="bAni" class="ic" aria-label="Animasi" title="Animasi" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 8h5M3 12h4M3 16h5"/><circle cx="15" cy="12" r="6"/></svg></button><button id="bCrop" class="ic" aria-label="Pangkas" title="Pangkas" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 3v14h14M3 7h14v14"/></svg></button><span class="sep" id="lyS"></span><button id="bBl" class="ic" aria-label="Mode campur" title="Mode campur" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m12 4 9 5-9 5-9-5z"/><path d="m3 14 9 5 9-5"/></svg></button><button id="bMask" class="ic" aria-label="Masker" title="Masker" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="16" height="16" rx="2"/><circle cx="12" cy="12" r="4.5"/></svg></button><button id="bKey" class="ic" aria-label="Chroma key" title="Chroma key" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M19 5a2.1 2.1 0 0 0-3 0l-2 2 3 3 2-2a2.1 2.1 0 0 0 0-3zM14 7l-8 8-1 4 4-1 8-8"/></svg></button><span class="sep"></span><button id="bRep" class="ic" aria-label="Ganti media" title="Ganti media"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 10a8 8 0 0 1 14-4.5L20 7M20 3v4h-4M20 14a8 8 0 0 1-14 4.5L4 17M4 21v-4h4"/></svg></button><button id="bExt" class="ic" aria-label="Ekstrak audio" title="Ekstrak audio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></button><button id="bFit" class="ic" aria-label="Pas layar" title="Pas layar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div><div id="spdM" class="pop" role="menu" hidden></div><div id="adjM" class="pop" hidden></div><div id="fltM" class="pop" role="menu" hidden></div><div id="aniM" class="pop" role="menu" hidden></div><div id="cropM" class="pop" hidden></div><div id="blM" class="pop" role="menu" hidden></div><div id="maskM" class="pop" hidden></div><div id="keyM" class="pop" hidden></div><div id="nrM" class="pop" hidden></div><div id="toast" role="status" hidden></div></section><div id="trM" class="pop" role="menu" hidden></div>
 
 <style>
 .bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;padding:2px 12px 6px;position:relative}
@@ -90,6 +90,7 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
     <button id="bSelL" class="ic wide" aria-label="Pilih semua di kiri playhead" title="Pilih ke kiri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20 5v14M16 12H4M8 8l-4 4 4 4"/></svg></button>
     <button id="bSelR" class="ic wide" aria-label="Pilih semua di kanan playhead" title="Pilih ke kanan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 5v14M8 12h12M16 8l4 4-4 4"/></svg></button>
     <button id="bDup" class="ic wide" aria-label="Duplikat klip (Ctrl+D)" title="Duplikat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
+    <button id="bSubs" class="ic" aria-label="Buat subtitle" title="Buat subtitle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 11h4M13 11h4M7 15h10"/></svg></button>
   </div>
   <div class="mid"><button id="bPlay" class="ic" aria-label="Putar"></button><div id="time"></div></div>
   <div class="grp r">
@@ -182,8 +183,18 @@ function zoomWave(p,peak){
  return Math.sin(clamp(u,0,1)*Math.PI/2)**2
 }
 const TR=['Cross Dissolve','Dip hitam','Wipe','Whip','Zoom punch','Flash'];
+const TR_TUNE={
+ 'Cross Dissolve':{tune:[]},
+ 'Dip hitam':{tune:[['amt','Intensitas',100,0,100,'%']]},
+ Wipe:{dir:[['l','Dari kiri'],['r','Dari kanan'],['u','Dari atas'],['d','Dari bawah']],tune:[]},
+ Whip:{dir:[['l','Ke kiri'],['r','Ke kanan']],tune:[['blur','Blur',100,0,200,'%'],['slide','Geser',100,0,200,'%']]},
+ 'Zoom punch':{tune:[['amt','Kekuatan',100,0,200,'%'],['blur','Blur',100,0,200,'%']]},
+ Flash:{tune:[['amt','Intensitas',100,0,100,'%']]}
+};
+function trTune(tr,key,fallback){const v=tr?.tune?.[key];return Number.isFinite(v)?v:fallback}
+function trDir(tr){const dirs=TR_TUNE[tr?.n]?.dir;if(!dirs)return '';const v=tr?.tune?.dir;return dirs.some(([k])=>k===v)?v:dirs[0][0]}
 const assetGroups={
- "Teks":{"Judul":["Judul","Sorotan"],"Cerita":["Kutipan","Catatan"],"Label":["Lokasi","Nama"]},
+ "Teks":{"Pembuka":["Judul pembuka","Ajakan"],"Bicara":["Subtitle bicara","Kutipan"],"Keterangan":["Nama orang","Lokasi atau waktu","Angka"]},
  "Efek":{"Gerak":["Retro Shake","Glitch","Zoom"],"Cahaya":["Diamond","Cahaya bocor","Kilau"],"Warna":["Play Day","Fade"]},
  "Transisi":{"Gerak":["Wipe","Whip","Zoom punch"],"Pudar":["Cross Dissolve","Dip hitam"],"Cahaya":["Flash"]}
 }
@@ -342,7 +353,7 @@ function draw(){
   const wv=m&&m.wave&&m.kind!=='img'?`url(${c.curve?curveWave(c,m):m.wave})`:'',ws=wv?`;background-size:${(c.curve?c.dur:m.dur/sp(c))*pps}px 16px${m.thumb?',auto 100%':''};background-position:${c.curve?0:-(c.in/sp(c))*pps}px 100%${m.thumb?',0 0':''};background-repeat:no-repeat${m.thumb?',repeat-x':''}`:'';
   const bg=c.type==='gen'?`background:${SC[c.sc].g}`:m&&(m.thumb||wv)?`background-color:${m.kind==='aud'?'#2f5a3c':'#2b4f5c'};background-image:${[wv,m.thumb?`url(${m.thumb})`:''].filter(Boolean).join(',')}${ws}`:m?.kind==='aud'?'background:#2f5a3c':c.type==='media'?'background:#2b4f5c':'';
   const ic=c.type==='fx'?I.wand:c.type==='text'?I.t:m?.kind==='aud'?I.note:'';
-  const lbl=c.name+(c.curve?' · '+c.curve.name:sp(c)!==1?` · ${sp(c)}x`:'')+(c.type==='media'&&!media[c.src]?' · impor file ini lagi':'');
+  const lbl=c.name+(c.curve?' · '+speedCurveLabel(c.curve.name):sp(c)!==1?` · ${sp(c)}x`:'')+(c.type==='media'&&!media[c.src]?' · impor file ini lagi':'');
   const on=sel===c.id||grp.has(c.id);
   return `<div class="clip ${c.type==='gen'||c.type==='media'?'media':c.type} ${on?'sel':''}" role="button" tabindex="${clipTab(c)}" aria-pressed="${on}" aria-label="${esc(lbl)}" data-id="${c.id}" style="left:${GUT+c.start*pps}px;width:${Math.max(18,c.dur*pps)}px;top:${c.track*RH+4}px;${bg}"><span class="h" data-h="l">‹</span><span class="lb">${ic}${esc(lbl)}</span><span class="h" data-h="r">›</span></div>${keyMarks(c)}`;
  }).join('');
@@ -357,12 +368,13 @@ function draw(){
 function insp(){
  const c=S.clips.find(c=>c.id===sel),tin=$('tin');
  $('bDup').disabled=!c;$('bDel').disabled=!c&&!grp.size;{const tg=targets();$('bSplit').disabled=$('bQ').disabled=$('bW').disabled=!tg.length}$('bUndo').disabled=!undo.length;$('bRedo').disabled=!redo.length;
+ const editingTr=typeof transitionId!=='undefined'&&transitionId&&c?.tr;$('bDel').setAttribute('aria-label',editingTr?'Hapus transisi (Delete)':'Hapus klip (Delete), Shift+Delete hapus dan rapatkan');$('bDel').title=editingTr?'Hapus transisi (Delete)':'Hapus (Delete) · Shift+Delete: hapus dan rapatkan';
  const md=c&&c.type==='media'&&media[c.src];$('cbar').hidden=!md;
  if(md){const av=md.kind!=='img';$('volW').hidden=$('spdS').hidden=$('bSpd').hidden=$('bNr').hidden=!av;$('bFit').hidden=md.kind==='aud';for(const i of['bAdj','bFlt','bCrop','bBl','bMask','bKey','lyS'])$(i).hidden=md.kind==='aud';$('bAni').hidden=md.kind==='aud';
   if(document.activeElement!==$('vol')){const v=Math.round((c.vol??1)*100);$('vol').value=v;$('volL').textContent=v+'%'}
   $('spdL').textContent=sp(c)+'x';for(const b of $('spdM').querySelectorAll('[data-v]'))b.setAttribute('aria-checked',+b.dataset.v===sp(c));$('bFit').disabled=c.x==null&&c.y==null&&c.zm==null}
  const tx=c&&c.type==='text';$('tbar').hidden=!tx;
- if(tx){const hex=colorHex(c.col);for(const b of $('tcol').querySelectorAll('[data-c]'))b.setAttribute('aria-pressed',hex===b.dataset.c);paintCustomSwatch($('tcustom'),hex);const F=textFont(c.ff);$('ffL').textContent=F.n;for(const b of $('ffM').querySelectorAll('[data-f]'))b.setAttribute('aria-checked',b.dataset.f===F.k)}
+ if(tx){const hex=colorHex(c.col);for(const b of $('tcol').querySelectorAll('[data-c]'))b.setAttribute('aria-pressed',hex===b.dataset.c);paintCustomSwatch($('tcustom'),hex);const F=textFont(c.ff);$('ffL').textContent=F.n;for(const b of $('ffM').querySelectorAll('[data-f]'))b.setAttribute('aria-checked',b.dataset.f===F.k);for(const b of $('tstyle').querySelectorAll('[data-style]'))b.setAttribute('aria-pressed',String(!!c[b.dataset.style]));const align=c.align||(c.motion?'':'center');for(const b of $('talign').querySelectorAll('[data-align]'))b.setAttribute('aria-pressed',String(b.dataset.align===align));$('tbg').setAttribute('aria-pressed',String(!!c.bg));$('tbg').style.setProperty('--swatch-fill',c.bg||'');$('tbgOff').setAttribute('aria-pressed',String(!c.bg))}
  if(tx&&document.activeElement!==tin)tin.value=c.name;
 }
 function editText(input,c){
@@ -376,6 +388,10 @@ $('tcol').innerHTML=TC.map(o=>`<button data-c="${o.c}" style="background:${o.c}"
 const ffM=$('ffM'),bFf=$('bFf');pops.push([ffM,bFf]);bFf.onclick=e=>{e.stopPropagation();if(ffM.hidden)fillFontMenu();showMenu(ffM.hidden,ffM);if(!ffM.hidden)$('ffQ')?.focus()};
 $('tcol').addEventListener('click',e=>{const b=e.target.closest('[data-c]'),c=S.clips.find(c=>c.id===sel);if(!b||!c||c.type!=='text')return;save();c.col=b.dataset.c;insp();render()});
 $('tcustom').onclick=e=>{e.stopPropagation();const c=S.clips.find(c=>c.id===sel);if(!c||c.type!=='text')return;openColorMenu($('tcustom'),colorHex(c.col),k=>c.col=k)};
+$('tstyle').onclick=e=>{const b=e.target.closest('[data-style]'),c=S.clips.find(c=>c.id===sel);if(!b||!c||c.type!=='text')return;save();const k=b.dataset.style;if(c[k])delete c[k];else c[k]=true;insp();render()};
+$('talign').onclick=e=>{const b=e.target.closest('[data-align]'),c=S.clips.find(c=>c.id===sel);if(!b||!c||c.type!=='text')return;save();if(b.dataset.align==='center'&&!c.motion)delete c.align;else c.align=b.dataset.align;insp();render()};
+$('tbg').onclick=e=>{e.stopPropagation();const c=S.clips.find(c=>c.id===sel);if(!c||c.type!=='text')return;openColorMenu($('tbg'),c.bg||'#111111',k=>c.bg=k)};
+$('tbgOff').onclick=()=>{const c=S.clips.find(c=>c.id===sel);if(!c||c.type!=='text'||!c.bg)return;save();delete c.bg;insp();render()};
 ffM.addEventListener('pointerdown',e=>e.stopPropagation());
 ffM.addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;showMenu(false);const c=S.clips.find(c=>c.id===sel);if(!c||c.type!=='text'||(c.ff||'biasa')===b.dataset.f)return;save();c.ff=b.dataset.f;insp();render()});
 const spdM=$('spdM'),bSpd=$('bSpd');pops.push([spdM,bSpd]);
@@ -497,7 +513,7 @@ function upd(){
   button.setAttribute('aria-label',label)
  }
 }
-function edges(skip){const e=[0,S.t];for(const c of S.clips)if(c.id!==skip)e.push(c.start,c.start+c.dur);for(const m of S.markers||[])e.push(m.t);return e}
+function edges(skip){const ids=skip instanceof Set?skip:skip?new Set([skip]):null,e=[0,S.t];for(const c of S.clips)if(!ids||!ids.has(c.id))e.push(c.start,c.start+c.dur);for(const m of S.markers||[])e.push(m.t);return e}
 function snapV(v,skip){const th=8/S.pps;let b=v,d=th;for(const e of edges(skip)){const k=Math.abs(e-v);if(k<d){d=k;b=e}}return b}
 
 lay.addEventListener('keydown',e=>{
@@ -521,10 +537,13 @@ lay.addEventListener('pointerdown',e=>{if(e.button===2||(e.ctrlKey&&e.button===0
  const sp=e.target.closest('.spk');
  if(sp){const t=S.tracks[+sp.dataset.i];t.m=!t.m;draw();render();return}
  const el=e.target.closest('.clip');
- grp.clear();
- if(!el){sel=null;draw();render();return}
- const c=S.clips.find(x=>x.id===el.dataset.id);sel=c.id;
- showMenu(false);drag={c,h:e.target.dataset.h||'m',x:e.clientX,y:e.clientY,o:{...c},snap:JSON.stringify(S.clips),moved:false};
+ if(!el){grp.clear();sel=null;draw();render();return}
+ const c=S.clips.find(x=>x.id===el.dataset.id);if(!c)return;
+ if(!grp.has(c.id))grp.clear();
+ sel=c.id;
+ const h=e.target.dataset.h||'m';
+ const group=h==='m'&&grp.size>1?S.clips.filter(x=>grp.has(x.id)||x.id===c.id).map(x=>({c:x,start:x.start})):null;
+ showMenu(false);drag={c,h,x:e.clientX,y:e.clientY,o:{...c},snap:JSON.stringify(S.clips),moved:false,group};
  e.preventDefault();draw();render();
 });
 addEventListener('pointermove',e=>{
@@ -534,7 +553,15 @@ addEventListener('pointermove',e=>{
  if(!drag.moved&&Math.abs(dx)+Math.abs(e.clientY-drag.y)<4)return;
  drag.moved=true;const dt=dx/S.pps;
  const vd=isAV(c)?media[c.src].dur:Infinity;
- if(h==='m'){
+ if(h==='m'&&drag.group){
+  const ids=new Set(drag.group.map(g=>g.c.id));
+  let s=Math.max(0,o.start+dt);const a=snapV(s,ids),b=snapV(s+o.dur,ids)-o.dur;
+  s=Math.abs(a-s)<=Math.abs(b-s)?a:b;
+  let delta=Math.max(0,s)-o.start;
+  const earliest=Math.min(...drag.group.map(g=>g.start));
+  if(earliest+delta<0)delta=-earliest;
+  for(const g of drag.group)g.c.start=+Math.max(0,g.start+delta).toFixed(3);
+ }else if(h==='m'){
   let s=Math.max(0,o.start+dt);const a=snapV(s,c.id),b=snapV(s+o.dur,c.id)-o.dur;
   s=Math.abs(a-s)<=Math.abs(b-s)?a:b;c.start=Math.max(0,+s.toFixed(3));
   const r=lay.getBoundingClientRect(),row=Math.floor((e.clientY-r.top)/RH),k0=kindOf(c),mine=S.tracks.map((t,i)=>t.k===k0?i:-1).filter(i=>i>=0);
@@ -568,6 +595,7 @@ function setPlay(p){
 }
 $('bPlay').onclick=()=>rec?stopRec(true):togglePlayback();
 function del(rip){
+ if(typeof transitionId!=='undefined'&&transitionId){const c=S.clips.find(x=>x.id===transitionId);if(c?.tr){save();delete c.tr;transitionId=null;draw();render();return}}
  const ids=grp.size?new Set(grp):sel?new Set([sel]):null;if(!ids)return;save();
  const gone=S.clips.filter(c=>ids.has(c.id));S.clips=S.clips.filter(c=>!ids.has(c.id));
  if(rip)for(const c of gone.sort((a,b)=>b.start-a.start))ripple(c.track,c.start+c.dur,c.dur);
@@ -665,7 +693,7 @@ function mbox(c,t=S.t){c=keyedClip(c,t);const m=media[c.src],el=m.el,img=m.kind=
  return{s,cx,cy,w:bw,h:bh,l:cx-bw/2,t:cy-bh/2,vl:Math.max(0,cx-bw/2),vt:Math.max(0,cy-bh/2),vr:Math.min(W,cx+bw/2),vb:Math.min(H,cy+bh/2)}}
 /* ---------- look of one clip: adjust, filter, crop, opacity, in/out animation ---------- */
 const FLT={hangat:{n:'Hangat',f:'saturate(1.15) sepia(.12)',tp:.35},sejuk:{n:'Sejuk',f:'saturate(1.05)',tp:-.4},film:{n:'Film',f:'contrast(.9) saturate(.85) sepia(.2)',tp:.1},
- vivid:{n:'Vivid',f:'saturate(1.5) contrast(1.1)',tp:0},bw:{n:'Hitam putih',f:'grayscale(1) contrast(1.1)',tp:0},pudar:{n:'Pudar',f:'contrast(.8) brightness(1.08) saturate(.7)',tp:0}};
+ vivid:{n:'Cerah',f:'saturate(1.5) contrast(1.1)',tp:0},bw:{n:'Hitam putih',f:'grayscale(1) contrast(1.1)',tp:0},pudar:{n:'Pudar',f:'contrast(.8) brightness(1.08) saturate(.7)',tp:0}};
 const ANI={fade:'Fade',geser:'Geser',naik:'Naik',zoom:'Zoom',putar:'Putar'};
 const sc=document.createElement('canvas'),sx=sc.getContext('2d');
 /* chroma key: pixels close to the key colour (by hue, not brightness) become see-through */
@@ -689,9 +717,10 @@ function looks(c){const a=gradeValues(c),f=FLT[c.flt],p=[];
  if(f)p.push(f.f);if(a.br)p.push(`brightness(${1+a.br*.5})`);if(a.ct)p.push(`contrast(${1+a.ct*.5})`);if(a.sa)p.push(`saturate(${Math.max(0,1+a.sa)})`);
  return{grade:a,f:p.join(' ')||'none',tp:clamp((a.tp||0)+(f?f.tp:0),-1,1)}}
 function drawClip(c,m,b,t){c=keyedClip(c,t);
+ if(typeof stabDraw==='function')b=stabDraw(c,b,t,m);
  const el=m.el,img=m.kind==='img',w=img?el.naturalWidth:el.videoWidth,h=img?el.naturalHeight:el.videoHeight,k=c.crop||{};
  const cl=clamp(k.l||0,0,.45),cr=clamp(k.r||0,0,.45),ct=clamp(k.t||0,0,.45),cb=clamp(k.b||0,0,.45),A=anim(c,t),L=looks(c),op=clamp(c.op??1,0,1)*A.a;
- if(op<=0)return;A.rot+=(c.rot||0)*Math.PI/180;
+ if(op<=0)return;A.rot+=(c.rot||0)*Math.PI/180;if(b.stabRot)A.rot+=b.stabRot;
  if(sc.width!==W||sc.height!==H){sc.width=W;sc.height=H}
  sx.clearRect(0,0,W,H);sx.save();sx.translate(b.cx+A.dx,b.cy+A.dy);sx.rotate(A.rot);sx.scale(A.s,A.s);sx.translate(-b.cx,-b.cy);
  sx.filter=L.f;sx.drawImage(el,w*cl,h*ct,w*(1-cl-cr),h*(1-ct-cb),b.l+b.w*cl,b.t+b.h*ct,b.w*(1-cl-cr),b.h*(1-ct-cb));sx.restore();
@@ -758,9 +787,13 @@ function render(){
   const lt=t-c.start,own=c.ain||c.aout,a=own?1:playing?Math.min(1,lt/.35,(c.dur-lt)/.35):1,A=own?anim(c,t):{a:1,dx:0,dy:0,s:1,rot:0};
   if(c.motion){paintKinetic(oc,c,tbox(c),lt,A);continue}
   if(c.autoCaption){paintCaption(oc,c,tbox(c),lt,A,!own&&(playing||rec));continue}
-  const b=tbox(c);oc.save();oc.globalAlpha=clamp(a*A.a*clamp(c.op??1,0,1),0,1);oc.font=b.font;oc.textAlign='center';
-  oc.shadowColor='#0008';oc.shadowBlur=18;oc.shadowOffsetY=2;const y=b.y+(1-clamp(a,0,1))*16;
-  oc.translate(b.x+A.dx,y+A.dy);oc.rotate(A.rot);oc.scale(A.s,A.s);oc.fillStyle=c.col||'#fff';oc.fillText(c.name,0,0);oc.restore();
+  const b=tbox(c);oc.save();oc.globalAlpha=clamp(a*A.a*clamp(c.op??1,0,1),0,1);oc.font=b.font;oc.textAlign=b.align;oc.textBaseline='alphabetic';
+  const y=b.y+(1-clamp(a,0,1))*16;
+  oc.translate(b.x+A.dx,y+A.dy);oc.rotate(A.rot);oc.scale(A.s,A.s);
+  paintTextPlate(oc,c,c.name,0,0,b.fs,b.align,'alphabetic');
+  oc.shadowColor='#0008';oc.shadowBlur=18;oc.shadowOffsetY=2;oc.fillStyle=c.col||'#fff';
+  oc.fillText(c.name,0,0);paintTextMarks(oc,c,c.name,0,0,b.fs,b.align,'alphabetic');
+  oc.restore();
  }
  // video sync
  for(const k in media){const m=media[k];if(m.kind==='img')continue;
@@ -790,15 +823,15 @@ function render(){
 }
 /* ---------- text on the preview: move and resize ---------- */
 const FL=new Set();
-function fontLoad(F){if(!F||FL.has(F.k))return;FL.add(F.k);faceReady(F).then(()=>render()).catch(()=>FL.delete(F.k))}
+function fontLoad(F,c){if(!F)return;const key=F.k+(c?.bold?'b':'')+(c?.italic?'i':'');if(FL.has(key))return;FL.add(key);faceReady(F,c).then(()=>render()).catch(()=>FL.delete(key))}
 function tbox(c){
  c=keyedClip(c,S.t)
- if(c.motion){for(const key of motionFonts(c))fontLoad(textFont(key));return kineticLayout(oc,c,W,H)}
- if(c.autoCaption){fontLoad(textFont(c.ff));return captionLayout(oc,c,W,H,S.t-c.start)}
- const F=textFont(c.ff),fs=Math.round(Math.min(W,H)*(c.sz||.08)),font=`${F.w} ${fs}px ${F.f}`;fontLoad(F);
+ if(c.motion){for(const key of motionFonts(c))fontLoad(textFont(key),c);return kineticLayout(oc,c,W,H)}
+ if(c.autoCaption){fontLoad(textFont(c.ff),c);return captionLayout(oc,c,W,H,S.t-c.start)}
+ const F=textFont(c.ff),fs=Math.round(Math.min(W,H)*(c.sz||.08)),font=textFaceCss(c,F,fs),align=textAlignOf(c);fontLoad(F,c);
  oc.save();oc.font=font;const w=oc.measureText(c.name).width;oc.restore();
- const x=W*(c.x??.5),y=H*(c.y??.88);
- return{font,fs,x,y,w,l:x-w/2,r:x+w/2,t:y-fs*.85,b:y+fs*.25};
+ const x=W*(c.x??.5),y=H*(c.y??.88),pad=c.bg?fs*.22:0,edge=textEdges(align,x,w);
+ return{font,fs,x,y,w,align,l:edge.l-pad,r:edge.r+pad,t:y-fs*.85-(c.bg?fs*.12:0),b:y+fs*.25+(c.bg?fs*.12:0)};
 }
 const cpt=e=>{const r=cv.getBoundingClientRect(),s=Math.min(r.width/W,r.height/H);return{x:(e.clientX-r.left-(r.width-W*s)/2)/s,y:(e.clientY-r.top-(r.height-H*s)/2)/s}};
 function hitText(p){
@@ -849,7 +882,7 @@ let tT;const say=(t,keep)=>{toast.textContent=t;toast.hidden=!t;clearTimeout(tT)
 const ALLFX=[...FX,...TR];
 const r2=n=>Math.round(n*100)/100;
 let aiBusy=false;
-function seek(v,t){return new Promise(r=>{const f=()=>{v.removeEventListener('seeked',f);clearTimeout(x);r()};const x=setTimeout(f,3000);v.addEventListener('seeked',f);v.currentTime=t})}
+function seek(v,t){return new Promise(r=>{const f=()=>{v.removeEventListener('seeked',f);clearTimeout(x);r()};const x=setTimeout(f,3000);v.addEventListener('seeked',f);v.currentTime=Math.min(Math.max(0,(v.duration||0)-.001),Math.max(0,t)+.001)})}
 
 /* ---------- video notes for Claude: loudness, silent parts, still frames ---------- */
 function buildWave(id){
@@ -928,6 +961,7 @@ async function exportVideo(){
   catch(e){say(e?.code==='declined'?'Penyimpanan tidak jadi.':e?.code==='host_unavailable'?'Aplikasi ini belum bisa menyimpan file. Buka editor ini di browser komputer.':e?.code==='rate_limited'?'Tunggu sebentar, lalu tekan Simpan lagi.':'Gagal menyimpan: '+(e?.message||e))}
  };
  await Promise.all([...new Set(S.clips.filter(c=>c.type==='text').map(c=>c.ff||'biasa'))].map(key=>faceReady(textFont(key))));
+ await Promise.all(S.clips.filter(c=>c.type==='text'&&(c.bold||c.italic)).flatMap(c=>(c.motion?motionFonts(c):[c.ff||'biasa']).map(key=>faceReady(textFont(key),c))));
  S.t=0;render();await sleep(400);render();
  if(!rec)return;
  r.start(500);setPlay(true);say('Menyimpan video… 0%. Biarkan tab ini terbuka. Esc untuk batal.',true);
@@ -996,12 +1030,34 @@ function cleanClip(c){if(!c||typeof c!=='object'||!TYPES.includes(c.type))return
  }
  for(const k of['x','y','zm','vol','sp','sz'])if(k in o&&!Number.isFinite(+o[k]))delete o[k];else if(k in o)o[k]=+o[k];
  if('col' in o&&!/^#[0-9a-fA-F]{3,8}$/.test(o.col))delete o.col;
+ if(o.type!=='text'){delete o.bold;delete o.italic;delete o.under;delete o.strike;delete o.bg;delete o.align}
+ else{
+  for(const k of ['bold','italic','under','strike'])if(o[k]!==true)delete o[k];
+  if('bg' in o&&!/^#[0-9a-fA-F]{6}$/.test(o.bg))delete o.bg;else if(o.bg)o.bg=o.bg.toLowerCase();
+  if('align' in o&&!['left','center','right'].includes(o.align))delete o.align;
+ }
  if('bl' in o&&!BLK.includes(o.bl))delete o.bl;
  if('nr' in o){if(Number.isFinite(+o.nr)&&+o.nr>0)o.nr=clamp(+o.nr,0,1);else delete o.nr}
  if('mask' in o&&!MK[o.mask]){delete o.mask;delete o.mf}
  if('mf' in o){if(Number.isFinite(+o.mf))o.mf=clamp(+o.mf,0,1);else delete o.mf}
  if('ck' in o){const k=o.ck;if(k&&typeof k==='object'&&/^#[0-9a-fA-F]{6}$/.test(k.c))o.ck={c:k.c.toLowerCase(),t:clamp(Number.isFinite(+k.t)?+k.t:.4,0,1)};else delete o.ck}
- if(o.tr&&(typeof o.tr!=='object'||!TR.includes(o.tr.n)))delete o.tr;else if(o.tr)o.tr={n:o.tr.n,d:clamp(+o.tr.d||.5,.2,1)};
+ if(o.tr&&(typeof o.tr!=='object'||!TR.includes(o.tr.n)))delete o.tr;else if(o.tr){
+  const tr={n:o.tr.n,d:clamp(+o.tr.d||.5,.2,1)},spec=TR_TUNE[tr.n],src=o.tr.tune
+  if(spec&&src&&typeof src==='object'&&!Array.isArray(src)){
+   const tune={}
+   if(spec.dir&&spec.dir.some(([k])=>k===src.dir))tune.dir=src.dir
+   for(const [key,,fallback,min,max] of spec.tune)if(key in src&&Number.isFinite(+src[key]))tune[key]=clamp(+src[key],min,max)
+   if(Object.keys(tune).length)tr.tune=tune
+  }
+  o.tr=tr
+ }
+ if(o.follow!=null)delete o.follow
+ if(o.stab!=null){
+  const s=o.stab,path=s?.path
+  const ok=o.type==='media'&&s&&typeof s==='object'&&typeof s.on==='boolean'&&typeof s.sig==='string'&&Number.isFinite(+s.aw)&&Number.isFinite(+s.ah)&&Array.isArray(path)&&path.length>=2&&path.length<=800&&path.every(p=>Array.isArray(p)&&p.length===4&&p.every(v=>Number.isFinite(+v)))
+  if(!ok)delete o.stab
+  else o.stab={on:s.on,sig:String(s.sig).slice(0,240),aw:+s.aw,ah:+s.ah,path:path.map(p=>[+p[0],+p[1],+p[2],+p[3]])}
+ }
  return o}
 function applyRemote(d){
  if(!d||!Array.isArray(d.clips))return;

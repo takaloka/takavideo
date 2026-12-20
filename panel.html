@@ -9,15 +9,20 @@
 <label>Resolusi<select id="resolution"><option value="1080">1080p</option><option value="720">720p</option></select></label><label>FPS<select id="rate"><option>30</option><option>25</option><option>24</option></select></label><label>Format<select id="format"></select></label><p id="dimensions"></p><button class="studioAction" id="lastRender" hidden>Hasil terakhir<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m9 5 7 7-7 7"/></svg></button></dialog><aside id="libraryPanel" aria-label="Media">
  <div class="tools">
   <h2>Media <span id="binCount"></span></h2>
-  <button id="binAll" class="ev-ic" aria-label="Tambahkan semua yang belum dipakai" title="Tambahkan semua yang belum dipakai"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 5h16M3 11h10M3 17h8M18 13v9m-4.5-4.5h9"/></svg></button>
   <button id="binReconnect" class="studioAction" hidden></button>
   <button id="binImport" class="ev-ic" aria-label="Impor media" title="Impor media"></button>
   <div id="audioCategories" role="group" aria-label="Kategori audio" hidden></div>
+  <div id="mediaCategories" role="group" aria-label="Kategori media" hidden></div>
  </div>
  <div id="audioShelf" class="trackList" hidden>
   <input id="audioSearch" type="search" placeholder="Cari audio" aria-label="Cari audio">
   <strong id="audioHeading"></strong>
   <span id="audioEmpty" role="status" hidden></span>
+ </div>
+ <div id="mediaShelf" class="trackList" hidden>
+  <input id="mediaSearch" type="search" placeholder="Cari media" aria-label="Cari media">
+  <strong id="mediaHeading"></strong>
+  <span id="mediaEmpty" role="status" hidden></span>
  </div>
  <div id="binGrid"></div>
 </aside>
@@ -27,7 +32,7 @@
  <div class="tools"><button class="studioAction" data-close>Batal</button><button class="studioAction" id="binConfirmGo">Hapus</button></div>
 </dialog>
 <dialog id="speechPanel" aria-label="Dialog">
- <div class="tools"><button class="ev-ic" data-close aria-label="Tutup" title="Tutup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m5 5 14 14M19 5 5 19"/></svg></button><h2>Dialog</h2><button class="studioAction" id="speechStart">Transkripsi</button></div>
+ <div class="tools"><button class="ev-ic" data-close aria-label="Tutup" title="Tutup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m5 5 14 14M19 5 5 19"/></svg></button><h2>Dialog</h2><button class="studioAction" id="speechStart">Kenali ucapan</button></div>
  <div id="speechNote" role="status"></div>
  <div id="speechWords"></div>
  <div class="tools" id="speechTools"><button class="studioAction" id="speechPlay">Dengar</button><button class="studioAction" id="speechReset">Batal pilih</button><label><input type="checkbox" id="speechSubs"> Subtitle</label><button class="studioAction" id="speechApply">Terapkan</button></div>

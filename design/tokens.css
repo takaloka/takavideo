@@ -41,6 +41,8 @@
   --clip-height: 36px; /* Tinggi klip di dalam jalur. */
   --menu-row: var(--icon-button); /* Tinggi minimum baris menu popover. */
   --swatch: 14px; /* Bulatan pilihan warna teks. */
+  --swatch-none: #ffffff; /* Isi bulatan Tanpa latar. Putih agar garis merah terbaca. */
+  --swatch-slash: #e23d32; /* Garis merah bulatan Tanpa latar. Kontras di atas putih lebih dari 3:1. */
   --target-min: 24px; /* Area tekan minimum WCAG 2.2; visual boleh lebih kecil. */
   --separator: 14px; /* Tinggi garis pemisah vertikal di toolbar. */
   --icon-stroke: 1.7; /* Tebal garis setiap ikon, di semua ukuran. */

@@ -1,5 +1,9 @@
+const speedCurveLabels={None:'Tidak ada',Custom:'Kustom',Montage:'Montase',Hero:'Dramatis',Bullet:'Sekilas','Jump cut':'Lompat','Flash in':'Kilat masuk','Flash out':'Kilat keluar'}
+function speedCurveLabel(name){return speedCurveLabels[name]||name}
 function drawSpeedPanel(body,c,change){
  const panel=elementAt(body,'div','curvePanel')
+ const title=elementAt(panel,'div','textSplit')
+ elementAt(title,'span','','Kurva')
  const grid=elementAt(panel,'div','speedPresets')
  const source=c.dur*sp(c)
  const before=c.curve?.name||'None'
@@ -36,7 +40,8 @@ function drawSpeedPanel(body,c,change){
   if(name==='None')tile.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M6.4 6.4 17.6 17.6"/></svg>'
   else if(name==='Custom')tile.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 6h3m4 0h11M3 12h11m4 0h3M3 18h5m4 0h9"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg>'
   else tile.innerHTML=svg(line({points:preset,offset:0,span:1,duration:1}))
-  elementAt(b,'span','',name)
+  elementAt(b,'span','',speedCurveLabel(name))
+  b.setAttribute('aria-label',speedCurveLabel(name))
  }
  if(!c.curve)return
  const head=elementAt(panel,'div','curveHead')
@@ -51,7 +56,7 @@ function drawSpeedPanel(body,c,change){
  }
  const footer=elementAt(panel,'div','curveHead')
  const value=elementAt(footer,'output')
- panelButton(footer,'Reset',()=>apply(before,speedProfiles[before])).className='studioAction'
+ panelButton(footer,'Atur ulang',()=>apply(before,speedProfiles[before])).className='studioAction'
  const original=Array.from({length:5},(_,i)=>curveRate(c.curve,c.dur*i/4))
  const points=[...original]
  duration.textContent=seconds(source)+' → '+seconds(c.dur)

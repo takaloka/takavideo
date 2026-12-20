@@ -14,8 +14,8 @@ function paintSpeech(message){
  for(const h of hints)for(let j=h.i;j<h.i+h.n;j++)marks.set(j,h.label)
  const pending=speechTargets().length
  speechStart.hidden=!pending
- speechStart.textContent='Draf lokal'+(pending?' · '+pending:'')
- speechNote.textContent=message||(pending?'Whisper Base · Draf lokal disimpan di proyek privat.':speechList.length?'Pilih kata untuk dipotong.'+(marks.size?' Garis titik menandai saran.':''):'Belum ada dialog di timeline.')
+ speechStart.textContent=pending>1?'Kenali ucapan · '+pending:'Kenali ucapan'
+ speechNote.textContent=message||(pending?'Ucapan dikenali di perangkat ini.':speechList.length?'Pilih kata untuk dipotong.'+(marks.size?' Garis titik menandai saran.':''):'Belum ada ucapan di timeline.')
  $('speechTools').hidden=!speechList.length
  let prev
  speechList.forEach((r,i)=>{
@@ -72,14 +72,14 @@ async function transcribeTargets(targets){
  // document's Content-Security-Policy, and transformers.js needs eval; a
  // same-origin worker script carries its own, narrower policy instead.
  let worker
- try{worker=new Worker(RECOGNITION_URL,{type:'module'})}catch{speechNote.textContent='Browser memblokir transkripsi lokal.';return}
+ try{worker=new Worker(RECOGNITION_URL,{type:'module'})}catch{speechNote.textContent='Browser ini memblokir pengenalan suara.';return}
  const job=speechJob={worker}
- speechStart.textContent='Stop';speechState()
+ speechStart.textContent='Berhenti';speechState()
  let failures=0,lastError=''
  for(const [i,{id,m,ids}] of targets.entries()){
-  const prefix=(i+1)+'/'+targets.length+' · '
+  const prefix=targets.length>1?(i+1)+' dari '+targets.length+' · ':''
   if(speechJob!==job)return
-  speechNote.textContent=prefix+'Membaca audio…'
+  speechNote.textContent=prefix+'Membaca suara…'
   try{
    const file=localFiles[m.key]||await fileDB(m.key)
    if(!file)throw Error('Hubungkan kembali file asli di panel Media pada browser ini.')
@@ -91,14 +91,14 @@ async function transcribeTargets(targets){
     const ch=decoded.getChannelData(j)
     for(let k=0;k<data.length;k++)data[k]+=ch[k]/decoded.numberOfChannels
    }
-   speechNote.textContent=prefix+'Memuat Whisper. Unduhan pertama bisa memakan beberapa menit.'
+   speechNote.textContent=prefix+'Menyiapkan pengenalan suara. Pertama kali bisa beberapa menit.'
    const chunks=await new Promise((resolve,reject)=>{
     job.reject=reject
-    worker.onerror=()=>reject(Error('Whisper tidak dapat dimuat. Periksa koneksi lalu coba lagi.'))
+    worker.onerror=()=>reject(Error('Pengenalan suara tidak dapat dimuat. Periksa koneksi, lalu coba lagi.'))
     worker.onmessage=({data:d})=>{
-     if(d.error)reject(Error('Whisper: '+d.error.slice(0,240)))
+     if(d.error){console.warn(d.error);reject(Error('Pengenalan suara gagal. Coba lagi.'))}
      else if(d.chunks)resolve(d.chunks)
-     else speechNote.textContent=prefix+(d.working?'Menyalin dialog…':'Mengunduh Whisper · '+d.progress+' · Jangan tutup jendela ini.')
+     else speechNote.textContent=prefix+(d.working?'Mengenali ucapan…':'Mengunduh pengenalan suara · '+d.progress+'. Biarkan jendela ini terbuka.')
     }
     worker.postMessage(data,[data.buffer])
    })
@@ -129,15 +129,24 @@ function subtitleSources(p){
  }
  return sources
 }
+function subtitlePrompt(button){
+ return button.querySelector('svg')?(button.getAttribute('aria-label')||''):button.textContent
+}
+function setSubtitlePrompt(button,label){
+ button.title=label
+ button.setAttribute('aria-label',label)
+ if(!button.querySelector('svg'))button.textContent=label
+}
 async function createSubtitles(button){
  if(conflict||speechJob)return say('Tunggu hingga editor siap.')
  const p=JSON.parse(project()),sources=subtitleSources(p)
  if(!sources.size&&!speechRows(p).length)return say('Tambahkan video atau audio berisi ucapan ke timeline dan aktifkan suaranya.')
- if(p.clips.some(c=>c.autoCaption)&&button.textContent!=='Ganti subtitle otomatis'){
-  button.textContent='Ganti subtitle otomatis'
+ if(p.clips.some(c=>c.autoCaption)&&subtitlePrompt(button)!=='Ganti subtitle otomatis'){
+  setSubtitlePrompt(button,'Ganti subtitle otomatis')
+  if(button.querySelector('svg'))say('Klik lagi untuk mengganti subtitle otomatis.')
   return
  }
- button.textContent='Buat subtitle'
+ setSubtitlePrompt(button,'Buat subtitle')
  setPlay(false)
  const pending=[...sources].filter(id=>!p.media[id].words?.length)
  if(pending.length){
@@ -157,3 +166,4 @@ async function createSubtitles(button){
   say(captions.length+' subtitle ditambahkan ke timeline.')
  }catch(e){say(e.message)}
 }
+$('bSubs').onclick=()=>createSubtitles($('bSubs'))

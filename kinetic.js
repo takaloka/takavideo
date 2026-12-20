@@ -10,9 +10,9 @@ function captionLayout(g,c,w,h,elapsed){
   captionCache.set(c,cache)
  }
  const page=cache.pages.find(r=>elapsed<r.end)||cache.pages.at(-1)
- const face=textFont(c.ff),max=w*.8
+ const face=textFont(c.ff),max=w*.8,align=textAlignOf(c)
  let fs=Math.min(w,h)*(c.sz||.057)
- const font=()=>`${face.w} ${fs}px ${face.f}`
+ const font=()=>textFaceCss(c,face,fs)
  g.save();g.font=font()
  const width=s=>g.measureText(s).width
  const words=page.text.trim().split(/\s+/)
@@ -27,11 +27,16 @@ function captionLayout(g,c,w,h,elapsed){
  g.restore()
  const fit=Math.min(1,max/Math.max(1,widest),h*.16/(fs*1.2*lines.length))
  fs*=fit
- const half=widest*fit/2,height=fs*1.2*lines.length
- const x=Math.max(w*.1+half,Math.min(w*.9-half,w*(c.x??.5)))
+ const span=widest*fit,half=span/2,height=fs*1.2*lines.length
+ const pad=c.bg?fs*.22:0
+ let x=w*(c.x??.5)
+ if(align==='left')x=Math.max(w*.1,Math.min(w*.9-span,x))
+ else if(align==='right')x=Math.max(w*.1+span,Math.min(w*.9,x))
+ else x=Math.max(w*.1+half,Math.min(w*.9-half,x))
  const preferredY=c.y===.81 ? .73 : (c.y??.73)
  const y=Math.max(h*.1+height/2,Math.min(h*.79-height/2,h*preferredY))
- return {x,y,w:half*2,l:x-half,r:x+half,t:y-height/2,b:y+height/2,fs,font:font(),lines,start:page.start,end:page.end}
+ const edge=textEdges(align,x,span)
+ return {x,y,w:span,align,l:edge.l-pad,r:edge.r+pad,t:y-height/2-pad,b:y+height/2+pad,fs,font:font(),lines,start:page.start,end:page.end}
 }
 function paintCaption(g,c,b,elapsed,A,moving){
  const ramp=Math.min(.1,(b.end-b.start)/4)
@@ -39,11 +44,14 @@ function paintCaption(g,c,b,elapsed,A,moving){
  g.save()
  g.translate(b.x+A.dx,b.y+A.dy);g.rotate(A.rot);g.scale(A.s,A.s)
  g.globalAlpha=opacity*A.a*(c.op??1)
- g.font=b.font;g.textAlign='center';g.textBaseline='middle'
+ g.font=b.font;g.textAlign=b.align||'center';g.textBaseline='middle'
  g.lineJoin='round';g.strokeStyle='#000c';g.lineWidth=b.fs*.11;g.fillStyle=c.col||'#fff'
+ const align=b.align||'center'
  b.lines.forEach((line,i)=>{
   const y=(i-(b.lines.length-1)/2)*b.fs*1.2
-  g.strokeText(line,0,y);g.fillText(line,0,y)
+  paintTextPlate(g,c,line,0,y,b.fs,align,'middle')
+  g.strokeText(line,0,y);g.fillStyle=c.col||'#fff';g.fillText(line,0,y)
+  paintTextMarks(g,c,line,0,y,b.fs,align,'middle')
  })
  g.restore()
 }
@@ -74,7 +82,7 @@ function kineticLayout(g,c,w,h,thumbnail=false){
  const uniform=['Highlight','Minimal','Cinematic'].includes(style)
  const addLine=(start,end,size,face,align=0,italic=false)=>{
   if(start>=end)return
-  const px=fs*size,font=`${italic?'italic ':''}${face.w} ${px}px ${face.f}`
+  const px=fs*size,font=textFaceCss(c,face,px,italic)
   g.font=font
   const gap=g.measureText(' ').width
   let width=0
@@ -102,8 +110,8 @@ function kineticLayout(g,c,w,h,thumbnail=false){
  g.restore()
  const width=Math.max(1,...lines.map(l=>l.width)),height=lines.reduce((v,l)=>v+l.px*1.16,0)
  const fit=Math.min(1,w*(thumbnail?.86:.78)/width,h*(thumbnail?.82:.36)/height)
- const x=w*(c.x??.5),y=h*(c.y??.72),halfW=width*fit/2,halfH=height*fit/2
- return {lines,fs,focus,times,width,height,fit,x,y,w:2*halfW,l:x-halfW,r:x+halfW,t:y-halfH,b:y+halfH}
+ const x=w*(c.x??.5),y=h*(c.y??.72),halfW=width*fit/2,halfH=height*fit/2,pad=c.bg?fs*fit*.16:0
+ return {lines,fs,focus,times,width,height,fit,x,y,w:2*halfW,l:x-halfW-pad,r:x+halfW+pad,t:y-halfH-pad,b:y+halfH+pad}
 }
 function paintKinetic(g,c,b,elapsed,A={a:1,s:1,dx:0,dy:0,rot:0}){
  const style=c.motion,p=motionUnit(elapsed/c.dur)
@@ -120,8 +128,14 @@ function paintKinetic(g,c,b,elapsed,A={a:1,s:1,dx:0,dy:0,rot:0}){
  g.shadowColor='#000a';g.shadowBlur=b.fs*.09;g.shadowOffsetY=b.fs*.035
  let y=-b.height/2
  for(const line of b.lines){
-  const x0=-line.width/2+line.align*(b.width-line.width)/2
+  const placed=c.align==='left'?-b.width/2:c.align==='right'?b.width/2-line.width:c.align==='center'?-line.width/2:-line.width/2+line.align*(b.width-line.width)/2
+  const x0=placed
   g.font=line.font
+  if(c.bg){
+   g.save();g.shadowColor='transparent';g.shadowBlur=0;g.fillStyle=c.bg
+   g.fillRect(x0-line.px*.16,y+line.px*.08,line.width+line.px*.32,line.px*1.02)
+   g.restore()
+  }
   for(const {i,text,x} of line.runs){
    const key=i===b.focus,now=i===active
    const age=elapsed-b.times[i]
@@ -160,6 +174,7 @@ function paintKinetic(g,c,b,elapsed,A={a:1,s:1,dx:0,dy:0,rot:0}){
    g.globalAlpha=motionUnit(fade*exit*opacity*A.a*(c.op??1))
    g.strokeStyle='#0009';g.lineWidth=line.px*.048;g.strokeText(text,0,0)
    g.fillStyle=color;g.fillText(text,0,0)
+   paintTextMarks(g,{under:c.under,strike:c.strike},text,0,0,line.px,'center','middle')
    g.restore()
   }
   y+=line.px*1.16

@@ -72,7 +72,7 @@ function studioChoice(field,label,host=null){
  list.addEventListener('toggle',e=>{if(e.newState==='closed'&&!list.matches(':popover-open'))close()})
  document.addEventListener('pointerdown',e=>{if(!list.hidden&&!row.contains(e.target)&&!list.contains(e.target))close()},{capture:true,signal})
  dialog?.addEventListener('close',()=>close())
- const scroller=dialog||host?.closest('.propertyBody')||host?.closest('.pop')
+ const scroller=dialog||host?.closest('.propertyBody')||host?.closest('.assetResults')||host?.closest('.pop')
  scroller?.addEventListener('scroll',place,{signal});window.addEventListener('resize',place,{signal})
  if(host){refresh();return row}
  field.addEventListener('change',refresh)

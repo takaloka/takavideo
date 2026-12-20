@@ -75,6 +75,7 @@ function updateBeatTool(){
 }
 function refreshPanels(){
  updateBeatTool()
+ if(typeof refreshStabUi==='function')refreshStabUi()
  paintProperties()
  const clip=S.clips.find(c=>c.id===sel)
  extractAudio.disabled=!ready||!!rec||loading||clip?.type!=='media'||media[clip.src]?.kind!=='vid'||hasExt(clip)

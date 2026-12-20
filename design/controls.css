@@ -31,6 +31,47 @@ dialog.ev-pop .studio-choice svg,#propertyView .studio-choice svg{width:var(--ca
 #rendered #viewRender{min-height:var(--icon-button)}
 #rendered a[download]{margin-top:var(--space-2)}
 #libraryPanel #binImport{width:fit-content}
+#libraryPanel .motionOptions{display:grid;gap:var(--space-3)}
+#libraryPanel .motionOptions[hidden]{display:none}
+#libraryPanel .motionOptions .textSplit{
+ display:flex;align-items:center;justify-content:space-between;gap:var(--space-4);
+ min-height:var(--panel-row);margin:0
+}
+#libraryPanel .motionOptions .textSplit>span{color:var(--ink);font:var(--panel-title);white-space:nowrap}
+#libraryPanel .motionOptions .propertyPicker{flex:1;min-width:0}
+#libraryPanel .motionOptions .studio-choice{
+ display:flex;align-items:center;gap:var(--panel-gap);width:100%;min-width:0;
+ min-height:var(--panel-row);padding:0 var(--space-4);border:0;border-radius:var(--radius-md);
+ background:var(--border);color:var(--ink);font:var(--panel-title)
+}
+#libraryPanel .motionOptions .studio-choice .choice-value{margin-inline:0 auto}
+#libraryPanel .motionOptions .studio-choice svg{
+ width:var(--caret-size);height:var(--caret-size);flex:none;color:var(--ink-muted);stroke-width:2.5
+}
+#libraryPanel .motionOptions .studio-choice:is(:hover,[aria-expanded=true]){background:var(--hover)}
+#libraryPanel .motionOptions .textSplit [role=switch]{
+ display:grid;place-items:center;width:var(--panel-row);height:var(--panel-row);
+ min-height:var(--panel-row);padding:0;border:0;background:transparent
+}
+#libraryPanel .motionOptions .textSplit [role=switch]::after{
+ content:'';width:24px;height:14px;border-radius:10px;
+ background:radial-gradient(circle at 7px center,var(--surface) 4.5px,transparent 5px) var(--ink-muted)
+}
+#libraryPanel .motionOptions .textSplit [role=switch][aria-checked=true]::after{
+ background:radial-gradient(circle at 17px center,var(--surface) 4.5px,transparent 5px) var(--clip)
+}
+@media (max-width:1099px){
+ #libraryPanel .motionOptions .textSplit:has(>.propertyPicker){flex-wrap:wrap;align-items:stretch}
+ #libraryPanel .motionOptions .textSplit:has(>.propertyPicker)>span{width:100%}
+}
+#libraryPanel .motionActions{display:grid;gap:var(--space-2)}
+#libraryPanel .motionActions button{
+ width:100%;min-height:var(--panel-row);border:0;border-radius:var(--radius-md);
+ background:var(--border);color:var(--ink);font:var(--panel-title)
+}
+#libraryPanel .motionActions button.motionMake{background:var(--ink);color:var(--surface)}
+#libraryPanel .motionActions button.motionMake:enabled:hover{background:var(--ink);color:var(--surface)}
+#libraryPanel:not(.libraryRail) #binImport{padding-inline:var(--space-3) var(--space-4)}
 #workspace #health{padding:var(--control-padding);min-height:var(--action-height)}
 #workspace .propertyBody .choices button[aria-pressed=true]{background:var(--control-active);color:var(--ink)}
 #workspace .propertyBody .choices button:hover{box-shadow:inset 0 0 0 var(--hairline) var(--border)}
@@ -48,27 +89,29 @@ dialog.ev-pop .studio-choice svg,#propertyView .studio-choice svg{width:var(--ca
  padding:0;background:transparent;color:var(--ink);font:var(--panel-label);
  box-shadow:none;transition:none
 }
-.switchFields [role=switch]::after{
+.switchFields [role=switch]::after,#propertyView .textSplit [role=switch]::after{
  justify-self:center;
  content:'';width:24px;height:14px;border-radius:10px;
  background:radial-gradient(circle at 7px center,var(--ink) 4.5px,transparent 5px) var(--border)
 }
-.switchFields [role=switch][aria-checked=true]::after{
+.switchFields [role=switch][aria-checked=true]::after,#propertyView .textSplit [role=switch][aria-checked=true]::after{
  background:radial-gradient(circle at 17px center,var(--surface) 4.5px,transparent 5px) var(--clip)
 }
 #noiseIntensity[aria-disabled=true]{opacity:.6}
 #noiseIntensity :disabled{cursor:default}
 .bar #bBeat[aria-pressed=true]{color:var(--clip);background:var(--hover)}
 
-.curvePanel{padding:var(--space-4) 0;font:var(--panel-label);color:var(--ink-muted)}
-.speedPresets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-4) var(--panel-gap)}
+.curvePanel{padding:0;font:var(--panel-label);color:var(--ink-muted)}
+.curvePanel>.textSplit{margin-bottom:var(--space-3)}
+.speedPresets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-2)}
 .speedPresets button,.curvePoint{appearance:none;min-width:0;border:0;padding:0;background:none;color:inherit;font:inherit;cursor:pointer}
-.speedPresets button{display:grid;gap:var(--space-2);text-align:center;white-space:nowrap}
-.curveTile{height:40px;display:grid;place-items:center;background:var(--surface);border-radius:var(--radius-md);color:var(--ink)}
+.speedPresets button{display:grid;gap:var(--space-2);align-content:start;padding:var(--space-2) 0 var(--space-3);text-align:center;white-space:normal;border-radius:var(--radius-md);background:var(--border);color:var(--ink);font:var(--panel-title)}
+.speedPresets button>span:last-child{line-height:1.15}
+.curveTile{height:40px;display:grid;place-items:center;background:transparent;border-radius:var(--radius-md);color:inherit}
 .curveTile svg{width:75%;height:68%}
-.speedPresets button:hover .curveTile{background:var(--hover)}
-.speedPresets [aria-pressed=true]{color:var(--ink)}
-.speedPresets [aria-pressed=true] .curveTile{box-shadow:inset 0 0 0 var(--hairline) var(--clip);color:var(--clip)}
+.speedPresets button:hover{background:var(--ink-muted);color:var(--surface)}
+.speedPresets [aria-pressed=true],.speedPresets [aria-pressed=true]:hover{background:var(--ink);color:var(--surface)}
+.speedPresets [aria-pressed=true] .curveTile{box-shadow:none;color:inherit}
 .curveHead{display:flex;align-items:center;justify-content:space-between;min-height:var(--panel-row);font-variant-numeric:tabular-nums}
 .speedPresets+.curveHead{margin-top:var(--space-4)}
 .curveHead output{color:var(--ink);font:var(--panel-number)}
@@ -83,8 +126,134 @@ dialog.ev-pop .studio-choice svg,#propertyView .studio-choice svg{width:var(--ca
 /* A pointer press and release always target the same transport button. */
 #bPlay svg,#bPlay svg *{pointer-events:none}
 
+#propertyView .copyBlock{position:relative;margin:var(--space-2) 0 var(--space-4)}
+#propertyView textarea.copyField{
+ display:block;width:100%;height:calc(var(--panel-row) * 3);min-height:calc(var(--panel-row) * 3);
+ padding:var(--space-4) var(--space-5);border:0;border-radius:var(--radius-md);resize:none;
+ background:var(--surface);color:var(--ink);font:400 14px/1.45 var(--font-sans);
+ user-select:text;-webkit-user-select:text
+}
+#propertyView .copyBlock .iconAction{position:absolute;right:var(--space-2);bottom:var(--space-2);background:var(--surface-raised)}
+#propertyView .copyBlock:has(.iconAction) textarea.copyField{padding-right:calc(var(--panel-row) + var(--space-4))}
+#propertyView .textSplit{
+ display:flex;align-items:center;justify-content:space-between;gap:var(--space-4);
+ min-height:var(--panel-row);margin-bottom:var(--space-3)
+}
+#propertyView .textSplit>span{color:var(--ink);font:var(--panel-title)}
+#propertyView .textSplit>button{
+ width:var(--panel-field-height);min-height:var(--panel-field-height);padding:0;
+ border:0;background:transparent;color:var(--ink-muted);cursor:pointer
+}
+#propertyView .typeRow{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:var(--space-2)}
+#propertyView .typeRow .typeMark{
+ width:var(--panel-row);min-width:var(--panel-row);height:var(--panel-row);min-height:var(--panel-row);
+ padding:0;border:0;border-radius:var(--radius-md);background:var(--border);color:var(--ink);
+ font:550 13px/1 var(--font-sans)
+}
+#propertyView .typeRow .markBold{font-weight:700}
+#propertyView .typeRow .markItalic{font-style:italic;font-family:Georgia,serif}
+#propertyView .typeRow .markUnder{text-decoration:underline}
+#propertyView .typeRow .markStrike{text-decoration:line-through}
+#propertyView .typeRow .typeMark[aria-pressed=true]{background:var(--ink);color:var(--surface)}
+#propertyView .typeRow .typeMark:enabled:hover{background:var(--ink-muted);color:var(--surface)}
+#propertyView .alignTrack{
+ gap:0;padding:var(--space-1);border-radius:var(--radius-md);background:var(--border)
+}
+#propertyView .alignTrack .iconAction{
+ width:var(--panel-row);height:calc(var(--panel-row) - var(--space-2));min-height:0;
+ border-radius:var(--compact-radius);background:transparent;color:var(--ink-muted)
+}
+#propertyView .alignTrack .iconAction[aria-pressed=true]{background:transparent;color:var(--ink)}
 #propertyView .copyLine,#propertyView .styleLine{display:flex;align-items:center;gap:var(--panel-gap);min-width:0}
 #propertyView .copyLine .copyField,#propertyView .styleLine .propertyPicker{flex:1;width:auto;min-width:0}
+#propertyView .textSplit>.styleLine,#propertyView .textSplit>.propertyPicker,#propertyView .textSplit>.swatchRow,#propertyView .textSplit>.fontLine{
+ flex:1;min-width:0;justify-content:flex-end
+}
+#propertyView .fontLine{display:flex;align-items:center;gap:var(--space-2)}
+#propertyView .fontLine .fontPicker{flex:1;min-width:0;width:auto}
+#propertyView .fontLine .sizePicker{flex:none;width:4.75rem}
+#propertyView .textSplit .studio-choice{
+ min-height:var(--panel-row);border-radius:var(--radius-md);background:var(--border);font:var(--panel-title)
+}
+#propertyView .textSplit.mixAlign{
+ display:grid;grid-template-columns:66px minmax(0,1fr);gap:8px;align-items:center
+}
+#propertyView .textSplit.mixAlign:has(>button){grid-template-columns:66px minmax(0,1fr) auto}
+#propertyView .textSplit.mixAlign>.propertyPicker.compactChoice{
+ grid-column:2;width:calc(100% - 2px);margin:0 0 0 2px
+}
+#propertyView .textSplit.mixAlign>button{grid-column:3}
+#propertyView .mixAlign .compactChoice .studio-choice{
+ width:100%;min-width:0;padding-inline:var(--space-4)
+}
+#propertyView .textSplit.keyAlign,#propertyView .textSplit.maskAlign{
+ display:grid;gap:8px;align-items:center
+}
+#propertyView .textSplit.keyAlign{grid-template-columns:66px minmax(0,1fr) auto}
+#propertyView .textSplit.maskAlign{grid-template-columns:62px minmax(0,1fr)}
+#propertyView .textSplit.keyAlign:has(>button:not(.iconAction)){grid-template-columns:66px minmax(0,1fr) auto auto}
+#propertyView .textSplit.maskAlign:has(>button){grid-template-columns:62px minmax(0,1fr) auto}
+#propertyView .textSplit.keyAlign>span,#propertyView .textSplit.maskAlign>span{white-space:nowrap}
+#propertyView .textSplit.keyAlign>.propertyPicker,#propertyView .textSplit.maskAlign>.propertyPicker{
+ grid-column:2;width:calc(100% - 2px);margin:0 0 0 2px
+}
+#propertyView .textSplit.keyAlign>.iconAction{grid-column:3}
+#propertyView .textSplit.keyAlign>button:not(.iconAction),#propertyView .textSplit.maskAlign>button{grid-column:3}
+#propertyView .textSplit.keyAlign>button:not(.iconAction){grid-column:4}
+#propertyView .textSplit.keyAlign .studio-choice,#propertyView .textSplit.maskAlign .studio-choice{
+ width:100%;min-width:0
+}
+#propertyView .textSplit .iconAction{
+ width:var(--panel-row);height:var(--panel-row);min-height:var(--panel-row);
+ border-radius:var(--radius-md);background:var(--border);color:var(--ink)
+}
+#propertyView .textSplit button[role=switch]{
+ margin-left:auto;width:24px;height:14px;min-height:0;padding:0;border:0;background:transparent
+}
+#propertyView .textSplit:has(.swatchRow){flex-wrap:wrap}
+#propertyView .textSplit .swatchRow{flex:1 1 calc(8 * var(--target-min) + 7 * var(--space-1));justify-content:flex-end}
+#propertyView .textSplit .swatches{justify-content:flex-end;flex-wrap:nowrap}
+#propertyView .textSplit .keyNav{margin-left:auto}
+#propertyView .textBlock{margin:calc(var(--space-2) * -1) 0 var(--space-3)}
+#workspace #propertyView nav.segments.panelSides{
+ margin:var(--space-2) var(--space-6) var(--space-4);padding:var(--space-1);
+ background:var(--surface);border-radius:var(--radius-md)
+}
+#workspace #propertyView nav.segments.panelSides button{
+ min-height:var(--panel-row);border:0;border-radius:var(--compact-radius);
+ background:transparent;color:var(--ink-muted);font:var(--panel-title)
+}
+#workspace #propertyView nav.segments.panelSides button:hover{background:var(--hover);color:var(--ink)}
+#workspace #propertyView nav.segments.panelSides button[aria-pressed=true],
+#workspace #propertyView nav.segments.panelSides button[aria-pressed=true]:hover{background:var(--border);color:var(--ink)}
+#workspace #libraryPanel nav.segments{
+ margin:var(--space-2) var(--asset-inset) var(--space-4);padding:var(--space-1);
+ background:var(--surface);border-radius:var(--radius-md)
+}
+#workspace #libraryPanel nav.segments button{
+ min-height:var(--panel-row);padding:0;border:0;border-radius:var(--compact-radius);
+ background:transparent;color:var(--ink-muted);font:var(--panel-title)
+}
+#workspace #libraryPanel nav.segments button:hover{background:var(--hover);color:var(--ink)}
+#workspace #libraryPanel nav.segments button[aria-pressed=true],
+#workspace #libraryPanel nav.segments button[aria-pressed=true]:hover{background:var(--border);color:var(--ink)}
+#propertyView .flatFields.textBlock{margin-top:0}
+#propertyView .flatFields:empty{display:none}
+#propertyView .flatFields>button.studioAction{
+ width:100%;min-height:var(--panel-row);border:0;border-radius:var(--radius-md);
+ background:var(--border);color:var(--ink);font:var(--panel-title)
+}
+#propertyView .flatFields .pair{min-height:var(--panel-row);font:var(--panel-label)}
+#propertyView .flatFields .pair b{font:var(--panel-title);color:var(--ink)}
+#workspace #propertyView .propertyBody .animChoices{gap:var(--space-2);margin-bottom:var(--space-3)}
+#workspace #propertyView .propertyBody .animChoices button{
+ min-height:var(--panel-row);border:0;border-radius:var(--radius-md);
+ background:var(--border);color:var(--ink);font:var(--panel-title);box-shadow:none
+}
+#workspace #propertyView .propertyBody .animChoices button[aria-pressed=true]{background:var(--ink);color:var(--surface)}
+#workspace #propertyView .propertyBody .animChoices button:enabled:hover{background:var(--ink-muted);color:var(--surface);box-shadow:none}
+#workspace #propertyView .propertyBody .animChoices button[aria-pressed=true]:enabled:hover{background:var(--ink);color:var(--surface)}
+@media(max-width:767px){#propertyView textarea.copyField{font-size:16px}}
 #propertyView .iconAction{
  display:grid;place-items:center;flex:none;
  width:var(--panel-field-height);height:var(--panel-field-height);min-height:var(--panel-field-height);
@@ -92,10 +261,16 @@ dialog.ev-pop .studio-choice svg,#propertyView .studio-choice svg{width:var(--ca
 }
 #propertyView .iconAction svg{width:var(--icon);height:var(--icon)}
 #propertyView .iconAction:enabled:hover{background:var(--hover);color:var(--ink)}
+#propertyView .iconAction[aria-pressed=true]{background:var(--control-active);color:var(--ink)}
+#propertyView .textSplit>.stabNote{
+ margin:0 auto 0 0;color:var(--ink-muted);font:var(--panel-label);
+ font-variant-numeric:tabular-nums;white-space:nowrap
+}
+@media(min-width:640px){#bStab{display:none}}
 #propertyView .fields:has(.keyRow) .rangeRow{grid-template-columns:62px minmax(0,1fr) 76px var(--property-end-width);gap:var(--space-4)}
 #propertyView .mixLine:has(.propertyPicker:only-child){grid-template-columns:1fr}
 .keyNav{display:flex;align-items:center;margin-inline-start:auto}
-#workspace #propertyView .keyNav button{display:grid;place-items:center;margin:0;padding:0;width:var(--key-button-width);height:24px;min-height:0;background:none;color:var(--ink-muted)}
+#workspace #propertyView .keyNav button{display:grid;place-items:center;margin:0;padding:0;width:var(--key-button-width);height:24px;min-height:0;border:0;background:none;color:var(--ink-muted)}
 #propertyView .keyNav button:disabled{opacity:.25;cursor:default}
 #propertyView .keyNav button[aria-pressed=true] svg{fill:var(--clip);color:var(--clip)}
 #propertyView .keyNav button:enabled:hover{color:var(--ink)}
@@ -118,6 +293,7 @@ dialog.ev-pop .studio-choice svg,#propertyView .studio-choice svg{width:var(--ca
 html:not([data-pointer-input]) #propertyView button[role=switch]:focus-visible::after{
  outline:var(--hairline) solid var(--ink);outline-offset:2px
 }
+#propertyView .textSplit button[role=switch]{display:grid;place-items:center}
 html[data-pointer-input] :is(button,summary,a,select,input[type=range],[role=button],.clip):focus{
  outline:none!important
 }

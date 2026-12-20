@@ -104,7 +104,14 @@ function validate(p){
  if(c.mask)check(['circle','rrect','linear','mirror','star','heart'].includes(c.mask))
  for(let k of ['mf','nr'])if(k in c)range(c[k],0,1)
  if(c.ck){check(typeof c.ck.c==='string'&&/^#[0-9a-f]{6}$/i.test(c.ck.c));range(c.ck.t,0,1)}
- if(c.tr){check(['Cross Dissolve','Dip hitam','Wipe','Whip','Zoom punch','Flash'].includes(c.tr.n));range(c.tr.d,.2,1)}
+ if(c.tr){
+  check(['Cross Dissolve','Dip hitam','Wipe','Whip','Zoom punch','Flash'].includes(c.tr.n));range(c.tr.d,.2,1)
+  if(c.tr.tune!=null){
+   const spec={'Dip hitam':{amt:[0,100]},Whip:{dir:['l','r'],blur:[0,200],slide:[0,200]},Wipe:{dir:['l','r','u','d']},'Zoom punch':{amt:[0,200],blur:[0,200]},Flash:{amt:[0,100]},'Cross Dissolve':{}}[c.tr.n]
+   check(spec&&c.tr.tune&&typeof c.tr.tune==='object'&&!Array.isArray(c.tr.tune)&&Object.keys(c.tr.tune).every(k=>k in spec))
+   for(const [k,v] of Object.entries(c.tr.tune))k==='dir'?check(spec.dir.includes(v)):range(v,spec[k][0],spec[k][1])
+  }
+ }
  if(c.type==='media'){let m=p.media[c.src];check(validId(c.src)&&m&&(m.kind==='img'||c.in+c.dur*(c.sp||1)<=m.dur+.035))}
  if(c.type==='fx')check(['Retro Shake','Diamond','Play Day','Glitch','Zoom','Fade','Cahaya bocor','Kilau'].includes(c.name))
  if(c.tune!=null){
@@ -116,9 +123,26 @@ function validate(p){
  if(c.camera!=null)check(c.type==='text'&&typeof c.camera==='boolean')
  if(c.focusWord!=null)check(Number.isInteger(c.focusWord)&&c.focusWord>=0&&c.focusWord<MAX.name)
  if(c.wordTimes!=null)check(c.type==='text'&&Array.isArray(c.wordTimes)&&c.wordTimes.length<=MAX.name&&c.wordTimes.every((v,i,a)=>Number.isFinite(v)&&v>=0&&v<=86400&&(!i||v>=a[i-1])))
+ if(c.follow!=null)delete c.follow
+ if(c.stab!=null){
+  const s=c.stab
+  check(c.type==='media'&&p.media[c.src]?.kind==='vid'&&s&&typeof s==='object'&&!Array.isArray(s)&&typeof s.on==='boolean'&&typeof s.sig==='string'&&s.sig.length<=240)
+  range(s.aw,16,640);range(s.ah,16,640)
+  check(Array.isArray(s.path)&&s.path.length>=2&&s.path.length<=800)
+  let last=-1
+  for(const point of s.path){
+   check(Array.isArray(point)&&point.length===4&&point.every(v=>Number.isFinite(v)))
+   range(point[0],0,1.001);check(point[0]>last);last=point[0]
+   range(point[1],-s.aw,s.aw);range(point[2],-s.ah,s.ah);range(point[3],-.5,.5)
+  }
+ }
+ for(const k of ['bold','italic','under','strike','bg','align'])if(c[k]!=null)check(c.type==='text')
  if(c.type==='text'){
   if(c.col!=null)check(typeof c.col==='string'&&/^#[0-9a-f]{6}$/i.test(c.col))
   if(c.ff!=null)check(typeof c.ff==='string'&&(['biasa','anton','bebas','playfair','pacifico','mono'].includes(c.ff)||/^[A-Za-z0-9][A-Za-z0-9 +\-]{0,79}$/.test(c.ff)))
+  for(const k of ['bold','italic','under','strike'])if(c[k]!=null)check(typeof c[k]==='boolean')
+  if(c.bg!=null)check(typeof c.bg==='string'&&/^#[0-9a-f]{6}$/i.test(c.bg))
+  if(c.align!=null)check(['left','center','right'].includes(c.align))
  }
  }
  return p

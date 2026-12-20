@@ -5,7 +5,6 @@ const assetView=document.createElement('div')
 assetView.id='assetView'
 libraryPanel.prepend(assetView)
 let assetKind='Media',assetFilter='Semua',propertyKind='',propertySub='',propertyKey='',lastType='',transitionId=null,forcePropertyPaint=false
-const foldedGroups=new Map()
 const noiseStrength=new WeakMap()
 function elementAt(parent,tag,cls='',label=''){
  const node=document.createElement(tag)
@@ -18,7 +17,11 @@ function panelButton(parent,label,action){
 }
 const textIcons={
  transcript:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M6 4.5h9l3.5 3.5V19.5H6z"/><path d="M15 4.5V8h3.5"/><path d="M9 12h6M9 15.5h4"/></svg>',
- emphasize:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h8M4 12h6M4 17h8"/><path d="m13.2 16.4 5-8.6 2.2 1.3-5 8.6-2.6.7z"/></svg>'
+ emphasize:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h8M4 12h6M4 17h8"/><path d="m13.2 16.4 5-8.6 2.2 1.3-5 8.6-2.6.7z"/></svg>',
+ alignLeft:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="6" width="16" height="2" rx="1"/><rect x="4" y="11" width="10" height="2" rx="1"/><rect x="4" y="16" width="16" height="2" rx="1"/></svg>',
+ alignCenter:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="6" width="16" height="2" rx="1"/><rect x="7" y="11" width="10" height="2" rx="1"/><rect x="4" y="16" width="16" height="2" rx="1"/></svg>',
+ alignRight:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="6" width="16" height="2" rx="1"/><rect x="10" y="11" width="10" height="2" rx="1"/><rect x="4" y="16" width="16" height="2" rx="1"/></svg>',
+ eyedrop:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.2 5.2 4.6 4.6"/><path d="m12.6 6.8 4.6 4.6-8.3 8.3-4.2 1.1 1.1-4.2z"/><path d="m16.4 3.8 3.8 3.8"/></svg>'
 }
 function iconAction(parent,label,icon,action){
  const b=panelButton(parent,'',action)
@@ -36,13 +39,15 @@ function tabsAt(parent,labels,value,onPick,sub=false){
  }
 }
 const textPresets=[
- {"name":"Judul","ff":"anton","sz":0.16,"col":"#ffffff","y":0.54},
- {"name":"Sorotan","ff":"bebas","sz":0.14,"col":"#ffd65c","y":0.54},
- {"name":"Kutipan","ff":"playfair","sz":0.10,"col":"#ffead1","y":0.48},
- {"name":"Catatan","ff":"pacifico","sz":0.09,"col":"#ffbbca","y":0.68},
- {"name":"Lokasi","ff":"mono","sz":0.07,"col":"#9fe5da","y":0.18},
- {"name":"Nama","ff":"biasa","sz":0.08,"col":"#ffffff","y":0.82}
+ {"name":"Judul pembuka","text":"Mulai dari sini","ff":"anton","sz":0.16,"col":"#ffffff","y":0.5,"motion":"Punch","camera":true,"focusWord":0},
+ {"name":"Subtitle bicara","text":"kita mulai sekarang","ff":"biasa","sz":0.057,"col":"#ffffff","y":0.78,"motion":"Highlight","focusWord":1},
+ {"name":"Nama orang","text":"Raka Adi","ff":"biasa","sz":0.08,"col":"#ffffff","bold":true,"align":"left","x":0.17,"y":0.78,"motion":"Minimal","focusWord":0},
+ {"name":"Lokasi atau waktu","text":"Jakarta, 2026","ff":"mono","sz":0.055,"col":"#ffffff","y":0.16},
+ {"name":"Kutipan","text":"Pelan saja dulu","ff":"playfair","sz":0.09,"col":"#ffffff","italic":true,"y":0.5,"motion":"Cinematic","focusWord":0},
+ {"name":"Angka","text":"24 hari","ff":"anton","sz":0.2,"col":"#ffffff","y":0.5,"motion":"Impact","camera":true,"focusWord":0},
+ {"name":"Ajakan","text":"Tonton sampai habis","ff":"biasa","sz":0.08,"col":"#ffffff","bg":"#111111","bold":true,"y":0.72,"motion":"Punch","focusWord":0}
 ]
+const nameRole={type:'text',name:'Sutradara',ff:'biasa',sz:0.045,col:'#ffffff',align:'left',x:0.1,y:0.86}
 function filterAudioRows(rows,category,query){
  if(category==='Musik')return []
  const term=query.trim().toLowerCase()
@@ -60,16 +65,30 @@ function updateAudioShelf(rows){
 }
 function motionPanel(content){
  const box=elementAt(content,'div','motionOptions')
- const label=elementAt(box,'label','','Gaya per frasa')
- const select=elementAt(label,'select')
+ const styleRow=elementAt(box,'div','textSplit')
+ const styleLabel=elementAt(styleRow,'span','','Gaya per frasa')
+ styleLabel.id='motionPhraseStyleLabel'
+ const host=elementAt(styleRow,'div','propertyPicker')
+ const select=document.createElement('select')
+ select.id='motionPhraseStyle'
+ select.setAttribute('aria-labelledby',styleLabel.id)
  select.add(new Option('Pilih otomatis','auto'))
  for(const style of motionStyles())select.add(new Option(style,style))
- const zoom=elementAt(box,'label','','Zoom kamera ')
- const camera=elementAt(zoom,'input')
- camera.type='checkbox';camera.checked=true
- const actions=elementAt(box,'div','actionList')
- panelButton(actions,'Buka transkripsi',openSpeech)
- const button=panelButton(actions,'Buat dari transkrip',()=>{
+ host.append(select)
+ studioChoice(select,'Gaya per frasa',host)
+ const zoomRow=elementAt(box,'div','textSplit')
+ elementAt(zoomRow,'span','','Zoom kamera')
+ let cameraOn=true
+ const zoom=panelButton(zoomRow,'',()=>{
+  cameraOn=!cameraOn
+  zoom.setAttribute('aria-checked',String(cameraOn))
+ })
+ zoom.setAttribute('role','switch')
+ zoom.setAttribute('aria-label','Zoom kamera')
+ zoom.setAttribute('aria-checked','true')
+ const actions=elementAt(box,'div','motionActions')
+ panelButton(actions,'Buka dialog',openSpeech)
+ const button=panelButton(actions,'Buat subtitle',()=>{
   if(conflict||speechJob)return say('Tunggu hingga editor siap.')
   const p=JSON.parse(project())
   if(!speechRows(p).length){openSpeech();return}
@@ -78,18 +97,85 @@ function motionPanel(content){
    return
   }
   try{
-   const next=speechEdit(p,[],true,{style:select.value,camera:camera.checked})
+   const next=speechEdit(p,[],true,{style:select.value,camera:cameraOn})
    save();apply(next);sync()
-   button.textContent='Buat dari transkrip'
+   button.textContent='Buat subtitle'
    const captions=next.clips.filter(c=>c.autoCaption)
    returnToPreview()
    previewRange(captions[0].start,captions.at(-1).start+captions.at(-1).dur)
   }catch(e){say(e.message)}
  })
+ button.classList.add('motionMake')
  return box
 }
+function textPresetClip(preset){
+ const clip={type:'text',...preset,name:preset.text||preset.name}
+ delete clip.text
+ return clip
+}
+function placeTextPreset(preset){
+ returnToPreview()
+ if(preset.name!=='Nama orang'){add(textPresetClip(preset),preset.motion?3:4,[1,0]);return}
+ if(!ready||loading||rec)return
+ save()
+ const start=+S.t.toFixed(2)
+ const name=mk({...textPresetClip(preset),start,dur:4,track:0})
+ name.track=freeTrack(start,4,[],'text')
+ S.clips.push(name)
+ const role=mk({...nameRole,start,dur:4,track:0})
+ role.track=freeTrack(start,4,[],'text')
+ S.clips.push(role);sel=name.id;draw();render()
+ setTimeout(()=>{$('tin').focus();$('tin').select()},0)
+}
+function paintRolePreset(canvas,preset,elapsed){
+ const g=canvas.getContext('2d')
+ const preview={ 'Judul pembuka':.28, 'Subtitle bicara':.16, 'Nama orang':.2, 'Lokasi atau waktu':.09, Kutipan:.18, Angka:.32, Ajakan:.18 }
+ const clip={...textPresetClip(preset),dur:2,sz:preview[preset.name]||preset.sz}
+ if(clip.align==='left')clip.x=.5
+ if(preset.name==='Nama orang')clip.y=.4
+ g.fillStyle='#202126';g.fillRect(0,0,canvas.width,canvas.height)
+ if(clip.motion)paintKinetic(g,clip,kineticLayout(g,clip,canvas.width,canvas.height,true),elapsed)
+ else{
+  const face=textFont(clip.ff),fs=Math.round(Math.min(canvas.width,canvas.height)*clip.sz*1.7)
+  g.font=textFaceCss(clip,face,fs);g.textAlign='center';g.textBaseline='middle';g.fillStyle=clip.col||'#ffffff'
+  g.fillText(clip.name,canvas.width*(clip.x??.5),canvas.height*(clip.y??.5))
+ }
+ if(preset.name!=='Nama orang')return
+ const face=textFont(nameRole.ff),fs=Math.round(canvas.height*.055)
+ g.font=textFaceCss(nameRole,face,fs);g.textAlign='center';g.textBaseline='middle';g.fillStyle=nameRole.col
+ g.fillText(nameRole.name,canvas.width*.5,canvas.height*.66)
+}
+function textPresetTile(grid,preset){
+ const clip=textPresetClip(preset)
+ const tile=panelButton(grid,'',()=>placeTextPreset(preset))
+ tile.className='fxTile'
+ tile.title=preset.name
+ const canvas=elementAt(elementAt(tile,'span','still'),'canvas')
+ canvas.width=360;canvas.height=225
+ elementAt(tile,'span','filename',preset.name)
+ let frame=0
+ const still=preset.motion==='Highlight'?1.08:1.7
+ const paint=t=>{if(tile.isConnected)paintRolePreset(canvas,preset,t)}
+ const reset=()=>{cancelAnimationFrame(frame);frame=0;paint(still)}
+ const play=()=>{
+  if(!preset.motion||stillMotion.matches||frame)return
+  const start=performance.now()
+  function tick(now){
+   if(!tile.isConnected||!tile.getClientRects().length){reset();return}
+   paint(((now-start)/1000)%2)
+   frame=requestAnimationFrame(tick)
+  }
+  frame=requestAnimationFrame(tick)
+ }
+ tile.onpointerenter=tile.onfocus=play
+ tile.onpointerleave=tile.onblur=reset
+ reset()
+ const faces=clip.motion?motionFonts(clip):[clip.ff]
+ Promise.all(faces.map(key=>faceReady(textFont(key),clip))).then(()=>{if(tile.isConnected&&!frame)reset()})
+ if(preset.name==='Nama orang')faceReady(textFont(nameRole.ff),nameRole).then(()=>{if(tile.isConnected&&!frame)reset()})
+}
 function motionTile(grid,motion){
- const preset={type:'text',name:'yang paling penting itu konsisten',motion,focusWord:2,sz:.092,y:.72}
+ const preset={type:'text',name:'mulai dari sini',motion,focusWord:0,sz:.092,y:.72}
  const tile=panelButton(grid,'',()=>{returnToPreview();add({...preset},3,[1,0])})
  tile.className='fxTile motionTile';tile.title=motion
  const canvas=elementAt(elementAt(tile,'span','still'),'canvas')
@@ -118,16 +204,26 @@ function motionTile(grid,motion){
  Promise.all(motionFonts(demo).map(key=>faceReady(textFont(key)))).then(()=>{if(tile.isConnected&&!frame)reset()})
 }
 function showAssets(){
+ assetView.querySelectorAll('.studio-choice').forEach(row=>row.dispose?.())
  assetView.replaceChildren()
- tabsAt(assetView,['Media','Audio','Teks','Efek','Transisi','Subtitle'],assetKind,k=>{
+ tabsAt(assetView,['Media','Audio','Teks','Efek','Transisi'],assetKind,k=>{
   assetKind=k;assetFilter='Semua';showAssets();binSignature='';refreshPanels()
  })
  const files=['Media','Audio'].includes(assetKind)
  libraryPanel.classList.toggle('assetActions',!files)
- if(assetKind==='Media')tabsAt(assetView,['Semua',...Object.keys(libraryTypes).filter(k=>k!=='Audio')],assetFilter,k=>{assetFilter=k;showAssets();renderLibrary()},true)
  const shelf=$('audioShelf'),categories=$('audioCategories'),audio=assetKind==='Audio'
+ const mediaShelf=$('mediaShelf'),mediaCategories=$('mediaCategories'),mediaTab=assetKind==='Media'
+ libraryPanel.classList.toggle('libraryRail',files)
  libraryPanel.classList.toggle('audioMode',audio)
+ libraryPanel.classList.toggle('mediaMode',mediaTab)
  shelf.hidden=categories.hidden=!audio
+ mediaShelf.hidden=mediaCategories.hidden=!mediaTab
+ if(mediaTab&&!mediaCategories.childElementCount){
+  for(const label of ['Semua',...Object.keys(libraryTypes).filter(k=>k!=='Audio')])panelButton(mediaCategories,label,()=>{
+   assetFilter=label;$('mediaSearch').value='';renderLibrary()
+  })
+  $('mediaSearch').oninput=()=>renderLibrary()
+ }
  if(audio&&assetFilter==='Semua'){
   assetFilter='Musik'
   $('audioSearch').value=''
@@ -147,11 +243,6 @@ function showAssets(){
   row.onclick=()=>{if(!rec&&!loading&&ready)addScore()}
  }
  if(files)return
- if(assetKind==='Subtitle'){
-  const actions=elementAt(assetView,'div','actionList')
-  const button=panelButton(actions,'Buat subtitle',()=>createSubtitles(button))
-  return
- }
  const split=elementAt(assetView,'div','assetSplit')
  const rail=elementAt(split,'div','assetRail')
  rail.setAttribute('role','group')
@@ -186,16 +277,7 @@ function showAssets(){
   const addText=panelButton(rail,'+ Teks',()=>{returnToPreview();menu.querySelector('[data-tx]').click()})
   addText.setAttribute('aria-label','Tambah teks')
   for(const style of motionStyles())motionTile(grid,style)
-  for(const preset of textPresets){
-   const face=textFont(preset.ff)
-   const tile=panelButton(grid,'',()=>{returnToPreview();add({type:'text',...preset},4,[1,0])})
-   tile.className='fxTile'
-   tile.title=preset.name
-   const sample=elementAt(tile,'span','still textSample',preset.name)
-   Object.assign(sample.style,{fontFamily:face.f,fontWeight:face.w,color:preset.col,fontSize:`${preset.sz*100+5}px`})
-   elementAt(tile,'span','filename',face.n)
-   faceReady(face)
-  }
+  for(const preset of textPresets)textPresetTile(grid,preset)
  }
  if(assetKind==='Efek'||assetKind==='Transisi'){
   const fx=assetKind==='Efek'
@@ -317,7 +399,17 @@ function libraryRows(){
  const rows=mediaGroups()
  const type=currentLibraryType()
  const filtered=type?rows.filter(({m})=>m.kind===type.kind):rows
- return assetKind==='Audio'?filterAudioRows(filtered,assetFilter,$('audioSearch').value):filtered
+ if(assetKind==='Audio')return filterAudioRows(filtered,assetFilter,$('audioSearch').value)
+ const term=$('mediaSearch').value.trim().toLowerCase()
+ return term?filtered.filter(row=>row.m.name.toLowerCase().includes(term)):filtered
+}
+function updateMediaShelf(rows){
+ const query=$('mediaSearch').value.trim()
+ $('mediaHeading').textContent=assetFilter
+ for(const b of $('mediaCategories').children)b.setAttribute('aria-pressed',String(b.textContent===assetFilter))
+ const empty=$('mediaEmpty')
+ empty.hidden=!!rows.length
+ empty.textContent=query?'Media tidak ditemukan.':assetFilter==='Semua'?'Impor media untuk mengisi koleksi.':'Tidak ada '+assetFilter.toLowerCase()+'.'
 }
 function paintProperties(){
  if(!hasInspector.matches)return
@@ -325,9 +417,9 @@ function paintProperties(){
  const transition=transitionId&&S.clips.find(x=>x.id===transitionId&&sel===x.id&&nextOf(x))
  if(!transition)transitionId=null
  const type=transition?'Transisi':!c?'Proyek':c.type==='text'?'Teks':c.type==='fx'?'Efek':({vid:'Video',img:'Gambar',aud:'Audio'}[m?.kind]||'Klip')
- const names=({Video:['Video','Audio','Speed','Animasi','Warna'],Audio:['Audio','Speed'],Gambar:['Gambar','Animasi','Warna'],Teks:['Teks','Animasi']})[type]||[type]
+ const names=({Video:['Video','Audio','Laju','Animasi','Warna'],Audio:['Audio','Laju'],Gambar:['Gambar','Animasi','Warna'],Teks:['Teks','Animasi']})[type]||[type]
  if(type!==lastType||!names.includes(propertyKind)){propertyKind=names[0];propertySub='';lastType=type}
- const tab=propertyKind,subs=({Video:['Dasar','Latar','Masker'],Gambar:['Dasar','Latar','Masker'],Audio:['Dasar','Lanjutan'],Speed:['Standar','Curve'],Animasi:['Masuk','Keluar'],Warna:['Dasar','Filter']})[tab]||[]
+ const tab=propertyKind,subs=({Video:['Dasar','Latar','Masker'],Gambar:['Dasar','Latar','Masker'],Audio:['Dasar','Lanjutan'],Laju:['Standar','Kurva'],Animasi:['Masuk','Keluar'],Warna:['Dasar','Filter']})[tab]||[]
  if(!subs.includes(propertySub))propertySub=subs[0]||''
  const sub=propertySub
  const key=JSON.stringify([type,tab,sub,c,tab==='Warna'&&gradeRefs(c).map(x=>[x.id,x.start,x.name]),!!media[c?.src],m?.kind==="vid"&&hasExt(c),!c&&[S.ar,total(),mediaGroups().length,S.clips.length,$('health').textContent]])
@@ -344,7 +436,7 @@ function paintProperties(){
  function repaint(){propertyKey='';paintProperties()}
  function change(fn){if(rec||loading||!ready||cur()!==c)return;save();fn();draw();render();repaint()}
  tabsAt(propertyView,names,tab,k=>{propertyKind=k;propertySub='';repaint();propertyView.lastChild.scrollTop=0;render()})
- if(subs.length)tabsAt(propertyView,subs,sub,k=>{propertySub=k;repaint();propertyView.lastChild.scrollTop=0;render()},true)
+ if(subs.length){tabsAt(propertyView,subs,sub,k=>{propertySub=k;repaint();propertyView.lastChild.scrollTop=0;render()},true);propertyView.querySelector('nav.segments')?.classList.add('panelSides')}
  const body=elementAt(propertyView,'div','propertyBody')
  function dropdown(parent,id,label,items,current,apply,asyncPick=false){
   const host=elementAt(parent,'div','propertyPicker')
@@ -363,16 +455,28 @@ function paintProperties(){
    if(!pointerMode())$(trigger.id)?.focus({preventScroll:true})
   }
  }
- function group(label,keys=[],open=true){
-  const id=[tab,sub,label].join('/'),d=elementAt(body,'details'),head=elementAt(d,'summary','',label)
-  d.open=foldedGroups.get(id)??open
-  d.ontoggle=()=>{if(d.isConnected)foldedGroups.set(id,d.open)}
+ function flatGroup(label,keys=[]){
+  const head=elementAt(body,'div','textSplit')
+  elementAt(head,'span','',label)
   if(keys.some(k=>(colorKeys.includes(k)?c.adj?.[k]:c[k])!=null||c.keys?.[k]||(k==='adj'&&colorKeys.some(n=>c.keys?.[n])))){
    const reset=panelButton(head,'↺',()=>change(()=>keys.forEach(k=>{if(colorKeys.includes(k)){c.adj={...c.adj};delete c.adj[k]}else delete c[k];if(c.keys){c.keys={...c.keys};for(const n of k==='adj'?colorKeys:[k])delete c.keys[n]}})))
    reset.title='Atur ulang '+label;reset.setAttribute('aria-label',reset.title)
-   reset.addEventListener('click',e=>{e.stopPropagation();e.preventDefault()})
   }
-  return elementAt(d,'div','fields')
+  const fields=elementAt(body,'div','fields textBlock flatFields')
+  fields.head=head
+  return fields
+ }
+ function textSplit(label,keys=[],resetKeys){
+  const row=elementAt(body,'div','textSplit')
+  elementAt(row,'span','',label)
+  if(keys.some(k=>c[k]!=null||c.keys?.[k])){
+   const reset=panelButton(row,'↺',()=>change(()=>(resetKeys||(()=>keys.forEach(k=>{delete c[k];if(c.keys){c.keys={...c.keys};delete c.keys[k]}})))()))
+   reset.title='Atur ulang '+label;reset.setAttribute('aria-label',reset.title)
+  }
+  return row
+ }
+ function textRow(label,keys=[]){
+  return elementAt(textSplit(label,keys),'div','typeRow')
  }
  function pair(p,name,value){const row=elementAt(p,'div','pair');elementAt(row,'span','',name);elementAt(row,'b','',String(value))}
  function range(p,name,val,min,max,fn,suffix='%',step=1,onCommit){
@@ -409,7 +513,7 @@ function paintProperties(){
    if(dirty)apply(parsed())
    if(started)onCommit?.()
    started=false
-   if(tab==='Speed')draw()
+   if(tab==='Laju')draw()
   }
   function nudge(dir){
    const base=dirty&&Number.isFinite(parsed())?parsed():current
@@ -451,9 +555,9 @@ function paintProperties(){
   const box=elementAt(p,'div','choices')
   for(const [k,label] of items){const b=panelButton(box,label,()=>{if(value!==k)change(()=>fn(k))});b.setAttribute('aria-pressed',String(k===value))}
  }
- function swatches(p,items,value,fn){
+ function swatches(p,items,value,fn,label='Warna teks'){
   const row=elementAt(p,'div','swatchRow'),box=elementAt(row,'div','swatches')
-  box.setAttribute('role','group');box.setAttribute('aria-label','Warna teks')
+  box.setAttribute('role','group');box.setAttribute('aria-label',label)
   for(const item of items){
    const b=panelButton(box,'',()=>{if(value!==item.c)change(()=>fn(item.c))})
    b.style.setProperty('--swatch-fill',item.c)
@@ -461,13 +565,19 @@ function paintProperties(){
   }
   return box
  }
- function textColor(p,value,fn){
+ function textColor(p,value,fn,label='Warna teks'){
   const hex=colorHex(value)
-  const box=swatches(p,TC,hex,fn)
-  const custom=panelButton(box,'',()=>openColorMenu(custom,hex,k=>c.col=k))
+  const box=swatches(p,TC,hex,fn,label)
+  const custom=panelButton(box,'',()=>openColorMenu(custom,hex,fn))
   custom.title='Warna sendiri';custom.setAttribute('aria-label','Warna sendiri')
   custom.setAttribute('aria-haspopup','dialog');custom.setAttribute('aria-expanded','false');custom.setAttribute('aria-controls','textColorMenu')
   paintCustomSwatch(custom,hex)
+ }
+ function typeToggle(parent,label,mark,on,apply){
+  const b=panelButton(parent,mark,()=>change(apply))
+  b.classList.add('typeMark')
+  b.title=label;b.setAttribute('aria-label',label);b.setAttribute('aria-pressed',String(on))
+  return b
  }
  function fontPicker(parent,current,apply){
   const host=elementAt(parent,'div','propertyPicker fontPicker')
@@ -534,36 +644,46 @@ function paintProperties(){
  }
  const action=(p,label,id)=>panelButton(p,label,()=>$(id).click())
  if(!c){
-  const p=group('Proyek aktif')
+  const p=flatGroup('Proyek aktif')
   pair(p,'Rasio',S.ar);pair(p,'Durasi',fmt(total()));pair(p,'Media',mediaGroups().length);pair(p,'Klip',S.clips.length);pair(p,'Status',$('health').textContent)
   panelButton(p,'Pengaturan proyek',openProject)
  }else if(m&&!media[c.src]){
-  const p=group('Media belum terhubung');elementAt(p,'span','',m.name);panelButton(p,'Hubungkan media asli',()=>chooseOriginals([m.from||c.src]))
+  const p=flatGroup('Media belum terhubung');elementAt(p,'span','',m.name);panelButton(p,'Hubungkan media asli',()=>chooseOriginals([m.from||c.src]))
  }else if(tab==='Video'||tab==='Gambar'){
   if(sub==='Dasar'){
-   const keys=['zm','x','y','rot'],p=group('Transformasi',keys)
-   keyButtons(p.previousSibling,c,keys,'Transformasi',change)
+   const keys=['zm','x','y','rot'],p=flatGroup('Transformasi',keys)
+   keyButtons(p.head,c,keys,'Transformasi',change)
    keyed(p,'Skala','zm')
    for(const k of ['x','y'])keyed(p,'Posisi '+k.toUpperCase(),k,'%',100,.5)
    keyed(p,'Rotasi','rot','°',1)
    if(c.zm!=null||c.x!=null||c.y!=null)action(p,'Pas layar','bFit')
-   const crop=group('Pangkas',['crop'],false)
+   if(tab==='Video')paintStabPanel(c,flatGroup)
+   const crop=flatGroup('Pangkas',['crop'])
    for(const [k,n] of Object.entries({l:'Kiri',r:'Kanan',t:'Atas',b:'Bawah'}))range(crop,n,(c.crop?.[k]||0)*100,0,45,v=>c.crop={...c.crop,[k]:v/100})
-   const mix=group('Campuran',['bl','op'],false)
-   const line=elementAt(mix,'div','mixLine')
-   dropdown(line,'blendMode','Mode campuran',BL,c.bl||'',k=>{if(k)c.bl=k;else delete c.bl})
+   const mix=flatGroup('Campuran',['bl','op'])
+   dropdown(mix.head,'blendMode','Mode campuran',BL,c.bl||'',k=>{if(k)c.bl=k;else delete c.bl})
+   mix.head.classList.add('mixAlign')
+   mix.head.querySelector('.propertyPicker')?.classList.add('compactChoice')
+   const mixReset=mix.head.querySelector(':scope > button')
+   if(mixReset)mix.head.append(mixReset)
    keyed(mix,'Opasitas','op')
   }else if(sub==='Latar'){
-   const p=group('Chroma key',['ck'])
-   dropdown(p,'chromaColor','Chroma key',[['','Mati'],...KEYC],c.ck?.c||'',k=>{if(k)c.ck={c:k,t:c.ck?.t??.4};else delete c.ck})
-   panelButton(p,'Ambil dari pratinjau',()=>{fillKey();keyM.querySelector('[data-k2="pick"]').click()})
+   const p=flatGroup('Chroma key',['ck'])
+   dropdown(p.head,'chromaColor','Chroma key',[['','Mati'],...KEYC],c.ck?.c||'',k=>{if(k)c.ck={c:k,t:c.ck?.t??.4};else delete c.ck})
+   p.head.classList.add('keyAlign')
+   iconAction(p.head,'Ambil dari pratinjau','eyedrop',()=>{fillKey();keyM.querySelector('[data-k2="pick"]').click()})
+   const keyReset=p.head.querySelector(':scope > button:not(.iconAction)')
+   if(keyReset)p.head.append(keyReset)
    if(c.ck)range(p,'Kekuatan',c.ck.t*100,0,100,v=>c.ck.t=v/100)
   }else{
-   const p=group('Bentuk',['mask',...maskKeys])
-   dropdown(p,'maskShape','Bentuk masker',[['','Tanpa masker'],...Object.entries(MK)],c.mask||'',k=>{
+   const p=flatGroup('Bentuk',['mask',...maskKeys])
+   dropdown(p.head,'maskShape','Bentuk masker',[['','Tanpa masker'],...Object.entries(MK)],c.mask||'',k=>{
     if(k)c.mask=k
     else{delete c.mask;c.keys={...c.keys};for(const n of maskKeys){delete c[n];delete c.keys[n]}}
    })
+   p.head.classList.add('maskAlign')
+   const maskReset=p.head.querySelector(':scope > button')
+   if(maskReset)p.head.append(maskReset)
    if(c.mask){
     function toggleMask(label,k,inverse=false){
      const b=panelButton(p,label,()=>change(()=>c[k]=!c[k]))
@@ -587,25 +707,26 @@ function paintProperties(){
   }
  }else if(tab==='Audio'){
   if(sub==='Dasar'){
-   const p=group('Volume',['vol','fadeIn','fadeOut'])
+   const p=flatGroup('Volume',['vol','fadeIn','fadeOut'])
    keyed(p,'Volume','vol')
-   for(const [key,label] of [['fadeIn','Fade in'],['fadeOut','Fade out']]){
+   for(const [key,label] of [['fadeIn','Masuk'],['fadeOut','Keluar']]){
     range(p,label,Math.min(c[key]||0,c.dur),0,c.dur,v=>{
      if(v>0)c[key]=v
      else delete c[key]
     },'s',.1)
    }
   }else{
-   const box=elementAt(body,'div','switchFields fields')
+   const head=textSplit('Redam bising')
    const enabled=c.nr>0
-   const toggle=panelButton(box,'Redam bising',()=>{
+   const toggle=panelButton(head,'',()=>{
     if(!enabled&&!enableNoiseAudio())return
     change(()=>{if(enabled){noiseStrength.set(c,c.nr);delete c.nr}else c.nr=noiseStrength.get(c)??.6})
     if(!pointerMode())propertyView.querySelector('[role=switch]')?.focus({preventScroll:true})
    })
-   toggle.classList.remove('studioAction')
    toggle.setAttribute('role','switch')
+   toggle.setAttribute('aria-label','Redam bising')
    toggle.setAttribute('aria-checked',String(enabled))
+   const box=elementAt(body,'div','fields textBlock flatFields')
    const intensity=enabled?c.nr:(noiseStrength.get(c)??.6)
    range(box,'Intensitas',intensity*100,1,100,v=>c.nr=v/100)
    const row=box.querySelector('.rangeRow')
@@ -614,18 +735,19 @@ function paintProperties(){
    row.setAttribute('aria-disabled',String(!enabled))
    for(const control of row.querySelectorAll('input,button'))control.disabled=!enabled
   }
- }else if(tab==='Speed'){
-  if(sub==='Curve'){drawSpeedPanel(body,c,change);body.scrollTop=scroll;return}
-  const p=group('Kecepatan normal')
-  if(c.curve)pair(p,'Kurva aktif',c.curve.name)
+ }else if(tab==='Laju'){
+  if(sub==='Kurva'){drawSpeedPanel(body,c,change);body.scrollTop=scroll;return}
+  const p=flatGroup('Kecepatan normal')
+  if(c.curve)pair(p,'Kurva aktif',speedCurveLabel(c.curve.name))
   const length=c.dur*sp(c)
   const speedField=range(p,'Kecepatan',sp(c),.25,3,v=>{setSpeed(c,v);durationField(c.dur)},'×',.01)
   const durationField=range(p,'Durasi',c.dur,length/3,length/.25,v=>{setSpeed(c,clamp(length/v,.25,3));speedField(sp(c))},'s',.01)
  }else if(tab==='Animasi'){
   const side=sub==='Masuk'?'ain':'aout'
   const field=side+'Dur',other=side==='ain'?'aout':'ain'
-  const p=group('Animasi '+sub.toLowerCase(),[side,field])
-  const options=elementAt(p,'div','choices')
+  textSplit('Animasi '+sub.toLowerCase(),[side,field],()=>{delete c[side];delete c[field]})
+  const options=elementAt(body,'div','choices animChoices')
+  options.setAttribute('role','group');options.setAttribute('aria-label','Animasi '+sub.toLowerCase())
   for(const [k,label] of [['','Tidak ada'],...Object.entries(ANI)]){
    const active=(c[side]||'')===k
    const b=panelButton(options,label,()=>{
@@ -635,6 +757,7 @@ function paintProperties(){
    b.setAttribute('aria-pressed',String(active))
   }
   if(c[side]){
+   const p=elementAt(body,'div','fields textBlock')
    const max=animationLimit(c,side),times=animationTimes(c)
    range(p,'Durasi',times[side],Math.min(.1,max),max,v=>{
     if(c[other])c[other+'Dur']=times[other]
@@ -642,15 +765,23 @@ function paintProperties(){
    },'s',.1,()=>previewAnimation(c,side))
   }
  }else if(tab==='Warna'){
-  if(sub==='Filter')choices(group('Preset',['flt']),[['','Tanpa filter'],...Object.entries(FLT).map(([k,v])=>[k,v.n])],c.flt||'',k=>{if(k)c.flt=k;else delete c.flt})
-  else {
+  if(sub==='Filter'){
+   const preset=textSplit('Preset',['flt'])
+   const options=elementAt(body,'div','choices animChoices')
+   options.setAttribute('role','group');options.setAttribute('aria-label','Preset')
+   for(const [k,label] of [['','Tanpa filter'],...Object.entries(FLT).map(([k,v])=>[k,v.n])]){
+    const active=(c.flt||'')===k
+    const b=panelButton(options,label,()=>{if(!active)change(()=>{if(k)c.flt=k;else delete c.flt})})
+    b.setAttribute('aria-pressed',String(active))
+   }
+  }else {
    gradePanel(body,c,{keyed,dropdown,change,repaint})
    for(const [title,items] of [
-    ['Warna',{tp:'Suhu',tint:'Tint',sa:'Saturasi'}],
-    ['Cahaya',{ev:'Eksposur',br:'Kecerahan',ct:'Kontras',hi:'Highlight',sh:'Bayangan',whites:'Putih',blacks:'Hitam',brilliance:'Brilliance'}],
-    ['Efek',{sharp:'Ketajaman',clarity:'Kejernihan',grain:'Partikel',fade:'Pudar',vignette:'Vignette'}]
+    ['Warna',{tp:'Suhu',tint:'Rona',sa:'Saturasi'}],
+    ['Cahaya',{ev:'Eksposur',br:'Kecerahan',ct:'Kontras',hi:'Sorotan',sh:'Bayangan',whites:'Putih',blacks:'Hitam',brilliance:'Cemerlang'}],
+    ['Efek',{sharp:'Ketajaman',clarity:'Kejernihan',grain:'Partikel',fade:'Pudar',vignette:'Vinyet'}]
    ]){
-    const fields=Object.keys(items),p=group(title,fields,title==='Warna')
+    const fields=Object.keys(items),p=flatGroup(title,fields)
     for(const [k,name] of Object.entries(items)){
      keyed(p,name,k,'')
      if(['tp','tint','sa'].includes(k))p.lastElementChild.dataset.tone=k
@@ -658,13 +789,28 @@ function paintProperties(){
    }
   }
  }else if(tab==='Teks'){
-  const p=group('Isi teks'),line=elementAt(p,'div','copyLine')
-  const input=elementAt(line,'input','copyField')
-  input.value=c.name;input.maxLength=Math.max(60,c.name.length);input.setAttribute('aria-label','Isi teks')
-  input.oninput=()=>{if(cur()!==c)return;editText(input,c);draw();render()}
-  input.onkeydown=e=>{if(['Enter','Escape'].includes(e.key))input.blur()}
-  if(c.autoCaption)iconAction(line,'Buka transkrip','transcript',openSpeech)
-  const motion=group('Efek teks'),styleLine=elementAt(motion,'div','styleLine')
+  const line=elementAt(body,'div','copyBlock')
+  const input=elementAt(line,'textarea','copyField')
+  input.rows=3;input.value=c.name;input.maxLength=Math.max(60,c.name.length);input.setAttribute('aria-label','Isi teks')
+  input.oninput=()=>{if(cur()!==c)return;if(input.value.includes('\n'))input.value=input.value.replace(/\n+/g,' ');editText(input,c);draw();render()}
+  input.onkeydown=e=>{if(['Enter','Escape'].includes(e.key)){e.preventDefault();input.blur()}}
+  if(c.autoCaption)iconAction(line,'Buka dialog','transcript',openSpeech)
+  const marks=textRow('Gaya',['bold','italic','under','strike'])
+  marks.setAttribute('role','group');marks.setAttribute('aria-label','Gaya teks')
+  typeToggle(marks,'Tebal','B',!!c.bold,()=>{if(c.bold)delete c.bold;else c.bold=true}).classList.add('markBold')
+  typeToggle(marks,'Garis bawah','U',!!c.under,()=>{if(c.under)delete c.under;else c.under=true}).classList.add('markUnder')
+  typeToggle(marks,'Miring','I',!!c.italic,()=>{if(c.italic)delete c.italic;else c.italic=true}).classList.add('markItalic')
+  typeToggle(marks,'Coret','S',!!c.strike,()=>{if(c.strike)delete c.strike;else c.strike=true}).classList.add('markStrike')
+  const alignRow=textRow('Perataan',['align'])
+  alignRow.classList.add('alignTrack')
+  alignRow.setAttribute('role','group');alignRow.setAttribute('aria-label','Perataan')
+  const alignNow=c.align||(c.motion?'':'center')
+  for(const [key,label,icon] of [['left','Rata kiri','alignLeft'],['center','Rata tengah','alignCenter'],['right','Rata kanan','alignRight']]){
+   const b=iconAction(alignRow,label,icon,()=>{if(alignNow!==key)change(()=>{if(key==='center'&&!c.motion)delete c.align;else c.align=key})})
+   b.setAttribute('aria-pressed',String(alignNow===key))
+  }
+  const motion=textSplit('Efek teks',c.motion?['motion']:[] ,()=>{delete c.motion;delete c.camera})
+  const styleLine=elementAt(motion,'div','styleLine')
   dropdown(styleLine,'motionStyle','Gaya',[['','Tanpa efek'],...motionStyles().map(s=>[s,s])],c.motion||'',style=>{
    if(style)c.motion=style
    else{delete c.motion;delete c.camera}
@@ -677,33 +823,83 @@ function paintProperties(){
    })
    focus.title='Letakkan kursor di kata yang ingin ditekankan'
    focus.addEventListener('mousedown',e=>e.preventDefault())
-   motion.classList.add('switchFields')
-   const zoom=panelButton(motion,'Zoom kamera',()=>change(()=>{c.camera=!c.camera}))
-   zoom.classList.remove('studioAction')
-   zoom.setAttribute('role','switch');zoom.setAttribute('aria-checked',String(!!c.camera))
+   const zoomRow=textSplit('Zoom kamera')
+   const zoom=panelButton(zoomRow,'',()=>change(()=>{c.camera=!c.camera}))
+   zoom.setAttribute('role','switch');zoom.setAttribute('aria-checked',String(!!c.camera));zoom.setAttribute('aria-label','Zoom kamera')
   }
   const font=textFont(c.motion?motionFonts(c)[0]:c.ff)
   fontLoad(font)
-  const face=group('Jenis huruf',['ff'])
-  fontPicker(face,font.k,k=>c.ff=k)
-  textColor(group('Warna',['col']),c.col||'#ffffff',k=>c.col=k)
-  const keys=['sz','x','y'],place=group('Transformasi',keys)
-  keyButtons(place.previousSibling,c,keys,'Transformasi',change)
+  const face=textSplit('Jenis huruf',['ff'])
+  const fontLine=elementAt(face,'div','fontLine')
+  fontPicker(fontLine,font.k,k=>c.ff=k)
+  const sizeNow=+(keyShown(c,'sz',clamp((S.t-c.start)/Math.max(c.dur,1e-6),0,1))*100).toFixed(1)
+  const sizeKey=String(sizeNow)
+  const sizeSteps=[2,3,4,5,6,7,8,9,10,12,14,16,18,20,24,28,30]
+  if(!sizeSteps.some(n=>Math.abs(n-sizeNow)<0.05))sizeSteps.push(sizeNow)
+  sizeSteps.sort((a,b)=>a-b)
+  dropdown(fontLine,'fontSize','Ukuran huruf',sizeSteps.map(n=>[String(n),n+'%']),sizeKey,v=>{
+   if(c.keys?.sz)S.t=c.start+keyTime(c)*c.dur
+   putKey(c,'sz',clamp(+v/100,.02,.3))
+  })
+  fontLine.lastElementChild.classList.add('sizePicker')
+  textColor(textSplit('Warna',['col']),c.col||'#ffffff',k=>c.col=k)
+  const latar=textSplit('Latar teks',['bg'])
+  const bgHex=c.bg||''
+  const bgBox=swatches(latar,TC,bgHex,k=>c.bg=k,'Latar teks')
+  const bgNone=panelButton(bgBox,'',()=>{if(c.bg)change(()=>{delete c.bg})})
+  bgNone.classList.add('noneSwatch')
+  bgNone.title='Tanpa latar'
+  bgNone.setAttribute('aria-label','Tanpa latar')
+  bgNone.setAttribute('aria-pressed',String(!c.bg))
+  bgBox.prepend(bgNone)
+  const bgCustom=panelButton(bgBox,'',()=>openColorMenu(bgCustom,c.bg||'#111111',k=>c.bg=k))
+  bgCustom.title='Warna sendiri';bgCustom.setAttribute('aria-label','Warna latar sendiri')
+  bgCustom.setAttribute('aria-haspopup','dialog');bgCustom.setAttribute('aria-expanded','false');bgCustom.setAttribute('aria-controls','textColorMenu')
+  paintCustomSwatch(bgCustom,bgHex||'#ffffff')
+  if(!c.bg)bgCustom.setAttribute('aria-pressed','false')
+  const keys=['sz','x','y'],placeHead=textSplit('Transformasi',keys)
+  keyButtons(placeHead,c,keys,'Transformasi',change)
+  const place=elementAt(body,'div','fields textBlock')
   keyed(place,'Ukuran','sz','%',100,0,[.02,.3])
   keyed(place,'Posisi X','x','%',100,0,[0,1])
   keyed(place,'Posisi Y','y','%',100,0,[.03,1])
  }else if(tab==='Efek'){
-  const spec=FX_TUNE[c.name]||[],p=group(c.name,c.tune?['tune']:[])
+  const spec=FX_TUNE[c.name]||[],p=flatGroup(c.name,c.tune?['tune']:[])
   for(const [key,label,fallback,min,max,suffix] of spec){
    range(p,label,c.tune?.[key]??fallback,min,max,v=>{c.tune={...c.tune,[key]:key==='count'||key==='bits'?Math.round(v):v}},suffix,1)
   }
-  const time=group('Durasi')
+  const time=flatGroup('Durasi')
   range(time,'Durasi',c.dur,.1,Math.max(60,c.dur),v=>{c.dur=v;organize();draw()},'s',.1,()=>repaint())
  }else if(tab==='Transisi'){
-  const p=group('Sambungan',['tr'])
-  choices(p,[['','Tidak ada'],...TR.map(k=>[k,k])],c.tr?.n||'',k=>{if(k)c.tr={n:k,d:c.tr?.d||.5};else delete c.tr})
-  if(c.tr)choices(group('Durasi'),[.3,.5,.8].map(v=>[v,v+' dtk']),c.tr.d,v=>c.tr.d=v)
-  panelButton(p,'Kembali ke klip',()=>{transitionId=null;repaint()})
+  if(!c.tr){
+   textSplit('Sambungan')
+   const options=elementAt(body,'div','choices animChoices')
+   options.setAttribute('role','group');options.setAttribute('aria-label','Sambungan')
+   for(const k of TR){
+    const b=panelButton(options,k,()=>change(()=>{c.tr={n:k,d:.5}}))
+    b.setAttribute('aria-pressed','false')
+   }
+  }else{
+   const spec=TR_TUNE[c.tr.n]||{tune:[]},p=flatGroup(c.tr.n)
+   if(c.tr.tune){
+    const reset=panelButton(p.head,'↺',()=>change(()=>{c.tr={n:c.tr.n,d:c.tr.d}}))
+    reset.title='Atur ulang '+c.tr.n;reset.setAttribute('aria-label',reset.title)
+   }
+   if(spec.dir){
+    const options=elementAt(p,'div','choices animChoices')
+    options.setAttribute('role','group');options.setAttribute('aria-label','Arah '+c.tr.n)
+    const dir=trDir(c.tr)
+    for(const [k,label] of spec.dir){
+     const b=panelButton(options,label,()=>{if(dir!==k)change(()=>{c.tr={...c.tr,tune:{...c.tr.tune,dir:k}}})})
+     b.setAttribute('aria-pressed',String(dir===k))
+    }
+   }
+   for(const [key,label,fallback,min,max,suffix] of spec.tune){
+    range(p,label,c.tr.tune?.[key]??fallback,min,max,v=>{c.tr={...c.tr,tune:{...c.tr.tune,[key]:v}}},suffix,1)
+   }
+   const time=flatGroup('Durasi')
+   range(time,'Durasi',c.tr.d,.2,1,v=>{c.tr={...c.tr,d:v}},'s',.05,()=>repaint())
+  }
  }
  body.scrollTop=scroll
 }
