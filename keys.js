@@ -3,6 +3,12 @@ function keyTime(c,t=S.t){
  return clamp(Math.round((t-c.start)*FPS),0,Math.ceil(c.dur*FPS)-1)/(c.dur*FPS)
 }
 function keyAt(c,k,u){return c.keys?.[k]?.find(p=>p[0]>=0&&p[0]<1&&keyFrame(c,p[0])===keyFrame(c,u))}
+function keyShown(c,k,u){
+ if(c.keys?.[k]?.length||c.type!=='text'||!['sz','x','y'].includes(k))return keyValue(c,k,u)
+ if(k==='sz')return c.sz||(c.autoCaption?.057:c.motion?.092:.08)
+ if(k==='x')return c.x??.5
+ return c.autoCaption?(c.y===.81?.73:c.y??.73):c.motion?(c.y??.72):(c.y??.88)
+}
 function baseValue(c,k,v){
  if(colorKeys.includes(k))c.adj={...c.adj,[k]:v}
  else c[k]=v
@@ -41,7 +47,7 @@ function keyButtons(host,c,ks,name,change){
   change(()=>{for(const k of ks){
    const p=keyAt(c,k,u)
    if(active&&p)dropKey(c,k,p)
-   else if(!p)putKey(c,k,keyValue(c,k,u),u,true)
+   else if(!p)putKey(c,k,keyShown(c,k,u),u,true)
   }})
  })
  const next=button('Keyframe berikutnya','M6 3 11 8 6 13',()=>keySeek(c,after))

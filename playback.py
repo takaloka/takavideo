@@ -21,8 +21,8 @@ def apply(s):
  s=s.replace('playing=p;if(p&&','previewEnd=null;playing=p;if(p&&').replace('S.t+=dt;if(S.t>=total())','S.t+=dt;if(previewEnd!==null&&S.t>=previewEnd){S.t=previewEnd;setPlay(false)}else if(S.t>=total())')
  s=s.replace("function seekX(x){","function seekX(x){if(previewEnd!==null)setPlay(false);")
  s=s.replace('if(!playing&&st&&','if(!playing&&!rec&&st&&').replace('own?1:playing?', 'own?1:(playing||rec)?')
- s=s.replace('Math.sin(Math.min(1,f.p*3)*Math.PI/2)','Math.sin(f.p*Math.PI)**2').replace('Math.min(1,f.p*4,(1-f.p)*4)','easeMix(Math.min(1,f.p*4,(1-f.p)*4))')
- s=s.replace('sc*=1.06','sc*=1+Math.max(60/W,34/H)+.04').replace('if(tw<0)continue','if(tw<=0)continue').replace('.4+tw*.6','tw*tw')
+ s=s.replace('zoomWave(f.p,fxTune(f,\'peak\',50)/100)','zoomWave(f.p,fxTune(f,\'peak\',50)/100)').replace('easeMix(Math.min(inn?Math.min(1,f.p/inn):1,out?Math.min(1,(1-f.p)/out):1))','easeMix(Math.min(inn?Math.min(1,f.p/inn):1,out?Math.min(1,(1-f.p)/out):1))')
+ s=s.replace('sc*=1+Math.max(60/W,34/H)+.04','sc*=1+Math.max(60/W,34/H)+.04').replace('if(tw<=0)continue','if(tw<=0)continue').replace('tw*tw','tw*tw')
  s=s.replace(' S.t=0;render();await sleep(400);render();\n if(!rec)return;',""" S.t=0;const session=rec,limit=performance.now()+6000;
  while(rec===session&&render()===false){
   if(performance.now()>limit){stopRec(true);say('Frame awal belum siap.');return}

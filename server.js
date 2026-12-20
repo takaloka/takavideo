@@ -107,6 +107,11 @@ function validate(p){
  if(c.tr){check(['Cross Dissolve','Dip hitam','Wipe','Whip','Zoom punch','Flash'].includes(c.tr.n));range(c.tr.d,.2,1)}
  if(c.type==='media'){let m=p.media[c.src];check(validId(c.src)&&m&&(m.kind==='img'||c.in+c.dur*(c.sp||1)<=m.dur+.035))}
  if(c.type==='fx')check(['Retro Shake','Diamond','Play Day','Glitch','Zoom','Fade','Cahaya bocor','Kilau'].includes(c.name))
+ if(c.tune!=null){
+  const spec={Zoom:{amt:[0,80],peak:[10,90]},Fade:{inn:[0,80],out:[0,80]},'Retro Shake':{shake:[0,200],rate:[25,250]},'Play Day':{sat:[0,100],glow:[0,200]},Diamond:{count:[4,28],size:[40,200],rate:[25,250]},Glitch:{amt:[0,200],rate:[25,250],bits:[2,16]},'Cahaya bocor':{amt:[0,200],rate:[25,250]},Kilau:{amt:[0,200],rate:[25,250]}}[c.name]
+  check(c.type==='fx'&&spec&&c.tune&&typeof c.tune==='object'&&!Array.isArray(c.tune)&&Object.keys(c.tune).every(k=>k in spec))
+  for(const [k,v] of Object.entries(c.tune))range(v,spec[k][0],spec[k][1])
+ }
  if(c.motion!=null)check(c.type==='text'&&motionStyles().includes(c.motion))
  if(c.camera!=null)check(c.type==='text'&&typeof c.camera==='boolean')
  if(c.focusWord!=null)check(Number.isInteger(c.focusWord)&&c.focusWord>=0&&c.focusWord<MAX.name)

@@ -16,6 +16,18 @@ function panelButton(parent,label,action){
  if(parent.matches('.actionList,.fields'))b.classList.add('studioAction')
  b.type='button';b.onclick=()=>{if(!rec&&!loading&&ready)action()};return b
 }
+const textIcons={
+ transcript:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M6 4.5h9l3.5 3.5V19.5H6z"/><path d="M15 4.5V8h3.5"/><path d="M9 12h6M9 15.5h4"/></svg>',
+ emphasize:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h8M4 12h6M4 17h8"/><path d="m13.2 16.4 5-8.6 2.2 1.3-5 8.6-2.6.7z"/></svg>'
+}
+function iconAction(parent,label,icon,action){
+ const b=panelButton(parent,'',action)
+ b.classList.add('iconAction')
+ b.setAttribute('aria-label',label)
+ b.title=label
+ b.innerHTML=textIcons[icon]
+ return b
+}
 function tabsAt(parent,labels,value,onPick,sub=false){
  const nav=elementAt(parent,'nav',sub?'segments':'categories')
  for(const label of labels){
@@ -312,8 +324,8 @@ function paintProperties(){
  const c=cur(),m=c&&mInfo[c.src]
  const transition=transitionId&&S.clips.find(x=>x.id===transitionId&&sel===x.id&&nextOf(x))
  if(!transition)transitionId=null
- const type=transition?'Transisi':!c?'Proyek':c.type==='text'?(c.autoCaption?'Subtitle':'Teks'):c.type==='fx'?'Efek':({vid:'Video',img:'Gambar',aud:'Audio'}[m?.kind]||'Klip')
- const names=({Video:['Video','Audio','Speed','Animasi','Warna'],Audio:['Audio','Speed'],Gambar:['Gambar','Animasi','Warna'],Teks:['Teks','Animasi'],Subtitle:['Subtitle','Teks','Animasi']})[type]||[type]
+ const type=transition?'Transisi':!c?'Proyek':c.type==='text'?'Teks':c.type==='fx'?'Efek':({vid:'Video',img:'Gambar',aud:'Audio'}[m?.kind]||'Klip')
+ const names=({Video:['Video','Audio','Speed','Animasi','Warna'],Audio:['Audio','Speed'],Gambar:['Gambar','Animasi','Warna'],Teks:['Teks','Animasi']})[type]||[type]
  if(type!==lastType||!names.includes(propertyKind)){propertyKind=names[0];propertySub='';lastType=type}
  const tab=propertyKind,subs=({Video:['Dasar','Latar','Masker'],Gambar:['Dasar','Latar','Masker'],Audio:['Dasar','Lanjutan'],Speed:['Standar','Curve'],Animasi:['Masuk','Keluar'],Warna:['Dasar','Filter']})[tab]||[]
  if(!subs.includes(propertySub))propertySub=subs[0]||''
@@ -421,9 +433,9 @@ function paintProperties(){
   r.onkeydown=e=>{if(['ArrowLeft','ArrowDown','ArrowRight','ArrowUp'].includes(e.key)){e.preventDefault();nudge(['ArrowUp','ArrowRight'].includes(e.key)?1:-1)}}
   return syncValue
  }
- function keyed(p,name,k,suffix='%',factor=100,offset=0){
-  const [,lo,hi]=keySpecs[k],display=v=>(v-offset)*factor
-  const get=()=>display(keyValue(c,k,clamp((S.t-c.start)/c.dur,0,1)))
+ function keyed(p,name,k,suffix='%',factor=100,offset=0,bounds){
+  const [,specLo,specHi]=keySpecs[k],lo=bounds?.[0]??specLo,hi=bounds?.[1]??specHi,display=v=>(v-offset)*factor
+  const get=()=>display(keyShown(c,k,clamp((S.t-c.start)/c.dur,0,1)))
   const sync=range(p,name,get(),display(lo),display(hi),v=>{
    if(c.keys?.[k])S.t=c.start+keyTime(c)*c.dur
    putKey(c,k,clamp(v/factor+offset,lo,hi))
@@ -645,39 +657,48 @@ function paintProperties(){
     }
    }
   }
- }else if(tab==='Teks'||tab==='Subtitle'){
-  const p=group('Isi '+tab.toLowerCase()),input=elementAt(p,'input','copyField')
+ }else if(tab==='Teks'){
+  const p=group('Isi teks'),line=elementAt(p,'div','copyLine')
+  const input=elementAt(line,'input','copyField')
   input.value=c.name;input.maxLength=Math.max(60,c.name.length);input.setAttribute('aria-label','Isi teks')
   input.oninput=()=>{if(cur()!==c)return;editText(input,c);draw();render()}
   input.onkeydown=e=>{if(['Enter','Escape'].includes(e.key))input.blur()}
-  const motion=group('Efek teks')
-  dropdown(motion,'motionStyle','Gaya',[['','Tanpa efek'],...motionStyles().map(s=>[s,s])],c.motion||'',style=>{
+  if(c.autoCaption)iconAction(line,'Buka transkrip','transcript',openSpeech)
+  const motion=group('Efek teks'),styleLine=elementAt(motion,'div','styleLine')
+  dropdown(styleLine,'motionStyle','Gaya',[['','Tanpa efek'],...motionStyles().map(s=>[s,s])],c.motion||'',style=>{
    if(style)c.motion=style
    else{delete c.motion;delete c.camera}
   })
   if(c.motion){
-   const focus=panelButton(motion,'Tekankan kata pilihan',()=>{
+   const focus=iconAction(styleLine,'Tekankan kata pilihan','emphasize',()=>{
     const pos=input.selectionStart
     const index=Math.max(0,(input.value.slice(0,pos+1).match(/\S+/g)||[]).length-1)
     change(()=>{c.focusWord=index})
    })
    focus.title='Letakkan kursor di kata yang ingin ditekankan'
-   choices(motion,[[false,'Tanpa zoom'],[true,'Zoom kamera']],!!c.camera,v=>c.camera=v)
+   focus.addEventListener('mousedown',e=>e.preventDefault())
+   motion.classList.add('switchFields')
+   const zoom=panelButton(motion,'Zoom kamera',()=>change(()=>{c.camera=!c.camera}))
+   zoom.classList.remove('studioAction')
+   zoom.setAttribute('role','switch');zoom.setAttribute('aria-checked',String(!!c.camera))
   }
-  if(tab==='Subtitle')panelButton(p,'Buka transkrip',openSpeech)
-  if(tab==='Teks'||c.motion){
-   const font=textFont(c.motion?motionFonts(c)[0]:c.ff)
-   fontLoad(font)
-   const face=group('Jenis huruf',['ff'])
-   fontPicker(face,font.k,k=>c.ff=k)
-   textColor(group('Warna',['col']),c.col||'#ffffff',k=>c.col=k)
-   const place=group('Transformasi',['sz','x','y'])
-   range(place,'Ukuran',(c.sz??.08)*100,2,30,v=>c.sz=v/100,'%')
-   range(place,'Posisi X',(c.x??.5)*100,0,100,v=>c.x=v/100,'%')
-   range(place,'Posisi Y',(c.y??.88)*100,3,100,v=>c.y=v/100,'%')
-  }
+  const font=textFont(c.motion?motionFonts(c)[0]:c.ff)
+  fontLoad(font)
+  const face=group('Jenis huruf',['ff'])
+  fontPicker(face,font.k,k=>c.ff=k)
+  textColor(group('Warna',['col']),c.col||'#ffffff',k=>c.col=k)
+  const keys=['sz','x','y'],place=group('Transformasi',keys)
+  keyButtons(place.previousSibling,c,keys,'Transformasi',change)
+  keyed(place,'Ukuran','sz','%',100,0,[.02,.3])
+  keyed(place,'Posisi X','x','%',100,0,[0,1])
+  keyed(place,'Posisi Y','y','%',100,0,[.03,1])
  }else if(tab==='Efek'){
-  const p=group('Efek visual');choices(p,FX.map(k=>[k,k]),c.name,k=>c.name=k);pair(p,'Durasi',fmt(c.dur))
+  const spec=FX_TUNE[c.name]||[],p=group(c.name,c.tune?['tune']:[])
+  for(const [key,label,fallback,min,max,suffix] of spec){
+   range(p,label,c.tune?.[key]??fallback,min,max,v=>{c.tune={...c.tune,[key]:key==='count'||key==='bits'?Math.round(v):v}},suffix,1)
+  }
+  const time=group('Durasi')
+  range(time,'Durasi',c.dur,.1,Math.max(60,c.dur),v=>{c.dur=v;organize();draw()},'s',.1,()=>repaint())
  }else if(tab==='Transisi'){
   const p=group('Sambungan',['tr'])
   choices(p,[['','Tidak ada'],...TR.map(k=>[k,k])],c.tr?.n||'',k=>{if(k)c.tr={n:k,d:c.tr?.d||.5};else delete c.tr})

@@ -5,7 +5,7 @@ function controlGuide(){
   controls:'rot degrees, x/y normalized center .5, zm scale 1=100%, vol/op/nr 0..1, fadeIn/fadeOut/ainDur/aoutDur seconds. adj and crop patch individual fields. null clears a setting. For animated properties edit the key or clear its automation first.',
   mask:'mask circle/rrect/linear/mirror/star/heart, ms scale, mx/my offsets relative to video, mr degrees, mf feather, invertMask boolean. unlockMask:true enables mw/mh multipliers. radius 0..1 for rrect. mask:null resets mask and its keys.',
   color:'settings.adj accepts tp,tint,sa,ev,br,ct,hi,sh,whites,blacks,brilliance,vignette (-1..1), sharp,clarity,grain,fade (0..1). settings.autoColor = {mode:"autoAdjust"|"colorMatch"|"colorCorrect",enabled:true,intensity:0.8,ref:"c3"}. Match requires another visual clip ID. Uses available source samples within clip, no guess if missing. Keyframe intensity with mode name. Disable to preserve manual values.',
-  keyframe:'settings.keyframe = {action:"upsert",property:"zm",time:2,value:1.2,easing:"smooth"}. Absolute timeline seconds, nearest local frame at 30 fps. Other actions move (to), delete, ease (easing), clear (entire property). Easing linear/smooth/in/out applies to outgoing interval. Default volume linear, other smooth. Keys stored [fraction,value,easing], neighbours outside clip preserve trims.',
+  keyframe:'settings.keyframe = {action:"upsert",property:"zm",time:2,value:1.2,easing:"smooth"}. Absolute timeline seconds, nearest local frame at 30 fps. Text clips keyframe sz, x, and y. Other actions move (to), delete, ease (easing), clear (entire property). Easing linear/smooth/in/out applies to outgoing interval. Default volume linear, other smooth. Keys stored [fraction,value,easing], neighbours outside clip preserve trims.',
   unitsDefaultMinMax:keySpecs,
   speed:'settings.curve = {name:"Montage"} or {name:"Custom",points:[1,2,1,0.5,1]}. curve:null returns to 1x. sp changes constant speed, preserving source span unless dur explicitly supplied. Clip positions do not ripple. Inspect QC for gaps or overlaps.',
   presets:Object.keys(speedProfiles),
@@ -61,6 +61,8 @@ function patchClip(p,c,settings){
  const fields='in start dur track vol fadeIn fadeOut joinMs gainDb nr op sp x y sz zm col ff flt adj crop ain aout ainDur aoutDur tr bl mask ck name rot'.split(' ').concat(maskFields)
  function compatible(k){
   if(k==='vol')requireEdit(media&&kind!=='img','Klip tidak memiliki audio')
+  else if(k==='sz')requireEdit(c.type==='text','Ukuran keyframe hanya untuk teks')
+  else if(k==='x'||k==='y')requireEdit(c.type==='text'||media&&kind!=='aud','Properti memerlukan video, gambar, atau teks')
   else requireEdit(media&&kind!=='aud','Properti memerlukan video atau gambar')
  }
  if('trim' in s){
@@ -153,7 +155,7 @@ function auditChanges(before,after,steps){
    const frame=Math.min(Math.round((t-c.start)*30),Math.ceil(c.dur*30)-1),at=frame/30
    const values={}
    for(const k of Object.keys(keySpecs)){
-    if(k==='vol'?kind==='img':kind==='aud')continue
+    if(k==='sz'||(k==='vol'?kind==='img':kind==='aud'))continue
     if(!c.mask&&maskFields.includes(k))continue
     values[k]=keyValue(c,k,at/c.dur)
    }

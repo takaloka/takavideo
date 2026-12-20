@@ -83,6 +83,15 @@ dialog.ev-pop .studio-choice svg,#propertyView .studio-choice svg{width:var(--ca
 /* A pointer press and release always target the same transport button. */
 #bPlay svg,#bPlay svg *{pointer-events:none}
 
+#propertyView .copyLine,#propertyView .styleLine{display:flex;align-items:center;gap:var(--panel-gap);min-width:0}
+#propertyView .copyLine .copyField,#propertyView .styleLine .propertyPicker{flex:1;width:auto;min-width:0}
+#propertyView .iconAction{
+ display:grid;place-items:center;flex:none;
+ width:var(--panel-field-height);height:var(--panel-field-height);min-height:var(--panel-field-height);
+ padding:0;border:0;border-radius:var(--compact-radius);background:transparent;color:var(--ink-muted)
+}
+#propertyView .iconAction svg{width:var(--icon);height:var(--icon)}
+#propertyView .iconAction:enabled:hover{background:var(--hover);color:var(--ink)}
 #propertyView .fields:has(.keyRow) .rangeRow{grid-template-columns:62px minmax(0,1fr) 76px var(--property-end-width);gap:var(--space-4)}
 #propertyView .mixLine:has(.propertyPicker:only-child){grid-template-columns:1fr}
 .keyNav{display:flex;align-items:center;margin-inline-start:auto}

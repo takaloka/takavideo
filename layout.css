@@ -150,7 +150,8 @@ dialog.ev-pop .studio-choice[aria-expanded=true]{background:var(--hover)}
 .studio-choice[aria-expanded=true] svg{transform:rotate(180deg);color:var(--ink)}
 .studio-options{position:fixed;inset:auto;margin:0;z-index:100;overflow:auto;overscroll-behavior:contain;max-width:calc(100vw - var(--space-8));color:var(--ink)}
 .studio-options button{justify-content:space-between;overflow-wrap:anywhere;font:var(--text-menu-item);text-align:start}
-#tcol button[aria-pressed=true]{outline:1.5px solid var(--ink)!important;outline-offset:var(--space-1)}
+#tcol button[aria-pressed=true]:not(:focus-visible){outline:none}
+#tcol button[aria-pressed=true]::after{outline:1.5px solid var(--ink);outline-offset:var(--space-1)}
 dialog#rendered{width:min(320px,94vw)}
 #rendered video{display:block;width:100%;max-height:42dvh;background:var(--stage);border-radius:var(--radius-sm)}
 #rendered a{color:var(--ink);text-decoration:none;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-sm);min-height:var(--menu-row);font:var(--text-menu-item)}
@@ -375,7 +376,8 @@ dialog#rendered{width:min(320px,94vw)}
  border-radius:var(--radius-full);background:var(--swatch-fill);
  box-shadow:inset 0 0 0 var(--hairline) var(--border)
 }
-#propertyView .fields .swatches button[aria-pressed=true]{color:var(--ink);background:transparent;outline:1.5px solid var(--ink);outline-offset:1px}
+#propertyView .fields .swatches button[aria-pressed=true]{color:var(--ink);background:transparent}
+#propertyView .swatches button[aria-pressed=true]::after{outline:1.5px solid var(--ink);outline-offset:var(--space-1)}
 #propertyView .fields .swatches button:hover{color:var(--ink);background:transparent;box-shadow:none}
 #propertyView .swatches button.customSwatch::after{background:var(--swatch-fill,conic-gradient(from 90deg,#ff6b6b,#ffd43b,#69db7c,#5ec8ff,#ff6b6b))}
 .colorMenu{position:fixed;z-index:40;width:min(220px,calc(100vw - var(--space-8)));padding:var(--space-4);display:grid;gap:var(--space-3)}

@@ -1,12 +1,35 @@
+// Some ASR backends only provide a time range for a whole sentence.
+// Keep the original transcript indices for editing. Expand only for captions.
+function captionWords(start,end,text){
+ const words=text.trim().split(/\s+/)
+ return words.map((word,i)=>[start+(end-start)*i/words.length,start+(end-start)*(i+1)/words.length,word])
+}
+function captionPages(rows,motion=false){
+ const pages=[]
+ for(const r of rows){
+  const prev=pages.at(-1)
+  if(prev&&prev.id!==r.id&&r.start<prev.end-.04)throw Error('Pilih satu jalur suara untuk subtitle.')
+  const full=prev&&(prev.text.length+1+r.text.length>(motion?42:26)||prev.rows.length>=(motion?6:5))
+  if(!prev||prev.id!==r.id||r.start-prev.end>.48||full||r.end-prev.start>2.8||/[.!?]$/.test(prev.text)){
+   if(prev&&prev.end>r.start)prev.end=r.start
+   pages.push({id:r.id,start:r.start,end:r.end,text:r.text,rows:[r]})
+  }else{
+   prev.text+=' '+r.text;prev.end=r.end;prev.rows.push(r)
+  }
+ }
+ return pages
+}
 // Source tuples are [start, end, text]. Only audible instances enter the edit.
-function speechRows(p){
+function speechRows(p,expand=false){
  const rows=[]
  for(const c of p.clips){
   if(c.type!=='media'||(c.vol===0&&!c.keys?.vol)||p.tracks[c.track]?.m)continue
   const m=p.media[c.src],src=m.from||c.src
-  for(const [a,b,text] of p.media[src]?.words||[]){
+  for(const tuple of p.media[src]?.words||[]){
+   for(const [a,b,text] of expand?captionWords(...tuple):[tuple]){
    let start=c.start+Math.max(0,elapsedFor(c,a-c.in)),end=c.start+Math.min(c.dur,elapsedFor(c,b-c.in))
    if(end-start>.012)rows.push({start,end,text,src,id:c.id})
+   }
   }
  }
  return rows.sort((a,b)=>a.start-b.start)
@@ -85,28 +108,22 @@ function speechEdit(p,ranges,subtitles,motion){
  if(subtitles){
   const free=result.tracks.findIndex((t,i)=>t.k==='text'&&!clips.some(c=>c.track===i))
   const track=free<0?result.tracks.length:free
-  let group,index=0
-  const finish=()=>{if(group&&motion)styleCaption(group.c,index++,group.accent,motion)}
-  for(const [i,r] of speechRows(result).entries()){
-   if(group&&group.id!==r.id&&r.start<group.end-.04)throw Error('Pilih satu jalur suara untuk subtitle.')
-   const full=group&&(motion?group.c.name.length+r.text.length>41||group.c.wordTimes.length>=6:group.c.name.length+r.text.length>25)
-   if(!group||group.id!==r.id||r.start-group.end>.48||full||r.end-group.c.start>2.8||/[.!?]$/.test(group.c.name)){
-    finish()
-    const c={type:'text',name:r.text,id:'c'+(++seq),track,in:0,start:r.start,dur:r.end-r.start,autoCaption:true,x:.5,y:.81,col:'#ffffff',sz:.057}
-    clips.push(c);group={id:r.id,end:r.end,c}
-   }else{group.c.name+=' '+r.text;group.end=r.end;group.c.dur=r.end-group.c.start}
+  const rows=accents.size?speechRows(result).flatMap((r,i)=>captionWords(r.start,r.end,r.text).map(([start,end,text],j)=>({...r,start,end,text,accent:j?null:accents.get(i)}))):speechRows(result,true)
+  const pages=captionPages(rows,!!motion)
+  if(!pages.length)throw Error('Belum ada dialog.')
+  for(const [index,page] of pages.entries()){
+   const c={type:'text',name:page.text,id:'c'+(++seq),track,in:0,start:page.start,dur:page.end-page.start,autoCaption:true,x:.5,y:.73,col:'#ffffff',sz:.057}
    if(motion){
-    const times=group.c.wordTimes??=[]
-    if(accents.has(i)){
-     check(!group.accent)
-     group.accent={...accents.get(i),focus:times.length};accents.delete(i)
-    }
-    const words=r.text.trim().split(/\s+/)
-    for(let j=0;j<words.length;j++)times.push(r.start-group.c.start+(r.end-r.start)*j/words.length)
+    const selected=page.rows.filter(r=>r.accent)
+    check(selected.length<=1)
+    const accent=selected[0]?.accent
+    if(accent)accents.delete(accent.word)
+    c.wordTimes=page.rows.map(r=>r.start-c.start)
+    styleCaption(c,index,accent&&{...accent,focus:page.rows.indexOf(selected[0])},motion)
    }
+   clips.push(c)
   }
-  if(!group)throw Error('Belum ada dialog.')
-  finish();check(!accents.size)
+  check(!accents.size)
   if(free<0)result.tracks.push({k:'text',m:false})
  }
  return validate(result)

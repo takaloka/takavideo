@@ -50,7 +50,7 @@ function speedShape(length,name,points){
 
 // Clip-relative fractions retime with speed. Keep off-cut neighbours for exact easing at trims.
 const keySpecs={
- zm:[1,.01,8],x:[.5,-1,2],y:[.5,-1,2],rot:[0,-360,360],op:[1,0,1],vol:[1,0,1],
+ zm:[1,.01,8],x:[.5,-1,2],y:[.5,-1,2],sz:[.08,.01,1],rot:[0,-360,360],op:[1,0,1],vol:[1,0,1],
  ms:[1,.01,5],mx:[0,-1.5,1.5],my:[0,-1.5,1.5],mw:[1,.01,5],mh:[1,.01,5],
  mr:[0,-360,360],mf:[0,0,1],radius:[.24,0,1],
  br:[0,-1,1],ct:[0,-1,1],sa:[0,-1,1],tp:[0,-1,1],tint:[0,-1,1],ev:[0,-1,1],hi:[0,-1,1],sh:[0,-1,1],
@@ -86,9 +86,11 @@ function validateKeys(c,range){
  for(const k of ['ms','mx','my','mw','mh','mr','rot','radius'])if(k in c)range(c[k],keySpecs[k][1],keySpecs[k][2])
  for(const k of ['invertMask','unlockMask'])if(k in c)check(typeof c[k]==='boolean')
  if(!('keys' in c))return
- check(c.keys&&typeof c.keys==='object'&&!Array.isArray(c.keys)&&c.type==='media')
+ check(c.keys&&typeof c.keys==='object'&&!Array.isArray(c.keys)&&(c.type==='media'||c.type==='text'))
  for(const [k,a] of Object.entries(c.keys)){
   check(Object.hasOwn(keySpecs,k)&&Array.isArray(a)&&a.length>0&&a.length<=10000)
+  if(c.type==='text')check(['sz','x','y'].includes(k))
+  else check(k!=='sz')
   let last=-Infinity
   for(const p of a){
    check(Array.isArray(p)&&p.length===3&&Number.isFinite(p[0])&&p[0]>last&&['linear','smooth','in','out'].includes(p[2]))

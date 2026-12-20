@@ -1,3 +1,52 @@
+// Existing projects can contain entire sentences in one caption clip.
+// Resolve the visible phrase from the playhead, including during seek/export.
+const captionCache=new WeakMap()
+function captionLayout(g,c,w,h,elapsed){
+ let cache=captionCache.get(c)
+ if(!cache||cache.name!==c.name||cache.dur!==c.dur){
+  const rows=captionWords(0,c.dur,c.name).map(([start,end,text])=>({start,end,text}))
+  const pages=c.name.length<=26?[{text:c.name,start:0,end:c.dur}]:captionPages(rows)
+  cache={name:c.name,dur:c.dur,pages}
+  captionCache.set(c,cache)
+ }
+ const page=cache.pages.find(r=>elapsed<r.end)||cache.pages.at(-1)
+ const face=textFont(c.ff),max=w*.8
+ let fs=Math.min(w,h)*(c.sz||.057)
+ const font=()=>`${face.w} ${fs}px ${face.f}`
+ g.save();g.font=font()
+ const width=s=>g.measureText(s).width
+ const words=page.text.trim().split(/\s+/)
+ let lines=[page.text],widest=width(page.text)
+ if(widest>max){
+  for(let i=1;i<words.length;i++){
+   const pair=[words.slice(0,i).join(' '),words.slice(i).join(' ')]
+   const size=Math.max(...pair.map(width))
+   if(size<widest){widest=size;lines=pair}
+  }
+ }
+ g.restore()
+ const fit=Math.min(1,max/Math.max(1,widest),h*.16/(fs*1.2*lines.length))
+ fs*=fit
+ const half=widest*fit/2,height=fs*1.2*lines.length
+ const x=Math.max(w*.1+half,Math.min(w*.9-half,w*(c.x??.5)))
+ const preferredY=c.y===.81 ? .73 : (c.y??.73)
+ const y=Math.max(h*.1+height/2,Math.min(h*.79-height/2,h*preferredY))
+ return {x,y,w:half*2,l:x-half,r:x+half,t:y-height/2,b:y+height/2,fs,font:font(),lines,start:page.start,end:page.end}
+}
+function paintCaption(g,c,b,elapsed,A,moving){
+ const ramp=Math.min(.1,(b.end-b.start)/4)
+ const opacity=moving?motionUnit(Math.min(elapsed-b.start,b.end-elapsed)/ramp):1
+ g.save()
+ g.translate(b.x+A.dx,b.y+A.dy);g.rotate(A.rot);g.scale(A.s,A.s)
+ g.globalAlpha=opacity*A.a*(c.op??1)
+ g.font=b.font;g.textAlign='center';g.textBaseline='middle'
+ g.lineJoin='round';g.strokeStyle='#000c';g.lineWidth=b.fs*.11;g.fillStyle=c.col||'#fff'
+ b.lines.forEach((line,i)=>{
+  const y=(i-(b.lines.length-1)/2)*b.fs*1.2
+  g.strokeText(line,0,y);g.fillText(line,0,y)
+ })
+ g.restore()
+}
 // Both the tile and the video use clip-local time. No wall clock during export.
 function motionFonts(c){
  const main=c.ff||({Impact:'anton',Punch:'anton',Cinematic:'playfair',Dynamic:'bebas'}[c.motion]||'biasa')

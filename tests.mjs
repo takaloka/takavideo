@@ -34,6 +34,17 @@ const reread=await current()
 assert.deepEqual(reread.project.clips,edits)
 assert.ok((await call('edit_timeline',{revision:reread.revision,clips:[{...edits[0],ck:{c:'invalid',t:.1}}]})).isError)
 console.log('New effect settings round trip and invalid key rejection passed')
+{
+ const before=await current()
+ const zoom={id:'c30',type:'fx',name:'Zoom',track:0,start:0,dur:2,in:0,tune:{amt:42,peak:30}}
+ assert.ok(!(await call('edit_timeline',{revision:before.revision,clips:[...before.project.clips,zoom]})).isError)
+ assert.deepEqual((await current()).project.clips.find(c=>c.id==='c30').tune,{amt:42,peak:30})
+ const saved=await current()
+ assert.ok((await call('edit_timeline',{revision:saved.revision,clips:saved.project.clips.map(c=>c.id==='c30'?{...c,tune:{amt:200}}:c)})).isError)
+ assert.ok((await call('edit_timeline',{revision:saved.revision,clips:saved.project.clips.map(c=>c.id==='c2'?{...c,tune:{amt:20}}:c)})).isError)
+ assert.ok(!(await call('edit_timeline',{revision:saved.revision,clips:saved.project.clips.filter(c=>c.id!=='c30')})).isError)
+ console.log('Effect tune values persist and reject foreign or out-of-range settings')
+}
 for(const n of ['Cross Dissolve','Dip hitam','Wipe','Whip','Zoom punch','Flash']){
  const p=await current(),clips=[{...edits[0],tr:{n,d:.3}},...effects]
  assert.ok(!(await call('edit_timeline',{revision:p.revision,clips})).isError)
@@ -392,6 +403,33 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
  assert.equal((await req('/project',{project:payload,revision:'0'},'invalidkeys')).status,400)
  console.log('Video, color, volume, mask, retiming, 150 frame split continuity and storage passed')
 }
+{
+ const text={type:'text',id:'c9',name:'Halo',track:0,start:0,dur:4,sz:.08,x:.5,y:.88,keys:{sz:[[0,.08,'linear'],[.5,.16,'linear']],x:[[0,.2,'smooth'],[1,.8,'smooth']]}}
+ const payload={ar:'16:9',tracks:[{k:'text',m:false}],media:{},markers:[],clips:[text]}
+ assert.equal((await req('/project',{project:payload,revision:'0'},'textkeys')).status,200)
+ const code=readFileSync('speed.js','utf8')
+ const {keyedClip,cutKeys}=Function(code+';return {keyedClip,cutKeys}')()
+ assert.equal(keyedClip(text,1).sz,.12)
+ assert.ok(Math.abs(keyedClip(text,2).x-.5)<1e-9)
+ const left={...text,dur:1,keys:structuredClone(text.keys)},right={...text,start:1,dur:3,keys:structuredClone(text.keys)}
+ cutKeys(text,right,1,3);cutKeys(text,left,0,1)
+ assert.ok(Math.abs(keyedClip(text,.5).sz-keyedClip(left,.5).sz)<1e-9)
+ assert.ok(Math.abs(keyedClip(text,2.5).sz-keyedClip(right,2.5).sz)<1e-9)
+ const badText={...payload,clips:[{...text,keys:{zm:[[0,1,'smooth']]}}]}
+ assert.equal((await req('/project',{project:badText,revision:'0'},'badtextkeys')).status,400)
+ const badMedia={ar:'16:9',tracks:[{k:'video',m:false}],media:{m1:{name:'demo',key:'a',kind:'vid',dur:5}},markers:[],clips:[{type:'media',id:'c2',src:'m1',name:'demo',track:0,start:0,in:0,dur:5,keys:{sz:[[0,.2,'smooth']]}}]}
+ assert.equal((await req('/project',{project:badMedia,revision:'0'},'badmediakeys')).status,400)
+ const user='text-key-edit'
+ assert.equal((await req('/project',{project:payload,revision:'0'},user)).status,200)
+ const revision=(await invoke('read_timeline',{},user)).revision
+ const edited=await(await req('/mcp',{id:9,method:'tools/call',params:{name:'edit_clips',arguments:{revision,steps:[{op:'set',id:'c9',settings:{keyframe:{action:'upsert',property:'y',time:2,value:.7}}}]}}},user)).json()
+ assert.ok(!edited.result.isError,JSON.stringify(edited.result))
+ const saved=(await invoke('read_timeline',{},user)).project.clips[0]
+ assert.equal(saved.keys.y[0][1],.7)
+ const rejected=await(await req('/mcp',{id:10,method:'tools/call',params:{name:'edit_clips',arguments:{revision:(await invoke('read_timeline',{},user)).revision,steps:[{op:'set',id:'c9',settings:{keyframe:{action:'upsert',property:'zm',time:1,value:1.2}}}]}}},user)).json()
+ assert.ok(rejected.result.isError)
+ console.log('Text size and position keyframes interpolate, split, persist, and reject foreign properties')
+}
 
 // Exercise the production plugin routes without browser or account data.
 {
@@ -614,6 +652,31 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
  const source=await worker.text()
  assert.match(source,/automatic-speech-recognition/)
  assert.match(source,/@xenova\/transformers@2\.17\.2/)
+ const progress=source.match(/function modelProgress\([\s\S]*?\n\}/)
+ assert.ok(progress,'Combine concurrent Whisper downloads into one progress indicator')
+ const report=Function(progress[0]+';return modelProgress')()
+ const files=new Map()
+ const events=[['encoder',90,100],['decoder',5,200],['encoder',100,100],['decoder',200,200]]
+ const values=events.map(([file,loaded,total])=>report(files,{file,loaded,total}))
+ assert.deepEqual(values,[null,31,35,100])
+ const recognize=Function(source.slice(source.indexOf('async function recognizeSpeech'),source.indexOf('self.onmessage'))+';return recognizeSpeech')()
+ const input=new Float32Array(148480)
+ const calls=[]
+ const segment={timestamp:[.4,1.2],text:' Contoh'}
+ const results=await recognize(async(_,opts)=>{
+  calls.push(opts.return_timestamps)
+  return {chunks:opts.return_timestamps==='word'?[{timestamp:[18.54,18.54],text:' invalid'}]:[segment]}
+ },input)
+ assert.deepEqual(calls,['word',true])
+ assert.deepEqual(results,[segment])
+ assert.deepEqual(await recognize(async()=>({chunks:[segment]}),input),[segment])
+ assert.deepEqual(await recognize(async()=>({chunks:[{timestamp:[18.54,18.54],text:' invalid'}]}),input),[])
+ const audio=new Float32Array(32000).fill(.1)
+ audio.fill(0,17600,18880)
+ const aligned=await recognize(async(_,opts)=>({chunks:opts.return_timestamps==='word'?[]:[{timestamp:[0,2],text:'satu dua'}]}),audio)
+ assert.equal(aligned.length,2)
+ assert.ok(aligned[0].timestamp[1]>=1.1&&aligned[0].timestamp[1]<=1.18)
+ assert.equal(aligned[0].timestamp[1],aligned[1].timestamp[0])
  assert.ok(!(await req('/recognition.js')).headers.get('access-control-allow-origin'))
  // Embedding elsewhere is a binding, not a rebuild; a header-splitting value is ignored.
  const embed=async value=>(await app.fetch(new Request('https://studio/'),{...env,EMBED_ANCESTORS:value})).headers.get('content-security-policy')
@@ -774,6 +837,10 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
   assert.deepEqual(Object.values(JSON.parse(groups[1])[tab]).flat().sort(),items.sort(),tab+' category coverage')
  }
  assert.ok(panel.includes("'Buat subtitle'")&&!/speechImport|speechSource|speechFile|Impor subtitle/.test(editor),'One subtitle action without file import')
+ assert.ok(!panel.includes("Subtitle:['Subtitle','Teks','Animasi']")&&panel.includes("c.type==='text'?'Teks'"),'Caption clips use the Text inspector tabs')
+ assert.ok(panel.includes("keyed(place,'Ukuran','sz'")&&panel.includes("keyButtons(place.previousSibling,c,keys,'Transformasi'")&&!panel.includes("Tanpa zoom"),'Text transform uses the same keyframe controls')
+ assert.ok(panel.includes("iconAction(line,'Buka transkrip','transcript'")&&panel.includes("iconAction(styleLine,'Tekankan kata pilihan','emphasize'")&&!panel.includes('quietAction'),'Caption and word actions are icon buttons on the right')
+ assert.ok(panel.includes("group(c.name,c.tune?['tune']:[])")&&panel.includes("range(time,'Durasi',c.dur")&&!panel.includes("group('Efek visual')"),'Effect properties tune the timeline effect and use the shared duration control')
  const source=readFileSync('speech.js','utf8')
  const fn=source.match(/function subtitleSources\(p\)\{[\s\S]*?\n\}/)
  assert.ok(fn)
@@ -834,4 +901,32 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
   assert.equal(cameraScale(c,2),1)
  }
  assert.ok(built.includes('function motionPanel(')&&built.includes('function motionTile('),'Manual and automatic motion controls')
+ const phraseText='Hari ini kita mulai dengan satu langkah kecil lalu mencoba cara baru bersama teman kita'
+ p.media.m1.dur=28
+ p.media.m1.words=[[0,11,phraseText],[11,23.99,phraseText+' sampai semuanya terasa mudah']]
+ p.clips=[{...p.clips[0],in:0,start:0,sp:1,dur:25}]
+ p.ar='9:16'
+ assert.equal((await req('/project',{project:p,revision:(await current()).revision})).status,200)
+ assert.ok(!(await call('edit_dialogue',{revision:(await current()).revision,cuts:[],subtitles:true})).isError)
+ const pieces=(await current()).project.clips.filter(c=>c.autoCaption)
+ assert.ok(pieces.length>=9,'Long Whisper segments must become short subtitle cues')
+ assert.equal(pieces.map(c=>c.name).join(' '),p.media.m1.words.map(w=>w[2]).join(' '))
+ for(const [i,c] of pieces.entries()){
+  assert.ok(c.name.length<=26&&c.dur<=2.801&&c.y<=.75)
+  if(i)assert.ok(Math.abs(pieces[i-1].start+pieces[i-1].dur-c.start)<1e-6)
+ }
+ const layout=Function('textFont',readFileSync('dialog.js','utf8')+'\n'+readFileSync('kinetic.js','utf8')+';return captionLayout')(()=>({f:'sans',w:600}))
+ for(const [w,h] of [[1080,1920],[1920,1080],[1080,1080]]){
+  const legacy={name:phraseText,start:0,dur:11,y:.81,sz:.057}
+  const boxes=[0,3,6,9,10.99].map(t=>layout(g,legacy,w,h,t))
+  assert.ok(new Set(boxes.map(b=>b.lines.join(' '))).size>=4)
+  for(const fps of [24,25,30,60]){
+   for(let f=0;f<11*fps;f++){
+    const t=f/fps,box=layout(g,legacy,w,h,t)
+    assert.ok(box.start<=t&&t<box.end)
+   }
+  }
+  for(const b of boxes)assert.ok(b.lines.length<=2&&b.l>=w*.09&&b.r<=w*.91&&b.b<=h*.79)
+ }
+ console.log('Long Whisper segments and existing captions stay inside the safe area')
 }

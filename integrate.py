@@ -16,7 +16,6 @@ def integrate(s):
  # it at RECOGNITION_PATH with a policy scoped to transcription.
  speech=open('speech.js').read().replace('RECOGNITION_URL',json.dumps(RECOGNITION_PATH))
  s=s.replace('function openProject(){',speech+'\nfunction openProject(){').replace("if(b.id==='openBin')","if(b.id==='openSpeech'){openSpeech();return}if(b.id==='openBin')")
- s=s.replace("a=own?1:(playing||rec)","a=own||c.autoCaption?1:(playing||rec)").replace("oc.fillText(c.name,0,0);","if(c.autoCaption){oc.lineJoin='round';oc.strokeStyle='#000b';oc.lineWidth=b.fs*.12;oc.strokeText(c.name,0,0,W*.88);oc.fillText(c.name,0,0,W*.88)}else oc.fillText(c.name,0,0);")
  s=s.replace('function start(d){',open('bridge.js').read()+'\nfunction start(d){')
  s=s.replace('function start(d){',open('choices.js').read()+'\nfunction start(d){')
  s=s.replace('const fmt=t=>{const f=Math.round(t*FPS),s=Math.floor(f/FPS);return[Math.floor(s/60),s%60,f%FPS]', 'const fmt=(t,fps=FPS)=>{const f=Math.round(t*fps),s=Math.floor(f/fps);return[Math.floor(s/60),s%60,f%fps]')

@@ -165,6 +165,22 @@ const I={
  note:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>'
 };
 const FX=['Retro Shake','Diamond','Play Day','Glitch','Zoom','Fade','Cahaya bocor','Kilau'];
+const FX_TUNE={
+ Zoom:[['amt','Kekuatan',18,0,80,'%'],['peak','Puncak',50,10,90,'%']],
+ Fade:[['inn','Masuk',25,0,80,'%'],['out','Keluar',25,0,80,'%']],
+ 'Retro Shake':[['shake','Goyangan',100,0,200,'%'],['rate','Kecepatan',100,25,250,'%']],
+ 'Play Day':[['sat','Saturasi',55,0,100,'%'],['glow','Cahaya',100,0,200,'%']],
+ Diamond:[['count','Jumlah',14,4,28,''],['size','Ukuran',100,40,200,'%'],['rate','Kecepatan',100,25,250,'%']],
+ Glitch:[['amt','Intensitas',100,0,200,'%'],['rate','Kecepatan',100,25,250,'%'],['bits','Potongan',7,2,16,'']],
+ 'Cahaya bocor':[['amt','Intensitas',100,0,200,'%'],['rate','Kecepatan',100,25,250,'%']],
+ Kilau:[['amt','Intensitas',100,0,200,'%'],['rate','Kecepatan',100,25,250,'%']]
+};
+function fxTune(f,key,fallback){const v=f.tune?.[key];return Number.isFinite(v)?v:fallback}
+function zoomWave(p,peak){
+ if(peak===.5)return Math.sin(p*Math.PI)**2
+ const u=p<=peak?p/Math.max(peak,.001):(1-p)/Math.max(1-peak,.001)
+ return Math.sin(clamp(u,0,1)*Math.PI/2)**2
+}
 const TR=['Cross Dissolve','Dip hitam','Wipe','Whip','Zoom punch','Flash'];
 const assetGroups={
  "Teks":{"Judul":["Judul","Sorotan"],"Cerita":["Kutipan","Catatan"],"Label":["Lokasi","Nama"]},
@@ -693,10 +709,10 @@ function drawClip(c,m,b,t){c=keyedClip(c,t);
 function composeFx(ctx,cv,off,W,H,fx,clock){
  let filt=[],sc=1,dx=0,dy=0,al=1,rot=0;
  for(const f of fx){
-  if(f.n==='Retro Shake'){filt.push('sepia(.55) contrast(1.15) saturate(1.2)');sc*=1.06;dx+=Math.sin(f.lt*47)*12+Math.sin(f.lt*13)*6;dy+=Math.cos(f.lt*39)*9;rot+=Math.sin(f.lt*21)*.012}
-  if(f.n==='Play Day')filt.push('saturate(1.55) brightness(1.06) hue-rotate(-8deg)');
-  if(f.n==='Zoom')sc*=1+.18*Math.sin(Math.min(1,f.p*3)*Math.PI/2);
-  if(f.n==='Fade')al*=Math.min(1,f.p*4,(1-f.p)*4);
+  if(f.n==='Retro Shake'){const shake=fxTune(f,'shake',100)/100,t=f.lt*fxTune(f,'rate',100)/100;filt.push('sepia(.55) contrast(1.15) saturate(1.2)');sc*=1+Math.max(60/W,34/H)+.04;dx+=(Math.sin(t*47)*12+Math.sin(t*13)*6)*shake;dy+=Math.cos(t*39)*9*shake;rot+=Math.sin(t*21)*.012*shake}
+  if(f.n==='Play Day')filt.push(`saturate(${1+fxTune(f,'sat',55)/100}) brightness(1.06) hue-rotate(-8deg)`);
+  if(f.n==='Zoom')sc*=1+fxTune(f,'amt',18)/100*zoomWave(f.p,fxTune(f,'peak',50)/100);
+  if(f.n==='Fade'){const inn=fxTune(f,'inn',25)/100,out=fxTune(f,'out',25)/100;al*=easeMix(Math.min(inn?Math.min(1,f.p/inn):1,out?Math.min(1,(1-f.p)/out):1))}
   const k=1-Math.abs(f.p-.5)*2;
   if(f.n==='Whip'){dx+=(f.p-.5)*-W*.6*k;filt.push(`blur(${(k*14).toFixed(1)}px)`)}
   if(f.n==='Zoom punch'){sc*=1+.3*k;filt.push(`blur(${(k*4).toFixed(1)}px)`)}
@@ -705,26 +721,26 @@ function composeFx(ctx,cv,off,W,H,fx,clock){
  ctx.globalAlpha=clamp(al,0,1);ctx.filter=filt.join(' ')||'none';
  ctx.translate(W/2+dx,H/2+dy);ctx.rotate(rot);ctx.scale(sc,sc);ctx.drawImage(off,-W/2,-H/2);ctx.restore();
  for(const f of fx){
-  if(f.n==='Retro Shake'){ctx.fillStyle='#0000002a';for(let y=0;y<H;y+=4)ctx.fillRect(0,y,W,2);
+  if(f.n==='Retro Shake'){const shake=fxTune(f,'shake',100)/100;ctx.fillStyle=`rgba(0,0,0,${42/255*shake})`;for(let y=0;y<H;y+=4)ctx.fillRect(0,y,W,2);
    ctx.fillStyle='#fff';ctx.font='600 30px ui-monospace,monospace';ctx.fillText('▶ PLAY  '+fmt(clock).slice(0,5),44,64)}
-  if(f.n==='Play Day'){const g=ctx.createRadialGradient(W/2,H/2,H*.3,W/2,H/2,H*.9);g.addColorStop(0,'#ffb34700');g.addColorStop(1,'#ff6a3d55');ctx.fillStyle=g;ctx.fillRect(0,0,W,H)}
-  if(f.n==='Diamond'){for(let i=0;i<14;i++){const tw=Math.sin(f.lt*5+i*1.3);if(tw<0)continue;
-   const x=rnd(i)*W,y=rnd(i+40)*H,r=10+tw*26;ctx.fillStyle=`rgba(255,255,255,${.4+tw*.6})`;
+  if(f.n==='Play Day'){const glow=fxTune(f,'glow',100)/100,g=ctx.createRadialGradient(W/2,H/2,H*.3,W/2,H/2,H*.9);g.addColorStop(0,'#ffb34700');g.addColorStop(1,`rgba(255,106,61,${85/255*glow})`);ctx.fillStyle=g;ctx.fillRect(0,0,W,H)}
+  if(f.n==='Diamond'){const count=Math.round(fxTune(f,'count',14)),size=fxTune(f,'size',100)/100,rate=fxTune(f,'rate',100)/100;for(let i=0;i<count;i++){const tw=Math.sin(f.lt*5*rate+i*1.3);if(tw<=0)continue;
+   const x=rnd(i)*W,y=rnd(i+40)*H,r=(10+tw*26)*size;ctx.fillStyle=`rgba(255,255,255,${tw*tw})`;
    ctx.beginPath();ctx.moveTo(x,y-r);ctx.quadraticCurveTo(x,y,x+r*.35,y);ctx.quadraticCurveTo(x,y,x,y+r);ctx.quadraticCurveTo(x,y,x-r*.35,y);ctx.quadraticCurveTo(x,y,x,y-r);ctx.fill();
    ctx.beginPath();ctx.moveTo(x-r,y);ctx.quadraticCurveTo(x,y,x,y+r*.35);ctx.quadraticCurveTo(x,y,x+r,y);ctx.quadraticCurveTo(x,y,x,y-r*.35);ctx.quadraticCurveTo(x,y,x-r,y);ctx.fill()}}
   if(f.n==='Flash'||f.n==='Dip hitam'){const k=1-Math.abs(f.p-.5)*2;ctx.fillStyle=f.n==='Flash'?`rgba(255,255,255,${k})`:`rgba(0,0,0,${k})`;ctx.fillRect(0,0,W,H)}
-  if(f.n==='Cahaya bocor'){const k=clamp(Math.min(f.p*5,(1-f.p)*5),0,1),R=Math.max(W,H);ctx.save();ctx.globalCompositeOperation='screen';
-   const x=W*(-.2+1.4*((f.lt*.12)%1)),y=H*(.3+.2*Math.sin(f.lt*.7)),g1=ctx.createRadialGradient(x,y,0,x,y,R*.6);
+  if(f.n==='Cahaya bocor'){const amt=fxTune(f,'amt',100)/100,rate=fxTune(f,'rate',100)/100,k=clamp(Math.min(f.p*5,(1-f.p)*5),0,1)*amt,R=Math.max(W,H);ctx.save();ctx.globalCompositeOperation='screen';
+   const x=W*(-.2+1.4*((f.lt*.12*rate)%1)),y=H*(.3+.2*Math.sin(f.lt*.7*rate)),g1=ctx.createRadialGradient(x,y,0,x,y,R*.6);
    g1.addColorStop(0,`rgba(255,175,85,${.75*k})`);g1.addColorStop(.45,`rgba(255,90,60,${.35*k})`);g1.addColorStop(1,'rgba(255,60,60,0)');ctx.fillStyle=g1;ctx.fillRect(0,0,W,H);
-   const x2=W*(1.1-((f.lt*.09+.4)%1)*1.2),y2=H*.85,g2=ctx.createRadialGradient(x2,y2,0,x2,y2,R*.5);
+   const x2=W*(1.1-((f.lt*.09*rate+.4)%1)*1.2),y2=H*.85,g2=ctx.createRadialGradient(x2,y2,0,x2,y2,R*.5);
    g2.addColorStop(0,`rgba(255,125,200,${.45*k})`);g2.addColorStop(1,'rgba(255,125,200,0)');ctx.fillStyle=g2;ctx.fillRect(0,0,W,H);ctx.restore()}
-  if(f.n==='Kilau'){const k=clamp(Math.min(f.p*5,(1-f.p)*5),0,1);ctx.save();ctx.globalCompositeOperation='screen';ctx.globalAlpha=.45*k;
+  if(f.n==='Kilau'){const amt=fxTune(f,'amt',100)/100,rate=fxTune(f,'rate',100)/100,k=clamp(Math.min(f.p*5,(1-f.p)*5),0,1);ctx.save();ctx.globalCompositeOperation='screen';ctx.globalAlpha=.45*k*amt;
    ctx.filter=`blur(${Math.round(Math.min(W,H)*.025)}px) brightness(1.15)`;ctx.drawImage(cv,0,0);ctx.restore();
-   const gx=W*(-.3+1.6*((f.lt/1.6)%1)),lg=ctx.createLinearGradient(gx-W*.1,0,gx+W*.1,H*.3);
-   lg.addColorStop(0,'rgba(255,255,255,0)');lg.addColorStop(.5,`rgba(255,255,255,${.3*k})`);lg.addColorStop(1,'rgba(255,255,255,0)');
+   const gx=W*(-.3+1.6*((f.lt*rate/1.6)%1)),lg=ctx.createLinearGradient(gx-W*.1,0,gx+W*.1,H*.3);
+   lg.addColorStop(0,'rgba(255,255,255,0)');lg.addColorStop(.5,`rgba(255,255,255,${.3*k*amt})`);lg.addColorStop(1,'rgba(255,255,255,0)');
    ctx.save();ctx.globalCompositeOperation='screen';ctx.fillStyle=lg;ctx.fillRect(0,0,W,H);ctx.restore()}
-  if(f.n==='Glitch'){const s=Math.floor(f.lt*14);for(let i=0;i<7;i++){const y=rnd(s*7+i)*H,h=8+rnd(s+i*3)*50,o=(rnd(s*3+i)-.5)*90;
-   ctx.drawImage(cv,0,y,W,h,o,y,W,h)}ctx.globalCompositeOperation='screen';ctx.globalAlpha=.25;ctx.drawImage(cv,6,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'}
+  if(f.n==='Glitch'){const amt=fxTune(f,'amt',100)/100,rate=fxTune(f,'rate',100)/100,bits=Math.round(fxTune(f,'bits',7)),s=Math.floor(f.lt*14*rate);for(let i=0;i<bits;i++){const y=rnd(s*7+i)*H,h=8+rnd(s+i*3)*50,o=(rnd(s*3+i)-.5)*90*amt;
+   ctx.drawImage(cv,0,y,W,h,o,y,W,h)}ctx.globalCompositeOperation='screen';ctx.globalAlpha=.25*Math.min(1,amt);ctx.drawImage(cv,6*amt,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'}
  }
 }
 function render(){
@@ -741,6 +757,7 @@ function render(){
  for(const c of act.filter(c=>c.type==='text').sort((a,b)=>b.track-a.track)){
   const lt=t-c.start,own=c.ain||c.aout,a=own?1:playing?Math.min(1,lt/.35,(c.dur-lt)/.35):1,A=own?anim(c,t):{a:1,dx:0,dy:0,s:1,rot:0};
   if(c.motion){paintKinetic(oc,c,tbox(c),lt,A);continue}
+  if(c.autoCaption){paintCaption(oc,c,tbox(c),lt,A,!own&&(playing||rec));continue}
   const b=tbox(c);oc.save();oc.globalAlpha=clamp(a*A.a*clamp(c.op??1,0,1),0,1);oc.font=b.font;oc.textAlign='center';
   oc.shadowColor='#0008';oc.shadowBlur=18;oc.shadowOffsetY=2;const y=b.y+(1-clamp(a,0,1))*16;
   oc.translate(b.x+A.dx,y+A.dy);oc.rotate(A.rot);oc.scale(A.s,A.s);oc.fillStyle=c.col||'#fff';oc.fillText(c.name,0,0);oc.restore();
@@ -755,7 +772,7 @@ function render(){
   else{if(!m.el.paused)m.el.pause();if(Math.abs(m.el.currentTime-lt)>.04)m.el.currentTime=lt}
  }
  // compose with effects
- const fx=act.filter(c=>c.type==='fx').map(c=>({n:c.name,p:(t-c.start)/c.dur,lt:t-c.start}));
+ const fx=act.filter(c=>c.type==='fx').map(c=>({n:c.name,p:(t-c.start)/c.dur,lt:t-c.start,tune:c.tune}));
  for(const c of S.clips){if(!c.tr||!TR.includes(c.tr.n))continue;const e=c.start+c.dur,d=c.tr.d||.5;if(t<e-d/2||t>=e+d/2||!nextOf(c))continue;fx.push({n:c.tr.n,p:(t-(e-d/2))/d,lt:t-(e-d/2)})}
  composeFx(ctx,cv,off,W,H,fx,S.t);
  // selected video or image: frame and resize handle
@@ -775,7 +792,9 @@ function render(){
 const FL=new Set();
 function fontLoad(F){if(!F||FL.has(F.k))return;FL.add(F.k);faceReady(F).then(()=>render()).catch(()=>FL.delete(F.k))}
 function tbox(c){
+ c=keyedClip(c,S.t)
  if(c.motion){for(const key of motionFonts(c))fontLoad(textFont(key));return kineticLayout(oc,c,W,H)}
+ if(c.autoCaption){fontLoad(textFont(c.ff));return captionLayout(oc,c,W,H,S.t-c.start)}
  const F=textFont(c.ff),fs=Math.round(Math.min(W,H)*(c.sz||.08)),font=`${F.w} ${fs}px ${F.f}`;fontLoad(F);
  oc.save();oc.font=font;const w=oc.measureText(c.name).width;oc.restore();
  const x=W*(c.x??.5),y=H*(c.y??.88);
@@ -804,7 +823,7 @@ cv.addEventListener('pointerdown',e=>{
  if(!h){const s0=S.clips.find(c=>c.id===sel);if(s0&&(s0.type==='text'||isVis(s0))){sel=null;draw();render()}return}
  e.preventDefault();showMenu(false);sel=h.c.id;
  if(h.h==='mv'||h.h==='sz'){const b=tbox(h.c);
-  tdrag={c:h.c,h:h.h,p,o:{x:b.x/W,y:b.y/H,sz:h.c.sz||.08},d:Math.max(1,Math.hypot(p.x-b.x,p.y-(b.t+b.b)/2)),snap:JSON.stringify(S.clips),moved:false}}
+  tdrag={c:h.c,h:h.h,p,o:{x:b.x/W,y:b.y/H,sz:keyShown(h.c,'sz',keyTime(h.c))},d:Math.max(1,Math.hypot(p.x-b.x,p.y-(b.t+b.b)/2)),snap:JSON.stringify(S.clips),moved:false}}
  else{const b=mbox(h.c);tdrag={c:h.c,h:h.h,p,o:{x:b.cx/W,y:b.cy/H,zm:keyedClip(h.c,S.t).zm||1},d:Math.max(1,Math.hypot(p.x-b.cx,p.y-b.cy)),snap:JSON.stringify(S.clips),moved:false}}
  cv.setPointerCapture?.(e.pointerId);draw();render();
 });
@@ -812,8 +831,8 @@ cv.addEventListener('pointermove',e=>{
  const p=cpt(e);
  if(!tdrag){const h=playing||rec?null:hitText(p);cv.style.cursor=h?(/sz/.test(h.h)?'nwse-resize':'move'):'';return}
  const{c,o}=tdrag;if(!tdrag.moved&&Math.hypot(p.x-tdrag.p.x,p.y-tdrag.p.y)<Math.min(W,H)*.006)return;tdrag.moved=true;
- if(tdrag.h==='mv'){c.x=clamp(o.x+(p.x-tdrag.p.x)/W,0,1);c.y=clamp(o.y+(p.y-tdrag.p.y)/H,.03,1)}
- else if(tdrag.h==='sz'){const b=tbox(c);c.sz=clamp(o.sz*Math.hypot(p.x-b.x,p.y-(b.t+b.b)/2)/tdrag.d,.02,.3)}
+ if(tdrag.h==='mv'){putKey(c,'x',clamp(o.x+(p.x-tdrag.p.x)/W,0,1));putKey(c,'y',clamp(o.y+(p.y-tdrag.p.y)/H,.03,1))}
+ else if(tdrag.h==='sz'){const b=tbox(c);putKey(c,'sz',clamp(o.sz*Math.hypot(p.x-b.x,p.y-(b.t+b.b)/2)/tdrag.d,.02,.3))}
  else if(tdrag.h==='mmv'){putKey(c,'x',clamp(o.x+(p.x-tdrag.p.x)/W,-1,2));putKey(c,'y',clamp(o.y+(p.y-tdrag.p.y)/H,-1,2))}
  else{const b=mbox(c);putKey(c,'zm',clamp(o.zm*Math.hypot(p.x-b.cx,p.y-b.cy)/tdrag.d,.01,8))}
  render();
@@ -965,6 +984,16 @@ function cleanClip(c){if(!c||typeof c!=='object'||!TYPES.includes(c.type))return
  if(o.type==='gen'&&!SC[o.sc])return null;
  if(o.type==='media'&&(typeof o.src!=='string'||!mInfo[o.src]))return null;
  if(o.type==='fx'&&!ALLFX.includes(o.name))return null;
+ if(o.tune!=null){
+  const spec=o.type==='fx'&&FX_TUNE[o.name]
+  if(!spec||typeof o.tune!=='object'||Array.isArray(o.tune))delete o.tune
+  else{
+   const tune={}
+   for(const [key,,fallback,min,max] of spec)if(key in o.tune&&Number.isFinite(+o.tune[key]))tune[key]=clamp(+o.tune[key],min,max)
+   if(Object.keys(tune).length)o.tune=tune
+   else delete o.tune
+  }
+ }
  for(const k of['x','y','zm','vol','sp','sz'])if(k in o&&!Number.isFinite(+o[k]))delete o[k];else if(k in o)o[k]=+o[k];
  if('col' in o&&!/^#[0-9a-fA-F]{3,8}$/.test(o.col))delete o.col;
  if('bl' in o&&!BLK.includes(o.bl))delete o.bl;

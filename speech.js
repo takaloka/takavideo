@@ -82,7 +82,8 @@ async function transcribeTargets(targets){
   speechNote.textContent=prefix+'Membaca audio…'
   try{
    const file=localFiles[m.key]||await fileDB(m.key)
-   if(!file||m.dur>1800||file.size>1024**3)throw Error('Media tidak tersedia atau terlalu besar.')
+   if(!file)throw Error('Hubungkan kembali file asli di panel Media pada browser ini.')
+   if(m.dur>1800||file.size>1024**3)throw Error('Gunakan media maksimal 30 menit dan 1 GB.')
    const ctx=new OfflineAudioContext(1,16000,16000),decoded=await ctx.decodeAudioData(await file.arrayBuffer())
    if(speechJob!==job)return
    const data=new Float32Array(decoded.length)
@@ -90,14 +91,14 @@ async function transcribeTargets(targets){
     const ch=decoded.getChannelData(j)
     for(let k=0;k<data.length;k++)data[k]+=ch[k]/decoded.numberOfChannels
    }
-   speechNote.textContent=prefix+'Memuat model…'
+   speechNote.textContent=prefix+'Memuat Whisper. Unduhan pertama bisa memakan beberapa menit.'
    const chunks=await new Promise((resolve,reject)=>{
     job.reject=reject
-    worker.onerror=()=>reject(Error('Model tidak tersedia.'))
+    worker.onerror=()=>reject(Error('Whisper tidak dapat dimuat. Periksa koneksi lalu coba lagi.'))
     worker.onmessage=({data:d})=>{
-     if(d.error)reject(Error(d.error))
+     if(d.error)reject(Error('Whisper: '+d.error.slice(0,240)))
      else if(d.chunks)resolve(d.chunks)
-     else speechNote.textContent=prefix+(d.working?'Menyalin dialog…':'Memuat model · '+d.progress+'%')
+     else speechNote.textContent=prefix+(d.working?'Menyalin dialog…':'Mengunduh Whisper · '+d.progress+' · Jangan tutup jendela ini.')
     }
     worker.postMessage(data,[data.buffer])
    })
@@ -116,7 +117,7 @@ async function transcribeTargets(targets){
   }catch(e){if(speechJob!==job)return;failures++;lastError=e.message;console.warn(e.message)}
  }
  if(speechJob!==job)return
- cancelSpeech();paintSpeech(failures?lastError==='Tidak ada ucapan.'?lastError:failures+' media gagal. Cek koneksi model dan file sumber.':undefined)
+ cancelSpeech();paintSpeech(failures?(failures>1?failures+' media gagal. ':'')+lastError:undefined)
  return !failures
 }
 function subtitleSources(p){
