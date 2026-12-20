@@ -1,34 +1,45 @@
-// A linked-channel downward expander. Rectify before downmixing so opposite
-// phases cannot cancel in the detector. Control signals never enter the mix.
+// RNNoise keeps the voice and turns down noise the model does not hear as speech.
+// The model runs in a worker because the editor policy cannot compile WebAssembly.
+// Preview and export share this graph. If the model cannot load, the clip stays dry.
+let noiseLoad=null,noiseReady=false,noiseFailed=false,noiseWorker=null,noiseSeq=0
+const noiseNodes=new Map()
+function loadNoiseWorklet(){
+ if(!AC||noiseFailed)return Promise.resolve(false)
+ if(!AC.audioWorklet||typeof Worker!=='function'){noiseFailed=true;return Promise.resolve(false)}
+ if(!noiseLoad)noiseLoad=(async()=>{
+  await AC.audioWorklet.addModule('/noise-worklet.js')
+  noiseWorker=new Worker('/noise-worker.js')
+  await new Promise((resolve,reject)=>{
+   const timer=setTimeout(()=>reject(Error('Redam bising belum siap.')),8000)
+   noiseWorker.onmessage=event=>{
+    const msg=event.data
+    if(msg.type==='ready'){clearTimeout(timer);resolve();return}
+    if(msg.type==='fail'){clearTimeout(timer);reject(Error(msg.error||'Redam bising gagal.'));return}
+    if(msg.type==='wet'){
+     const node=noiseNodes.get(msg.id)
+     if(node)node.port.postMessage(msg,[msg.left.buffer,msg.right.buffer])
+    }
+   }
+   noiseWorker.onerror=()=>{clearTimeout(timer);reject(Error('Redam bising gagal dimuat.'))}
+   noiseWorker.postMessage({type:'boot'})
+  })
+  noiseWorker.onerror=()=>{noiseFailed=true}
+  noiseReady=true
+  return true
+ })().catch(()=>{noiseFailed=true;say('Redam bising gagal dimuat.');return false})
+ return noiseLoad
+}
 function noiseStage(ctx,source,output){
- const hp=ctx.createBiquadFilter(),shelf=ctx.createBiquadFilter(),gate=ctx.createGain()
- hp.type='highpass';hp.Q.value=-3
- shelf.type='highshelf';shelf.frequency.value=5400
- const rect=ctx.createWaveShaper(),sense=ctx.createGain(),shape=ctx.createWaveShaper()
- rect.curve=new Float32Array([1,0,1])
- sense.channelCount=1;sense.channelCountMode='explicit'
- const smooth=hz=>{
-  const f=ctx.createBiquadFilter()
-  f.type='lowpass';f.frequency.value=hz;f.Q.value=-6
-  return f
+ const id=++noiseSeq
+ const node=new AudioWorkletNode(ctx,'takaloka-noise',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[2],channelCount:2,channelCountMode:'explicit',channelInterpretation:'discrete',processorOptions:{id}})
+ noiseNodes.set(id,node)
+ node.port.onmessage=event=>{
+  const msg=event.data
+  if(msg.type==='chunk'&&noiseWorker)noiseWorker.postMessage({type:'chunk',id,start:msg.start,left:msg.left,right:msg.right},[msg.left.buffer,msg.right.buffer])
  }
- const depth=ctx.createGain()
- // Soft knee from 20% to 100% of the detector reference level.
- shape.curve=Float32Array.from({length:513},(_,i)=>{
-  const x=Math.max(0,Math.min(1,(i/256-1.2)/.8))
-  return x*x*(3-2*x)
- })
- hp.connect(shelf);shelf.connect(gate);gate.connect(output)
- shelf.connect(rect);rect.connect(sense);sense.connect(smooth(32)).connect(shape)
- shape.connect(smooth(10)).connect(depth);depth.connect(gate.gain)
- function adjust(v){
-  hp.frequency.value=25+105*v
-  shelf.gain.value=-9*v
-  sense.gain.value=1/(.006+.024*v)
-  const floor=10**(-24*v/20)
-  gate.gain.value=floor;depth.gain.value=1-floor
- }
- return {hp,adjust}
+ node.connect(output)
+ function adjust(v){node.parameters.get('amount').setValueAtTime(v,ctx.currentTime)}
+ return {hp:node,adjust,node}
 }
 function route(m){
  if(!AC||m.g||m.kind==='img')return
@@ -39,8 +50,14 @@ function route(m){
  }catch{say('Jalur audio gagal diaktifkan.')}
 }
 function setNr(m,v){
- if(!m.source||m.nr===v)return
- if(v){
+ if(!m.source)return
+ m.wantNr=v
+ if(m.nr===v&&(!v||m.f))return
+ if(v&&!noiseReady&&!noiseFailed){
+  loadNoiseWorklet().then(()=>{if(m.wantNr===v)setNr(m,v)})
+  return
+ }
+ if(v&&noiseReady){
   if(!m.f)m.f=noiseStage(AC,m.source,m.g)
   m.f.adjust(v)
   if(!m.nr){m.source.disconnect();m.source.connect(m.f.hp)}
@@ -50,6 +67,7 @@ function setNr(m,v){
 function enableNoiseAudio(){
  audioGraph()
  if(!AC){say('Audio belum tersedia.');return false}
+ loadNoiseWorklet()
  if(AC.state!=='running')AC.resume().catch(()=>say('Tekan Putar untuk mengaktifkan audio.'))
  return true
 }

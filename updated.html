@@ -728,7 +728,7 @@ function drawClip(c,m,b,t){c=keyedClip(c,t);
  renderGrade(L.grade,t)
  const rx=Math.max(0,b.l+b.w*cl),ry=Math.max(0,b.t+b.h*ct),R={x:rx,y:ry,w:Math.min(W,b.l+b.w*(1-cr))-rx,h:Math.min(H,b.t+b.h*(1-cb))-ry},still=!A.dx&&!A.dy&&A.s===1&&!A.rot;
  if(c.ck&&noKey!==c.id&&R.w>0&&R.h>0)keyOut(still?R:{x:0,y:0,w:W,h:H},c.ck);
- if(c.mask&&MK[c.mask])applyMask(c,b,t);
+ if(c.mask&&MK[c.mask]){if(c.maskCol)captureMaskSource();applyMask(c,b,t);if(c.maskCol)fillMaskColor(c)}
  oc.save();oc.globalAlpha=op;if(c.bl&&BLK.includes(c.bl))oc.globalCompositeOperation=c.bl;oc.drawImage(sc,0,0);oc.restore();
 }
 // One implementation, two call sites: the preview canvas and the effect tiles
@@ -810,9 +810,10 @@ function render(){
  composeFx(ctx,cv,off,W,H,fx,S.t);
  // selected video or image: frame and resize handle
  const st=S.clips.find(c=>c.id===sel);
- if(!playing&&st&&isVis(st)&&t>=st.start&&t<st.start+st.dur){const b=mbox(st,t);if(b&&maskEditing(st))maskOverlay(keyedClip(st,t),b,t);else if(b){
+ if(!playing&&st&&isVis(st)&&t>=st.start&&t<st.start+st.dur){const b=mbox(st,t);if(b&&maskEditing(st))maskOverlay(keyedClip(st,t),b,t);else{maskHudClear();if(b){
   const u=Math.min(W,H),hs=u*.022,i=Math.max(2,u*.003);ctx.save();ctx.strokeStyle='#fff';ctx.lineWidth=i;ctx.setLineDash([u*.012,u*.008]);
-  ctx.strokeRect(b.vl+i,b.vt+i,b.vr-b.vl-2*i,b.vb-b.vt-2*i);ctx.setLineDash([]);ctx.fillStyle='#fff';ctx.fillRect(b.vr-hs-i,b.vb-hs-i,hs,hs);ctx.restore()}}
+  ctx.strokeRect(b.vl+i,b.vt+i,b.vr-b.vl-2*i,b.vb-b.vt-2*i);ctx.setLineDash([]);ctx.fillStyle='#fff';ctx.fillRect(b.vr-hs-i,b.vb-hs-i,hs,hs);ctx.restore()}}}
+ else maskHudClear()
  // selected text: frame and resize handle
  if(!playing&&st&&st.type==='text'&&t>=st.start&&t<st.start+st.dur){
   const b=tbox(st),u=Math.min(W,H),p=u*.012,hs=u*.022;
@@ -933,7 +934,7 @@ function route(m){if(!AC||m.g||m.kind==='img')return;try{const s=AC.createMediaE
  hp.type='highpass';hp.frequency.value=20;lp.type='lowpass';lp.frequency.value=20000;hs.type='highshelf';hs.frequency.value=6000;hs.gain.value=0;s.connect(hp);hp.connect(lp);lp.connect(hs);hs.connect(g);m.f={hp,lp,hs};g.connect(AC.destination);g.connect(dest);m.g=g}catch(e){}}
 function setNr(m,v){if(!m.f||m.nr===v)return;m.nr=v;m.f.hp.frequency.value=20+v*130;m.f.lp.frequency.value=20000-v*12000;m.f.hs.gain.value=-v*12}
 function setVol(m,v){if(m.g){if(m.g.gain.value!==v)m.g.gain.value=v;m.el.muted=false;m.el.volume=1}else{m.el.muted=v===0;m.el.volume=clamp(v,0,1)}}
-function audioGraph(){if(AC)return;try{AC=new(window.AudioContext||window.webkitAudioContext)();dest=AC.createMediaStreamDestination();for(const k in media)route(media[k])}catch(e){AC=null}}
+function audioGraph(){if(AC)return;try{AC=new(window.AudioContext||window.webkitAudioContext)({sampleRate:48000});dest=AC.createMediaStreamDestination();loadNoiseWorklet();for(const k in media)route(media[k])}catch(e){AC=null}}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let dlP=null;const dl=()=>dlP||=(window.claude?.use?.('downloads')||Promise.resolve(null)).catch(()=>null);
 async function exportVideo(){
@@ -941,7 +942,7 @@ async function exportVideo(){
  if(!S.clips.length||total()<.1){say('Timeline masih kosong. Impor video atau gambar dulu.');return}
  if(!window.MediaRecorder||!cv.captureStream){say('Browser ini belum bisa menyimpan video. Coba pakai Chrome atau Edge di komputer.');return}
  showMenu(false);if(playing)setPlay(false);
- audioGraph();try{await AC?.resume()}catch(e){}
+ audioGraph();try{await AC?.resume();await loadNoiseWorklet()}catch(e){}
  const types=['video/mp4;codecs="avc1.640028,mp4a.40.2"','video/mp4;codecs=avc1,mp4a','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
  const type=types.find(t=>MediaRecorder.isTypeSupported(t))||'';
  const vs=cv.captureStream(FPS),ms=new MediaStream([...vs.getVideoTracks(),...(dest?dest.stream.getAudioTracks():[])]);

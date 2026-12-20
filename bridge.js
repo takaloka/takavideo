@@ -22,7 +22,7 @@ async function audioSample(src,start,duration){
 }
 async function runStudio(j){
  const a=j.action,c=S.clips.find(x=>x.id===j.id)
- if(j.revision!==revision||baseline!==project()||loading||rec||conflict||drag||tdrag||speechJob)throw Error('Editor berubah atau sedang digunakan')
+ if(j.revision!==revision||baseline!==project()||loading||rec||conflict||drag||tdrag||speechJob||stabJob)throw Error('Editor berubah atau sedang digunakan')
  if(a==='pause'){setPlay(false);return 'Dijeda'}
  if(a==='frame'&&j.src)return sourcePreview(j)
  if(a==='listen')return {audio:await audioSample(j.src,j.time,j.duration),detail:'Cuplikan suara sumber'}
@@ -49,6 +49,15 @@ async function runStudio(j){
   if(!times.length)throw Error('Ketukan tidak terdeteksi')
   save();for(const t of times)if(!S.markers.some(m=>Math.abs(m.t-t)<.05))S.markers.push({id:'k'+crypto.randomUUID(),t,label:BEAT})
   S.markers.sort((a,b)=>a.t-b.t);draw();return 'Ketukan ditandai'
+ }
+ if(a==='stabilize'){
+  if(!c||c.type!=='media'||media[c.src]?.kind!=='vid')throw Error('Pilih klip video')
+  if(!media[c.src]?.url)throw Error('Media belum terhubung')
+  sel=c.id
+  if(!stabLive(c))await runStab(c)
+  const saved=S.clips.find(x=>x.id===c.id)
+  if(!stabLive(saved))throw Error(stabNote||'Stabilkan belum selesai')
+  return 'Stabilkan aktif'
  }
  if(a==='export'){
   if(document.hidden)throw Error('Tab Studio perlu aktif untuk ekspor')
@@ -88,7 +97,7 @@ async function runStudio(j){
 }
 let bridgeRetryAt=0,bridgeFailures=0
 function editorPaused(){
- return finishPending||writingFile||loading||rec||speechJob||drag||tdrag||beatBusy||!!document.querySelector('dialog[open]')||!!document.activeElement?.matches('input,select')
+ return finishPending||writingFile||loading||rec||speechJob||stabJob||drag||tdrag||beatBusy||!!document.querySelector('dialog[open]')||!!document.activeElement?.matches('input,select')
 }
 async function commandTick(){
  if(!navigator.onLine||Date.now()<bridgeRetryAt||commandBusy||!ready||updating||conflict||syncError||editorPaused()||project()!==baseline)return
@@ -106,11 +115,11 @@ async function commandTick(){
      await sleep(600*2**attempt)}
    }
   })
-  let sending=false;interval=setInterval(()=>{if(sending)return;sending=true;report('running',{detail:rec?'Ekspor '+rec.pct+'%':speechJob?speechNote.textContent:'Memproses'}).catch(()=>console.warn('Studio heartbeat failed')).finally(()=>sending=false)},18000)
+  let sending=false;interval=setInterval(()=>{if(sending)return;sending=true;report('running',{detail:rec?'Ekspor '+rec.pct+'%':speechJob?speechNote.textContent:stabJob?'Stabilkan '+(stabNote||''):'Memproses'}).catch(()=>console.warn('Studio heartbeat failed')).finally(()=>sending=false)},18000)
   let result
   try{
    result=await runStudio(job)
-   if(['undo','redo','transcribe','beats'].includes(job.action)){
+   if(['undo','redo','transcribe','beats','stabilize'].includes(job.action)){
     for(let n=0;n<25&&!conflict&&(updating||project()!==baseline);n++){await sync();await sleep(180)}
     if(conflict||project()!==baseline)throw Error('Belum tersimpan')
    }

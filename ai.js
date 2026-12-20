@@ -2,8 +2,10 @@
 function controlGuide(){
  return {
   tool:'edit_clips',usage:'Use steps [{op:"set",id:"c2",settings:{...}}]. Target one clip at a time. Read the actual IDs first. Pass dryRun:true for a simulation. With older clients put previewOnly:true in the first set settings. Repeat without simulation to commit at the same revision. Steps run in order.',
-  controls:'rot degrees, x/y normalized center .5, zm scale 1=100%, vol/op/nr 0..1, fadeIn/fadeOut/ainDur/aoutDur seconds. Text style: bold, italic, under, strike booleans, bg hex, align left/center/right. adj and crop patch individual fields. null clears a setting. For animated properties edit the key or clear its automation first.',
-  mask:'mask circle/rrect/linear/mirror/star/heart, ms scale, mx/my offsets relative to video, mr degrees, mf feather, invertMask boolean. unlockMask:true enables mw/mh multipliers. radius 0..1 for rrect. mask:null resets mask and its keys.',
+  controls:'rot degrees, x/y normalized center .5, zm scale 1=100%, vol/op/nr 0..1, fadeIn/fadeOut/ainDur/aoutDur seconds. Text style: bold, italic, under, strike booleans, bg hex, align left/center/right. Text motion: motion one of '+motionStyles().join(', ')+', camera boolean, focusWord index. Effect tune patches that effect only. adj and crop patch individual fields. stab:{on:true|false} only when Studio already saved a matching path. null clears a setting. For animated properties edit the key or clear its automation first.',
+  text:'text name may be a preset: '+textPresets.map(p=>p.name).join(', ')+'. Preset placement copies font, size, motion and emphasized word. Nama orang also places Sutradara. A plain name still creates ordinary text. Import files in Studio; the plugin cannot read the disk.',
+  stabilize:'control_studio action stabilize needs the video clip id. Studio reads local frames, reports percent, and saves the path. Do not invent a shake path. Turn Stabilkan off with edit_clips stab:{on:false} when the path already exists.',
+  mask:'mask circle/rrect/linear/mirror/star/heart, ms scale, mx/my offsets relative to video, mr degrees, mf feather, invertMask boolean. unlockMask:true enables mw/mh multipliers. radius 0..1 for rrect. maskCol hex fills the cut-out, default black. mask:null resets mask and its keys.',
   color:'settings.adj accepts tp,tint,sa,ev,br,ct,hi,sh,whites,blacks,brilliance,vignette (-1..1), sharp,clarity,grain,fade (0..1). settings.autoColor = {mode:"autoAdjust"|"colorMatch"|"colorCorrect",enabled:true,intensity:0.8,ref:"c3"}. Match requires another visual clip ID. Uses available source samples within clip, no guess if missing. Keyframe intensity with mode name. Disable to preserve manual values.',
   keyframe:'settings.keyframe = {action:"upsert",property:"zm",time:2,value:1.2,easing:"smooth"}. Absolute timeline seconds, nearest local frame at 30 fps. Text clips keyframe sz, x, and y. Other actions move (to), delete, ease (easing), clear (entire property). Easing linear/smooth/in/out applies to outgoing interval. Default volume linear, other smooth. Keys stored [fraction,value,easing], neighbours outside clip preserve trims.',
   unitsDefaultMinMax:keySpecs,
@@ -14,7 +16,7 @@ function controlGuide(){
   verify:'Use read_timeline, editorial_qc and control_studio frame before/at/after affected times. Poll studio_status for each browser command. Verify actual audio separately. Do not claim a file was downloaded from a render request.'
  }
 }
-const maskFields=['ms','mx','my','mw','mh','mr','mf','radius','unlockMask','invertMask']
+const maskFields=['ms','mx','my','mw','mh','mr','mf','radius','unlockMask','invertMask','maskCol']
 function requireEdit(ok,message){if(!ok)throw Error(message)}
 function editPoint(c,a){
  const k=a?.property
@@ -58,7 +60,7 @@ function patchClip(p,c,settings){
  const s={...settings},kind=p.media[c.src]?.kind
  delete s.previewOnly;delete s.probe
  const media=c.type==='media'
- const fields='in start dur track vol fadeIn fadeOut joinMs gainDb nr op sp x y sz zm col ff bold italic under strike bg align flt adj crop ain aout ainDur aoutDur tr bl mask ck name rot'.split(' ').concat(maskFields)
+ const fields='in start dur track vol fadeIn fadeOut joinMs gainDb nr op sp x y sz zm col ff bold italic under strike bg align flt adj crop ain aout ainDur aoutDur tr bl mask ck name rot tune motion camera focusWord'.split(' ').concat(maskFields)
  function compatible(k){
   if(k==='vol')requireEdit(media&&kind!=='img','Klip tidak memiliki audio')
   else if(k==='sz')requireEdit(c.type==='text','Ukuran keyframe hanya untuk teks')
@@ -101,6 +103,14 @@ function patchClip(p,c,settings){
   c.keys={...c.keys}
   for(const k of maskFields){delete c[k];delete c.keys[k]}
  }
+ if('stab' in s){
+  const value=s.stab
+  requireEdit(media&&kind==='vid','Stabilkan hanya untuk video')
+  requireEdit(value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===1&&typeof value.on==='boolean','Stabilkan hanya menerima nyala atau mati')
+  requireEdit(c.stab?.path?.length>=2&&c.stab.sig===stabSig(c),'Jalankan Stabilkan di Studio dulu')
+  c.stab={...c.stab,on:value.on}
+  delete s.stab
+ }
  for(const [k,v] of Object.entries(s)){
   requireEdit(fields.includes(k),'Properti tidak dikenal: '+k)
   if(media&&['vol','nr','fadeIn','fadeOut','joinMs','gainDb'].includes(k))compatible('vol')
@@ -108,10 +118,20 @@ function patchClip(p,c,settings){
   if(v!==null&&k==='flt')requireEdit(['hangat','sejuk','film','vivid','bw','pudar'].includes(v),'Filter tidak dikenal')
   if(v!==null&&k==='col')requireEdit(typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v),'Warna tidak valid')
   if(v!==null&&k==='ff')requireEdit(typeof v==='string'&&(['biasa','anton','bebas','playfair','pacifico','mono'].includes(v)||/^[A-Za-z0-9][A-Za-z0-9 +\-]{0,79}$/.test(v)),'Font tidak dikenal')
-  if(['bold','italic','under','strike','bg','align'].includes(k))requireEdit(c.type==='text','Gaya teks hanya untuk klip teks')
+  if(['bold','italic','under','strike','bg','align','motion','camera','focusWord'].includes(k))requireEdit(c.type==='text','Gaya teks hanya untuk klip teks')
   if(v!==null&&['bold','italic','under','strike'].includes(k))requireEdit(typeof v==='boolean','Gaya teks tidak valid')
   if(v!==null&&k==='bg')requireEdit(typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v),'Warna latar tidak valid')
+  if(v!==null&&k==='maskCol')requireEdit(typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v),'Warna masker tidak valid')
   if(v!==null&&k==='align')requireEdit(['left','center','right'].includes(v),'Perataan tidak valid')
+  if(v!==null&&k==='motion')requireEdit(motionStyles().includes(v),'Gerak teks tidak dikenal')
+  if(v!==null&&k==='camera')requireEdit(typeof v==='boolean','Zoom kamera tidak valid')
+  if(v!==null&&k==='focusWord')requireEdit(Number.isInteger(v)&&v>=0&&v<c.name.trim().split(/\s+/).length,'Kata tekankan tidak valid')
+  if(k==='tune'){
+   requireEdit(c.type==='fx','Tune hanya untuk efek')
+   const spec={Zoom:['amt','peak'],Fade:['inn','out'],'Retro Shake':['shake','rate'],'Play Day':['sat','glow'],Diamond:['count','size','rate'],Glitch:['amt','rate','bits'],'Cahaya bocor':['amt','rate'],Kilau:['amt','rate']}[c.name]
+   requireEdit(spec&&(v===null||typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).every(n=>spec.includes(n))),'Parameter tune tidak valid')
+   if(v!==null){c.tune={...c.tune,...v};continue}
+  }
   if(media&&['rot','mask','zm','op','bl','adj','crop','ck','flt',...maskFields].includes(k))compatible(k)
   requireEdit(!c.keys?.[k],'Properti '+k+' memakai keyframe. Edit titik atau clear dahulu.')
   if(k==='adj'||k==='crop'){
@@ -120,7 +140,8 @@ function patchClip(p,c,settings){
    if(k==='adj')requireEdit(!(v?Object.keys(v):allowed).some(n=>c.keys?.[n]),'Warna memakai keyframe')
    if(v!==null){c[k]={...c[k],...v};continue}
   }
-  if(v===null)delete c[k];else c[k]=v
+  if(v===null){delete c[k];if(k==='motion')delete c.camera}
+  else c[k]=v
  }
  for(const k of [...Object.keys(s),settings.keyframe?.property]){
   if(!maskFields.includes(k)||settings.keyframe?.action==='clear'||s[k]===null)continue

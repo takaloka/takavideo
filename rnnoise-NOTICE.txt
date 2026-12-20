@@ -1,0 +1,128 @@
+@audio/neural-denoise
+Copyright 2026 Dmitry Iv. and audiojs contributors
+
+This product includes a JavaScript translation of RNNoise (https://gitlab.xiph.org/xiph/rnnoise,
+mirrored at https://github.com/xiph/rnnoise), BSD-3-Clause, at commit 70f1d25. Translated files:
+src/{denoise,rnn,nnet,pitch,celt_lpc,kiss_fft,parse_lpcnet_weights,dump_rnnoise_tables}.c and
+src/{nnet_arch,vec,_kiss_fft_guts}.h, into rnnoise.js, fft.js and gemv.wat (vec.h's sparse_cgemv8x4 in
+WebAssembly SIMD). The changes are listed in their headers. The copyright holders and the license are in LICENSE.
+
+rnnoise.bin is RNNoise's default model (model_version 0a8755f8, rnnoise_data-0a8755f8….tar.gz from
+media.xiph.org, trained by Jean-Marc Valin on the public datasets listed in upstream's datasets.txt)
+in upstream's own weight-blob format, written by upstream's dump_weights_blob (src/write_weights.c)
+built with the default configuration (DISABLE_DEBUG_FLOAT). It is distributed under the same
+BSD-3-Clause terms as the RNNoise source it is compiled from.
+
+This product includes a JavaScript translation of parts of DeepFilterNet
+(https://github.com/Rikorose/DeepFilterNet) at commit d375b2d, dual-licensed MIT OR Apache-2.0,
+used here under the MIT License: libDF/src/lib.rs and transforms.rs (STFT framing, ERB filterbank,
+feature normalizations) and DeepFilterNet/df/{enhance,deepfilternet3,modules,multiframe}.py
+(enhance(), the lookahead shift, the ERB mask, the deep filter), into deepfilter.js.
+
+    MIT License, Copyright (c) 2021 Hendrik Schröter
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy of this
+    software and associated documentation files (the "Software"), to deal in the Software
+    without restriction, including without limitation the rights to use, copy, modify, merge,
+    publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons
+    to whom the Software is furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all copies or
+    substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+    INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+    PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE
+    FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+    OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+    DEALINGS IN THE SOFTWARE.
+
+The DeepFilterNet3 model is not included. deepfilter.js downloads it on first use from the
+DeepFilterNet repository at the same commit (models/DeepFilterNet3_onnx.tar.gz). Upstream's
+README licenses "All code and model weights in this repository" as MIT OR Apache-2.0 since
+commit 7b14b89 (2026-11-06; at d375b2d it named "All code in this repository"); see README.md,
+"Licenses".
+
+This product includes the speech/music/noise network of inaSpeechSegmenter
+(https://github.com/ina-foss/inaSpeechSegmenter), MIT License: guard.bin holds the weights of its
+keras_speech_music_noise_cnn.hdf5 (release 'models', sha256 f04b5e3c…), each batch norm folded into
+the layer before it, as float16, written by scripts/guard.py; gemm.wat and guard.js run the network.
+guard.js computes the network's input as inaSpeechSegmenter does (its sidekit_mfcc.py, from SIDEKIT by
+Anthony Larcher and Sylvain Meignier, LGPL): the framing, the pre-emphasis, the window, the power
+spectrum and the mel filters' edges and areas, written anew from those definitions.
+
+    MIT License, Copyright (c) 2018 Ina (David Doukhan - http://www.ina.fr/)
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy of this
+    software and associated documentation files (the "Software"), to deal in the Software
+    without restriction, including without limitation the rights to use, copy, modify, merge,
+    publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons
+    to whom the Software is furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all copies or
+    substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+    INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+    PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE
+    FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+    OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+    DEALINGS IN THE SOFTWARE.
+
+Kṛṣnized
+
+This is a reminder that, in the absolute sense, all results of work belong to the Supreme.
+
+While software and intellectual property (IP) require a formal license to define authorship,
+responsibilities, or distribution limitations, these are temporary material designations.
+The origin and destination of all ideas, as well as the ultimate owner of all results,
+is the Supreme. The most meaningful action is to dedicate these results to the Supreme.
+This process is known as Karma-Yoga and is described in BG 3.9, BG 12.10 and BG 18.46.
+
+"Work done as a sacrifice for the Supreme must be performed;
+otherwise, work binds one to the material world."
+
+This license does not override or alter the terms specified by the material-level license below.
+
+ॐ
+
+---
+
+BSD 3-Clause License
+
+Copyright (c) 2026 Dmitry Iv. and audiojs contributors
+Copyright (c) 2007-2017, 2024 Jean-Marc Valin
+Copyright (c) 2023 Amazon
+Copyright (c) 2017-2019 Mozilla
+Copyright (c) 2005-2017 Xiph.Org Foundation
+Copyright (c) 2008-2011 Octasic Inc.
+Copyright (c) 2007-2008 CSIRO
+Copyright (c) 2018 Gregor Richards
+Copyright (c) 2003-2004 Mark Borgerding
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+- Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+
+- Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the distribution.
+
+- Neither the name of the Xiph.Org Foundation nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE FOUNDATION
+OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

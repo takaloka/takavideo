@@ -49,6 +49,24 @@ function speechHints(rows){
 function motionStyles(){
  return ['Editorial','Punch','Keynote','Highlight','Minimal','Impact','Dynamic','Cinematic']
 }
+const textPresets=[
+ {"name":"Judul pembuka","text":"Mulai dari sini","ff":"anton","sz":0.16,"col":"#ffffff","y":0.5,"motion":"Punch","camera":true,"focusWord":0},
+ {"name":"Subtitle bicara","text":"kita mulai sekarang","ff":"biasa","sz":0.057,"col":"#ffffff","y":0.78,"motion":"Highlight","focusWord":1},
+ {"name":"Nama orang","text":"Raka Adi","ff":"biasa","sz":0.08,"col":"#ffffff","bold":true,"align":"left","x":0.17,"y":0.78,"motion":"Minimal","focusWord":0},
+ {"name":"Lokasi atau waktu","text":"Jakarta, 2026","ff":"mono","sz":0.055,"col":"#ffffff","y":0.16},
+ {"name":"Kutipan","text":"Pelan saja dulu","ff":"playfair","sz":0.09,"col":"#ffffff","italic":true,"y":0.5,"motion":"Cinematic","focusWord":0},
+ {"name":"Angka","text":"24 hari","ff":"anton","sz":0.2,"col":"#ffffff","y":0.5,"motion":"Impact","camera":true,"focusWord":0},
+ {"name":"Ajakan","text":"Tonton sampai habis","ff":"biasa","sz":0.08,"col":"#ffffff","bg":"#111111","bold":true,"y":0.72,"motion":"Punch","focusWord":0}
+]
+const nameRole={type:'text',name:'Sutradara',ff:'biasa',sz:0.045,col:'#ffffff',align:'left',x:0.1,y:0.86}
+function textPresetClip(preset){
+ const clip={type:'text',...preset,name:preset.text||preset.name}
+ delete clip.text
+ return clip
+}
+function stabSig(c){
+ return ['v4',c.in||0,c.dur,c.sp||1,c.curve?JSON.stringify(c.curve):''].join('|')
+}
 function motionFocus(words){
  let best=0,score=-1
  words.forEach((word,i)=>{

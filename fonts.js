@@ -209,12 +209,12 @@ function hsvRgb(h,s,v){
  const rgb=h<60?[c,x,0]:h<120?[x,c,0]:h<180?[0,c,x]:h<240?[0,x,c]:h<300?[x,0,c]:[c,0,x]
  return rgb.map(n=>Math.round((n+m)*255))
 }
-function presetSwatch(hex){return TC.some(item=>item.c===hex)}
+function presetSwatch(hex,items=TC){return items.some(item=>item.c===hex)}
 let colorMenu=null,colorAnchor=null,colorApply=null,colorLived=false,colorH=0,colorS=0,colorV=1
 function colorMenuOpen(){return !!(colorMenu&&!colorMenu.hidden)}
 function paintCustomSwatch(button,hex){
  if(!button)return
- const custom=!presetSwatch(hex)
+ const custom=!presetSwatch(hex,button.swatchItems)
  button.classList.add('customSwatch')
  button.style.setProperty('--swatch-fill',custom?hex:'')
  button.setAttribute('aria-pressed',String(custom))

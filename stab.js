@@ -5,9 +5,6 @@ stabButton.setAttribute('aria-label','Stabilkan');stabButton.title='Stabilkan'
 stabButton.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 14c2.2-4 4.2-4 6.4 0s4.2 4 6.4 0 4.2-4 3.2-1"/><path d="M4 9c2.2-3 4.2-3 6.4 0"/></svg>'
 $('bMask')?.before(stabButton)
 
-function stabSig(c){
- return ['v4',c.in||0,c.dur,c.sp||1,c.curve?JSON.stringify(c.curve):''].join('|')
-}
 function stabLive(c){
  return !!(c?.stab?.on&&c.stab.sig===stabSig(c)&&c.stab.path?.length)
 }

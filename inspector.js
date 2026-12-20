@@ -38,16 +38,6 @@ function tabsAt(parent,labels,value,onPick,sub=false){
   b.setAttribute('aria-pressed',String(value===label))
  }
 }
-const textPresets=[
- {"name":"Judul pembuka","text":"Mulai dari sini","ff":"anton","sz":0.16,"col":"#ffffff","y":0.5,"motion":"Punch","camera":true,"focusWord":0},
- {"name":"Subtitle bicara","text":"kita mulai sekarang","ff":"biasa","sz":0.057,"col":"#ffffff","y":0.78,"motion":"Highlight","focusWord":1},
- {"name":"Nama orang","text":"Raka Adi","ff":"biasa","sz":0.08,"col":"#ffffff","bold":true,"align":"left","x":0.17,"y":0.78,"motion":"Minimal","focusWord":0},
- {"name":"Lokasi atau waktu","text":"Jakarta, 2026","ff":"mono","sz":0.055,"col":"#ffffff","y":0.16},
- {"name":"Kutipan","text":"Pelan saja dulu","ff":"playfair","sz":0.09,"col":"#ffffff","italic":true,"y":0.5,"motion":"Cinematic","focusWord":0},
- {"name":"Angka","text":"24 hari","ff":"anton","sz":0.2,"col":"#ffffff","y":0.5,"motion":"Impact","camera":true,"focusWord":0},
- {"name":"Ajakan","text":"Tonton sampai habis","ff":"biasa","sz":0.08,"col":"#ffffff","bg":"#111111","bold":true,"y":0.72,"motion":"Punch","focusWord":0}
-]
-const nameRole={type:'text',name:'Sutradara',ff:'biasa',sz:0.045,col:'#ffffff',align:'left',x:0.1,y:0.86}
 function filterAudioRows(rows,category,query){
  if(category==='Musik')return []
  const term=query.trim().toLowerCase()
@@ -107,11 +97,6 @@ function motionPanel(content){
  })
  button.classList.add('motionMake')
  return box
-}
-function textPresetClip(preset){
- const clip={type:'text',...preset,name:preset.text||preset.name}
- delete clip.text
- return clip
 }
 function placeTextPreset(preset){
  returnToPreview()
@@ -565,6 +550,16 @@ function paintProperties(){
   }
   return box
  }
+ function maskColorRow(){
+  const hex=typeof c.maskCol==='string'&&/^#[0-9a-f]{6}$/i.test(c.maskCol)?c.maskCol.toLowerCase():'#000000'
+  const items=TC.map(item=>item.n==='Hitam'?{c:'#000000',n:'Hitam'}:item)
+  const box=swatches(textSplit('Warna',['maskCol']),items,hex,k=>c.maskCol=k,'Warna masker')
+  const custom=panelButton(box,'',()=>openColorMenu(custom,hex,k=>c.maskCol=k))
+  custom.title='Warna sendiri';custom.setAttribute('aria-label','Warna masker sendiri')
+  custom.setAttribute('aria-haspopup','dialog');custom.setAttribute('aria-expanded','false');custom.setAttribute('aria-controls','textColorMenu')
+  custom.swatchItems=items
+  paintCustomSwatch(custom,hex)
+ }
  function textColor(p,value,fn,label='Warna teks'){
   const hex=colorHex(value)
   const box=swatches(p,TC,hex,fn,label)
@@ -703,6 +698,7 @@ function paintProperties(){
     keyed(p,'Kehalusan','mf')
     if(c.mask==='rrect')keyed(p,'Radius','radius')
     toggleMask('Balik masker','invertMask')
+    maskColorRow()
    }
   }
  }else if(tab==='Audio'){

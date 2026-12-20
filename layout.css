@@ -89,6 +89,8 @@ dialog.ev-pop .tools button:hover,dialog.ev-pop .tools button[aria-expanded=true
 #project small{font:var(--text-menu-heading)}
 #file{display:none}
 #cv{background:transparent}
+#maskHud{position:absolute;z-index:3;pointer-events:none}
+body.rec #maskHud{display:none}
 #cbar,#tbar{scroll-padding-inline:var(--space-2)}
 body.rec #cv{opacity:1}
 #lay .spk,#lay .lk{flex-shrink:0}
