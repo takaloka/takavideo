@@ -1,0 +1,182 @@
+// AI commands use the renderer's own units, frame grid, interpolation and speed integrator.
+function controlGuide(){
+ return {
+  tool:'edit_clips',usage:'Use steps [{op:"set",id:"c2",settings:{...}}]. Target one clip at a time. Read the actual IDs first. Pass dryRun:true for a simulation. With older clients put previewOnly:true in the first set settings. Repeat without simulation to commit at the same revision. Steps run in order.',
+  controls:'rot degrees, x/y normalized center .5, zm scale 1=100%, vol/op/nr 0..1, fadeIn/fadeOut/ainDur/aoutDur seconds. adj and crop patch individual fields. null clears a setting. For animated properties edit the key or clear its automation first.',
+  mask:'mask circle/rrect/linear/mirror/star/heart, ms scale, mx/my offsets relative to video, mr degrees, mf feather, invertMask boolean. unlockMask:true enables mw/mh multipliers. radius 0..1 for rrect. mask:null resets mask and its keys.',
+  color:'settings.adj accepts tp,tint,sa,ev,br,ct,hi,sh,whites,blacks,brilliance,vignette (-1..1), sharp,clarity,grain,fade (0..1). settings.autoColor = {mode:"autoAdjust"|"colorMatch"|"colorCorrect",enabled:true,intensity:0.8,ref:"c3"}. Match requires another visual clip ID. Uses available source samples within clip, no guess if missing. Keyframe intensity with mode name. Disable to preserve manual values.',
+  keyframe:'settings.keyframe = {action:"upsert",property:"zm",time:2,value:1.2,easing:"smooth"}. Absolute timeline seconds, nearest local frame at 30 fps. Other actions move (to), delete, ease (easing), clear (entire property). Easing linear/smooth/in/out applies to outgoing interval. Default volume linear, other smooth. Keys stored [fraction,value,easing], neighbours outside clip preserve trims.',
+  unitsDefaultMinMax:keySpecs,
+  speed:'settings.curve = {name:"Montage"} or {name:"Custom",points:[1,2,1,0.5,1]}. curve:null returns to 1x. sp changes constant speed, preserving source span unless dur explicitly supplied. Clip positions do not ripple. Inspect QC for gaps or overlaps.',
+  presets:Object.keys(speedProfiles),
+  trim:'settings.trim={start:1,end:3} keeps this absolute timeline range inside clip, no ripple. Use remove_range to ripple all tracks.',
+  probe:'In a simulation, add a set step with settings:{previewOnly:true,probe:[2,2.5,3]} to evaluate the final clip at absolute timeline times. Up to 60 frames total. Returns numeric property values before compositing, not rendered evidence.',
+  verify:'Use read_timeline, editorial_qc and control_studio frame before/at/after affected times. Poll studio_status for each browser command. Verify actual audio separately. Do not claim a file was downloaded from a render request.'
+ }
+}
+const maskFields=['ms','mx','my','mw','mh','mr','mf','radius','unlockMask','invertMask']
+function requireEdit(ok,message){if(!ok)throw Error(message)}
+function editPoint(c,a){
+ const k=a?.property
+ requireEdit(Object.hasOwn(keySpecs,k)&&['upsert','move','delete','ease','clear'].includes(a.action),'Properti atau aksi keyframe tidak dikenal')
+ const points=c.keys?.[k]||[]
+ function frameAt(t){
+  requireEdit(Number.isFinite(t)&&t>=c.start&&t<c.start+c.dur,'Waktu keyframe di luar klip')
+  return Math.min(Math.round((t-c.start)*30),Math.ceil(c.dur*30)-1)
+ }
+ const frame=u=>Math.round(u*c.dur*30)
+ const hits=f=>points.filter(([u])=>u>=0&&u<1&&frame(u)===f)
+ let next=[]
+ if(a.action!=='clear'){
+  const f=frameAt(a.time),found=hits(f),old=found[0]
+  requireEdit(found.length<=1,'Lebih dari satu titik pada frame ini setelah perubahan laju')
+  requireEdit(old||a.action==='upsert','Keyframe tidak ditemukan')
+  next=points.filter(p=>p!==old)
+  if(a.action!=='delete'){
+   let u=old?.[0]??f/(30*c.dur)
+   if(a.action==='move'){
+    const target=frameAt(a.to)
+    requireEdit(!hits(target).some(p=>p!==old),'Frame tujuan sudah terisi')
+    u=target/(30*c.dur)
+   }
+   if(a.action==='ease')requireEdit(a.easing,'Pilih easing')
+   if(a.action==='upsert')requireEdit(Number.isFinite(a.value),'Nilai keyframe harus berupa angka')
+   const value=a.action==='upsert'?a.value:old[1]
+   const ease=['upsert','ease'].includes(a.action)?a.easing:undefined
+   next.push([u,value,ease??old?.[2]??(k==='vol'?'linear':'smooth')])
+   next.sort((a,b)=>a[0]-b[0])
+  }else if(!next.length){
+   if(colorKeys.includes(k))c.adj={...c.adj,[k]:old[1]}
+   else c[k]=old[1]
+  }
+ }
+ c.keys={...c.keys}
+ if(next.length)c.keys[k]=next
+ else delete c.keys[k]
+}
+function patchClip(p,c,settings){
+ const s={...settings},kind=p.media[c.src]?.kind
+ delete s.previewOnly;delete s.probe
+ const media=c.type==='media'
+ const fields='in start dur track vol fadeIn fadeOut joinMs gainDb nr op sp x y sz zm col ff flt adj crop ain aout ainDur aoutDur tr bl mask ck name rot'.split(' ').concat(maskFields)
+ function compatible(k){
+  if(k==='vol')requireEdit(media&&kind!=='img','Klip tidak memiliki audio')
+  else requireEdit(media&&kind!=='aud','Properti memerlukan video atau gambar')
+ }
+ if('trim' in s){
+  const {start,end}=s.trim||{}
+  requireEdit(media&&Number.isFinite(start)&&Number.isFinite(end)&&start>=c.start&&end<=c.start+c.dur+1e-8&&end-start>=.0001,'Rentang trim tidak valid')
+  if(kind==='img'){cutKeys(c,c,start-c.start,end-start);c.dur=end-start}
+  else speedSlice(c,c,start-c.start,end-start)
+  c.start=start;delete s.trim
+ }
+ if('curve' in s||'sp' in s){
+  compatible('vol')
+  requireEdit(!('curve' in s&&('sp' in s||'dur' in s)),'Pisahkan pengaturan curve dan laju atau durasi')
+  const length=sourceDelta(c,c.dur)
+  if(s.curve!=null){
+   const {name,points=speedProfiles[name]}=s.curve
+   requireEdit(Object.hasOwn(speedProfiles,name)&&Array.isArray(points)&&points.length===5&&points.every(v=>Number.isFinite(v)&&v>=.25&&v<=3),'Gunakan preset valid atau lima titik 0.25–3')
+   requireEdit(name==='Custom'||points.every((v,i)=>v===speedProfiles[name][i]),'Gunakan Custom untuk titik manual')
+   Object.assign(c,speedShape(length,name,points))
+  }else{
+   const v=s.sp??1
+   requireEdit(Number.isFinite(v)&&v>=.25&&v<=3,'Laju harus 0.25–3')
+   delete c.curve;c.dur=length/v
+   if(v===1)delete c.sp;else c.sp=v
+  }
+  delete s.curve;delete s.sp
+ }
+ if('keyframe' in s){
+  const a=s.keyframe
+  requireEdit(a&&typeof a==='object','Isi perintah keyframe')
+  compatible(a?.property)
+  if(autoModes.includes(a.property)&&a.action!=='clear')requireEdit(c.grades?.[a.property]?.enabled,'Aktifkan fitur warna sebelum membuat keyframe intensitas')
+  editPoint(c,a);delete s.keyframe
+ }
+ if(s.mask===null){
+  requireEdit(!maskFields.some(k=>s[k]!=null)&&!maskFields.includes(settings.keyframe?.property),'Pisahkan reset dan edit masker')
+  c.keys={...c.keys}
+  for(const k of maskFields){delete c[k];delete c.keys[k]}
+ }
+ for(const [k,v] of Object.entries(s)){
+  requireEdit(fields.includes(k),'Properti tidak dikenal: '+k)
+  if(media&&['vol','nr','fadeIn','fadeOut','joinMs','gainDb'].includes(k))compatible('vol')
+  if(v!==null&&['ain','aout'].includes(k))requireEdit(['fade','geser','naik','zoom','putar'].includes(v),'Animasi tidak dikenal')
+  if(v!==null&&k==='flt')requireEdit(['hangat','sejuk','film','vivid','bw','pudar'].includes(v),'Filter tidak dikenal')
+  if(v!==null&&k==='ff')requireEdit(['biasa','anton','bebas','playfair','pacifico','mono'].includes(v),'Font tidak dikenal')
+  if(media&&['rot','mask','zm','op','bl','adj','crop','ck','flt',...maskFields].includes(k))compatible(k)
+  requireEdit(!c.keys?.[k],'Properti '+k+' memakai keyframe. Edit titik atau clear dahulu.')
+  if(k==='adj'||k==='crop'){
+   const allowed=k==='adj'?colorKeys:['l','r','t','b']
+   requireEdit(v===null||typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).every(n=>allowed.includes(n)),'Parameter '+k+' tidak valid')
+   if(k==='adj')requireEdit(!(v?Object.keys(v):allowed).some(n=>c.keys?.[n]),'Warna memakai keyframe')
+   if(v!==null){c[k]={...c[k],...v};continue}
+  }
+  if(v===null)delete c[k];else c[k]=v
+ }
+ for(const k of [...Object.keys(s),settings.keyframe?.property]){
+  if(!maskFields.includes(k)||settings.keyframe?.action==='clear'||s[k]===null)continue
+  requireEdit(c.mask,'Pilih bentuk masker terlebih dahulu')
+  if(k==='radius')requireEdit(c.mask==='rrect','Radius hanya untuk kotak')
+  if(k==='ms')requireEdit(c.mask!=='linear','Masker linear tidak memakai skala')
+  if(['mw','mh'].includes(k))requireEdit(c.unlockMask&&!['linear','mirror'].includes(c.mask),'Buka kunci rasio masker terlebih dahulu')
+ }
+ validateKeys(c,(v,min,max)=>check(Number.isFinite(v)&&v>=min&&v<=max))
+}
+function auditChanges(before,after,steps){
+ const old=new Map(before.clips.map(c=>[c.id,c])),changed=[]
+ for(const c of after.clips){
+  const prev=old.get(c.id);old.delete(c.id)
+  const fields=prev?[...new Set([...Object.keys(c),...Object.keys(prev)])].filter(k=>JSON.stringify(prev[k])!==JSON.stringify(c[k])):['added']
+  if(fields.length)changed.push({id:c.id,fields,start:c.start,dur:c.dur})
+ }
+ for(const id of old.keys())changed.push({id,fields:['deleted']})
+ const points=steps.filter(a=>a.op==='set'&&a.settings?.keyframe).map(a=>{
+  const c=after.clips.find(c=>c.id===a.id),{property:k,action,time,to}=a.settings.keyframe
+  if(!c||action==='clear')return {id:a.id,property:k,action}
+  const t=action==='move'?to:time
+  if(t<c.start||t>=c.start+c.dur)return {id:c.id,property:k,action,check:'Periksa posisi setelah pemindahan atau trim'}
+  const frame=Math.min(Math.round((t-c.start)*30),Math.ceil(c.dur*30)-1)
+  const at=frame/30
+  return {id:c.id,property:k,action,time:c.start+at,frame,value:keyValue(c,k,at/c.dur),sourceTime:c.in+sourceDelta(c,at)}
+ })
+ const probes=[]
+ for(const step of steps){
+  if(!step.settings?.probe)continue
+  const c=after.clips.find(c=>c.id===step.id)
+  requireEdit(c?.type==='media','Klip pengukuran tidak ditemukan')
+  const kind=after.media[c.src].kind
+  for(const t of step.settings.probe){
+   requireEdit(Number.isFinite(t)&&t>=c.start&&t<c.start+c.dur&&probes.length<60,'Periksa waktu atau jumlah frame pengukuran')
+   const frame=Math.min(Math.round((t-c.start)*30),Math.ceil(c.dur*30)-1),at=frame/30
+   const values={}
+   for(const k of Object.keys(keySpecs)){
+    if(k==='vol'?kind==='img':kind==='aud')continue
+    if(!c.mask&&maskFields.includes(k))continue
+    values[k]=keyValue(c,k,at/c.dur)
+   }
+   probes.push({id:c.id,time:c.start+at,frame,sourceTime:kind==='img'?0:c.in+sourceDelta(c,at),speed:c.curve?curveRate(c.curve,at):c.sp||1,values})
+  }
+ }
+ return {probes,changed:changed.slice(0,100),count:changed.length,points,tracksChanged:JSON.stringify(before.tracks)!==JSON.stringify(after.tracks),markersChanged:JSON.stringify(before.markers)!==JSON.stringify(after.markers)}
+}
+async function applyAutoColor(p,c,a,getSamples){
+ const k=a?.mode
+ requireEdit(autoModes.includes(k)&&typeof a.enabled==='boolean','Pilih mode warna dan status aktif')
+ requireEdit(c.type==='media'&&p.media[c.src]?.kind!=='aud','Pilih klip visual')
+ if(!a.enabled){setGrade(c,k,false);return}
+ if(a.intensity!=null){
+  requireEdit(!c.keys?.[k]&&Number.isFinite(a.intensity)&&a.intensity>=0&&a.intensity<=1,'Periksa intensitas atau gunakan keyframe')
+  c[k]=a.intensity
+ }
+ const ref=p.clips.find(x=>x.id===a.ref)
+ if(k==='colorMatch')requireEdit(ref&&ref!==c&&ref.type==='media'&&p.media[ref.src]?.kind!=='aud','Pilih klip acuan yang berbeda')
+ async function stats(x){
+  const info=p.media[x.src],frames=await getSamples(info.key)
+  const samples=frames.filter(f=>info.kind==='img'||f.t>=x.in&&f.t<x.in+sourceDelta(x,x.dur)).map(f=>f.color)
+  return averageGrade(samples)
+ }
+ const s=await stats(c),target=k==='colorMatch'?await stats(ref):null
+ setGrade(c,k,true,autoRecipe(k,s,target),target?ref.id:null)
+}

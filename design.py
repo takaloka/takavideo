@@ -2,6 +2,11 @@ import re
 from pathlib import Path
 def design(s):
  d=Path('design')
+ # Drop duplicated legacy menu presentation, retaining layout and placement.
+ s=re.sub(r'^\.pop (?:button|h4)[^\n]*$', '', s, flags=re.M)
+ s=re.sub(r'^\.pop\{position:absolute;bottom:44px;z-index:30;[^}]+}', '.pop{position:absolute;bottom:44px;z-index:30;max-height:min(60vh,420px);overflow:auto}', s, flags=re.M)
+ s=s.replace('button:focus,button:focus-visible{outline:none!important}','')
+
  icons={p.stem:p.read_text().strip().replace('#9c9a92','currentColor').replace('#f0eee6','currentColor').replace(' width="24" height="24"','') for p in (d/'Icons').glob('*.svg')}
  ids='bFf bAniT volW bSpd bAdj bFlt bAni bCrop bRep bExt bFit bAdd bUndo bRedo bSplit bQ bW bMark bSelL bSelR bDup bAr zOut zIn bDel bSave'.split()
  names='font animation speaker speed adjust filter animation crop replace extract-audio fit plus undo redo split delete-left delete-right marker select-left select-right duplicate ratio zoom-out zoom-in trash download'.split()

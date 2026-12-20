@@ -7,7 +7,8 @@ def apply(s):
  if(trC.tr){const e=trC.start+trC.dur,d=trC.tr.d;previewRange(e-d/2-.15,e+d/2+.15)}
  else{setPlay(false);render()}});
 """)
- span(" S.t=s0==='ain'?",'\n',""" const from=s0==='ain'?c.start:Math.max(c.start,c.start+c.dur-.6);previewRange(from,Math.min(c.start+c.dur-.001,from+.6))});""")
+ span('function anim(c,t){','function looks(c)',open('animation.js').read())
+ span('function fillAni(){','function fillCrop(){',open('compactAnimation.js').read())
  span('function render(){',' if(!S.clips.length){oc.',open('playback.js').read())
  span(' // video sync',' // compose with effects','')
  span(' for(const c of S.clips){if(!c.tr',' let filt=[]','')

@@ -35,7 +35,7 @@ async function runStudio(j){
  if(a==='backup'){$('backup').click();return 'Unduhan JSON diminta'}
  if(a==='fit'){fitClips();return 'Timeline disesuaikan'}
  if(a==='zoom'){zoom(j.zoom);return 'Skala '+S.pps}
- if(playing)setPlay(false)
+ if(playing||playPending)setPlay(false)
  if(a==='undo'||a==='redo'){
   if(!(a==='undo'?undo:redo).length)throw Error('Riwayat kosong')
   if(a==='undo')doUndo();else doRedo()
@@ -44,7 +44,7 @@ async function runStudio(j){
  if(a==='beats'){
   const beats=await getBeats(c.src)
   if(!beats||!beats.length||!S.clips.includes(c)||baseline!==project())throw Error('Ketukan tidak tersedia atau proyek berubah')
-  const times=beats.filter(t=>t>=c.in&&t<c.in+c.dur*sp(c)).map(t=>c.start+(t-c.in)/sp(c))
+  const times=beats.filter(t=>t>=c.in&&t<c.in+c.dur*sp(c)).map(t=>c.start+elapsedFor(c,t-c.in))
   if(!times.length)throw Error('Ketukan tidak terdeteksi')
   save();for(const t of times)if(!S.markers.some(m=>Math.abs(m.t-t)<.05))S.markers.push({id:'k'+crypto.randomUUID(),t,label:BEAT})
   S.markers.sort((a,b)=>a.t-b.t);draw();return 'Ketukan ditandai'
@@ -65,7 +65,14 @@ async function runStudio(j){
  if(c)sel=c.id
  if(a==='frame')sel=null
  upd();draw();insp();render()
- if(a==='play'){setPlay(true);return 'Pemutaran diminta'}
+ if(a==='play'){
+  if(S.clips.some(x=>x.type==='media'&&x.start<=S.t&&x.start+x.dur>S.t&&!media[x.src]))throw Error('Media belum terhubung')
+  const start=S.t,until=Date.now()+10000
+  setPlay(true)
+  while((playPending||playing&&S.t===start)&&Date.now()<until)await sleep(40)
+  if(playPending||S.t===start){setPlay(false);throw Error('Pemutaran belum berjalan')}
+  return 'Playhead bergerak hingga '+S.t.toFixed(3)+' s'
+ }
  if(a==='frame'){
   const end=Date.now()+6000
   if(S.clips.some(x=>x.type==='media'&&x.start<=S.t&&x.start+x.dur>S.t&&!media[x.src]))throw Error('Media belum terhubung')
@@ -78,15 +85,27 @@ async function runStudio(j){
  }
  return 'Posisi '+S.t
 }
+let bridgeRetryAt=0,bridgeFailures=0
+function editorPaused(){
+ return finishPending||writingFile||loading||rec||speechJob||drag||tdrag||beatBusy||!!document.querySelector('dialog[open]')||!!document.activeElement?.matches('input,select')
+}
 async function commandTick(){
- if(commandBusy||finishPending||writingFile||!ready||updating||conflict||loading||rec||speechJob||drag||tdrag||beatBusy||project()!==baseline||document.querySelector('dialog[open]')||document.activeElement?.matches('input,select'))return
+ if(!navigator.onLine||Date.now()<bridgeRetryAt||commandBusy||!ready||updating||conflict||syncError||editorPaused()||project()!==baseline)return
  commandBusy=true
  let interval
  try{
   const {job}=await post('/browser',{type:'poll',revision,available:Object.keys(media),hasMedia:!!Object.keys(media).length})
-  if(!job)return
-  const report=(state,payload)=>post('/browser',{token:job.token,state,...payload})
-  interval=setInterval(()=>report('running',{detail:rec?'Ekspor '+rec.pct+'%':speechJob?speechNote.textContent:'Memproses'}).catch(()=>{}),18000)
+  lastPoll=Date.now();bridgeError='';bridgeFailures=bridgeRetryAt=0;if(!job)return
+  let chain=Promise.resolve()
+  const report=(state,payload)=>chain=chain.catch(()=>{}).then(async()=>{
+   for(let attempt=0;;attempt++){
+    try{await post('/browser',{token:job.token,state,...payload});lastPoll=Date.now();bridgeError='';return}
+    catch(e){bridgeError=e.message==='Periksa login Studio'?e.message:'Gagal mengirim status'
+     if(state==='running'||attempt>=3||['HTTP 400','Periksa login Studio'].includes(e.message))throw e
+     await sleep(600*2**attempt)}
+   }
+  })
+  let sending=false;interval=setInterval(()=>{if(sending)return;sending=true;report('running',{detail:rec?'Ekspor '+rec.pct+'%':speechJob?speechNote.textContent:'Memproses'}).catch(()=>console.warn('Studio heartbeat failed')).finally(()=>sending=false)},18000)
   let result
   try{
    result=await runStudio(job)
@@ -97,6 +116,8 @@ async function commandTick(){
   }catch(e){clearInterval(interval);await report('failed',{detail:e.message});return}
   clearInterval(interval)
   await report('done',typeof result==='string'?{detail:result}:result)
- }catch{}finally{clearInterval(interval);commandBusy=false}
+  }catch(e){
+   bridgeRetryAt=Date.now()+Math.min(30000,4000*2**Math.min(3,bridgeFailures++))
+   bridgeError=e.message==='Periksa login Studio'?e.message:'Koneksi editor terputus';console.warn('Studio bridge',bridgeError)}finally{clearInterval(interval);commandBusy=false}
 }
 setInterval(commandTick,4000)

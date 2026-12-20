@@ -2,10 +2,10 @@
 function speechRows(p){
  const rows=[]
  for(const c of p.clips){
-  if(c.type!=='media'||c.vol===0||p.tracks[c.track]?.m)continue
-  const m=p.media[c.src],src=m.from||c.src,sp=c.sp||1
+  if(c.type!=='media'||(c.vol===0&&!c.keys?.vol)||p.tracks[c.track]?.m)continue
+  const m=p.media[c.src],src=m.from||c.src
   for(const [a,b,text] of p.media[src]?.words||[]){
-   let start=c.start+Math.max(0,(a-c.in)/sp),end=c.start+Math.min(c.dur,(b-c.in)/sp)
+   let start=c.start+Math.max(0,elapsedFor(c,a-c.in)),end=c.start+Math.min(c.dur,elapsedFor(c,b-c.in))
    if(end-start>.012)rows.push({start,end,text,src,id:c.id})
   }
  }
@@ -40,9 +40,10 @@ function speechEdit(p,ranges,subtitles){
   function emit(right){
    if(right-left<.0001)return
    const x={...c,id:first?c.id:'c'+(++seq),start:Math.max(0,shift(left)),dur:right-left}
-   if(c.type==='media'&&p.media[c.src].kind!=='img')x.in=(c.in||0)+(left-c.start)*(c.sp||1)
-   if(left>c.start+.0001)delete x.ain
-   if(right<finish-.0001||cuts.some(([a,b])=>a<=finish+.001&&b>finish)){delete x.tr;delete x.aout}
+   if(c.type==='media'&&p.media[c.src].kind!=='img')speedSlice(c,x,left-c.start,x.dur)
+   else cutKeys(c,x,left-c.start,x.dur)
+   if(left>c.start+.0001){delete x.ain;delete x.ainDur;delete x.fadeIn}
+   if(right<finish-.0001||cuts.some(([a,b])=>a<=finish+.001&&b>finish)){delete x.tr;delete x.aout;delete x.aoutDur;delete x.fadeOut}
    clips.push(x);first=false
   }
   for(const [a,b] of cuts){if(b<=left)continue;if(a>=finish)break;emit(a);left=Math.max(left,b)}

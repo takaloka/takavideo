@@ -2,6 +2,7 @@ def audio(s):
  s=s.replace('function setPlay(p){if(p&&!total())return;',open('mix.js').read()+'\n'+open('voice.js').read()+"""
 function setPlay(p){
  const request=++playRequest
+ playPending=false
  if(p&&!total())return
  if(!p)stopStem()
  if(p&&voicePlan()){
@@ -9,7 +10,15 @@ function setPlay(p){
   const key=voicePlan().signature
   if(!rec&&key!==stem?.signature&&key!==stemFailed){
    const from=S.t
-   prepareStem().then(()=>{if(request===playRequest&&from===S.t&&!rec)setPlay(true)})
+   playPending=true;upd()
+   prepareStem().then(()=>{
+    if(request!==playRequest)return
+    playPending=false
+    if(from!==S.t||rec||!total()){upd();return}
+    const end=previewEnd
+    setPlay(true)
+    previewEnd=end
+   })
    return
   }
  }

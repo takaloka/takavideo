@@ -1,0 +1,94 @@
+// Only allocate a grading pass for clips using the extra controls. Same pass in preview and export.
+let gradeGPU
+function createGradeGPU(){
+ const surface=document.createElement('canvas'),gl=surface.getContext('webgl2',{antialias:false,depth:false,premultipliedAlpha:false})
+ if(!gl)return null
+ const program=gl.createProgram()
+ function shader(type,code){
+  const s=gl.createShader(type)
+  gl.shaderSource(s,'#version 300 es\n'+code);gl.compileShader(s)
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s))
+  gl.attachShader(program,s)
+ }
+ shader(gl.VERTEX_SHADER,`out vec2 uv;
+ void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));
+ uv=vec2(p.x,1.-p.y);gl_Position=vec4(p*2.-1.,0.,1.);}`)
+ shader(gl.FRAGMENT_SHADER,`precision highp float;
+ uniform sampler2D img;
+ uniform vec4 tone,light,effects,cast;
+ uniform vec2 pixel;
+ in vec2 uv;
+ out vec4 result;
+ vec3 mean4(float r){
+  vec2 x=vec2(r*pixel.x,0.),y=vec2(0.,r*pixel.y);
+  return (texture(img,uv+x).rgb+texture(img,uv-x).rgb+texture(img,uv+y).rgb+texture(img,uv-y).rgb)*.25;
+ }
+ void main(){
+  vec4 sampleColor=texture(img,uv);
+  vec3 base=sampleColor.rgb;
+  vec3 c=base*tone.x;
+  float y=clamp(dot(c,vec3(.2126,.7152,.0722)),0.,1.);
+  float b=1.-y;
+  float lift=.4*(tone.y*y*y*b*4.+tone.z*b*b*y*4.)+.25*(tone.w*y*y*y+light.x*b*b*b)+light.y*.6*y*b;
+  c+=vec3(lift)+vec3(cast.x+cast.z,cast.y,-cast.x+cast.z)*(4.*y*b);
+  if(effects.x>0.)c+=(base-mean4(1.))*effects.x*1.45;
+  if(effects.y>0.)c+=(base-mean4(max(2.,.008/pixel.y)))*effects.y*.8;
+  c=mix(c,vec3(.56),effects.z*.45);
+  vec2 d=uv-.5;
+  float v=clamp(dot(d,d)*2.,0.,1.);
+  c=mix(c,vec3(light.z<0.?1.:0.),abs(light.z)*v*v);
+  float noise=fract(52.982*fract(dot(gl_FragCoord.xy+light.w,vec2(.06711056,.00583715))))-.5;
+  result=vec4(c+noise*effects.w*.22,sampleColor.a);
+ }`)
+ gl.linkProgram(program)
+ if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
+ gl.useProgram(program)
+ gl.bindTexture(gl.TEXTURE_2D,gl.createTexture())
+ for(const p of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,p,gl.LINEAR)
+ for(const p of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,p,gl.CLAMP_TO_EDGE)
+ const loc=k=>gl.getUniformLocation(program,k)
+ const uniforms=['tone','light','effects','cast'].map(loc),pixel=loc('pixel')
+ return (canvas,values)=>{
+  if(gl.isContextLost())return false
+  if(surface.width!==W||surface.height!==H){surface.width=W;surface.height=H;gl.viewport(0,0,W,H)}
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,canvas)
+  gl.uniform2f(pixel,1/W,1/H)
+  uniforms.forEach((u,i)=>gl.uniform4fv(u,values[i]))
+  gl.drawArrays(gl.TRIANGLES,0,3)
+  if(gl.isContextLost()||gl.getError()!==gl.NO_ERROR)return false
+  sx.save();sx.globalCompositeOperation='copy';sx.drawImage(surface,0,0);sx.restore()
+  return true
+ }
+}
+function gradeCPU(image,[[ex,hi,sh,wh],[bl,br,vig,seed],[sharp,clarity,fade,grain],[warm,green,pink]]){
+ const {data:d,width:w,height:h}=image,src=sharp||clarity?d.slice():d
+ const offsets=[warm+pink,green,-warm+pink],radius=Math.max(2,Math.round(h*.008))
+ function contrast(i,x,y,r){
+  return src[i]-.25*(src[i+4*Math.min(r,w-1-x)]+src[i-4*Math.min(r,x)]+src[i+4*w*Math.min(r,h-1-y)]+src[i-4*w*Math.min(r,y)])
+ }
+ for(let y=0,i=0;y<h;y++)for(let x=0;x<w;x++,i+=4){
+  if(!d[i+3])continue
+  const l=Math.min(1,(d[i]*.2126+d[i+1]*.7152+d[i+2]*.0722)*ex/255),b=1-l
+  const lift=1.6*l*b*(hi*l+sh*b)+.25*(wh*l*l*l+bl*b*b*b)+br*.6*l*b
+  const v=2*(((x+.5)/w-.5)**2+((y+.5)/h-.5)**2),shade=Math.abs(vig)*v*v
+  const noise=grain?(((52.982*((.06711056*(x+.5+seed)+.00583715*(h-y-.5+seed))%1))%1)-.5)*grain*.22:0
+  for(let k=0;k<3;k++){
+   let c=d[i+k]*ex+255*(lift+offsets[k]*4*l*b)
+   if(sharp)c+=contrast(i+k,x,y,1)*sharp*1.45
+   if(clarity)c+=contrast(i+k,x,y,radius)*clarity*.8
+   c+=(142.8-c)*fade*.45
+   d[i+k]=c+((vig<0?255:0)-c)*shade+noise*255
+  }
+ }
+}
+function renderGrade(a,t){
+ const {ev=0,hi=0,sh=0,whites=0,blacks=0,brilliance=0,vignette=0,sharp=0,clarity=0,fade=0,grain=0,warm=0,green=0,tint=0}=a
+ if(!(ev||hi||sh||whites||blacks||brilliance||vignette||sharp||clarity||fade||grain||warm||green||tint))return
+ const values=[[2**ev,hi,sh,whites],[blacks,brilliance,vignette,Math.floor(t*30)%256],[sharp,clarity,fade,grain],[warm,green-tint*.16,tint*.04,0]]
+ try{
+  if(gradeGPU===undefined)gradeGPU=createGradeGPU()
+  if(gradeGPU?.(sc,values))return
+ }catch{gradeGPU=null}
+ const image=sx.getImageData(0,0,W,H)
+ gradeCPU(image,values);sx.putImageData(image,0,0)
+}

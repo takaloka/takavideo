@@ -1,7 +1,32 @@
 const binIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 15l5-5 5 5 3-3 5 5"/><circle cx="16" cy="8" r="1"/></svg>'
 menu.querySelector('[data-up]').insertAdjacentHTML('afterend','<button id="openBin">'+binIcon+'Media<small id="binStatus"></small></button>')
-$('binImport').innerHTML=bAdd.innerHTML
-$('binImport').onclick=()=>{$('mediaBin').close();$('file').click()}
+const libraryImport=$('binImport')
+libraryImport.classList.remove('ev-ic')
+libraryImport.classList.add('studioAction')
+libraryImport.innerHTML=bAdd.innerHTML+'<span>Impor</span>'
+const libraryTypes={Video:{kind:'vid',accept:'video/*'},Foto:{kind:'img',accept:'image/*'},Audio:{kind:'aud',accept:'audio/*'}}
+function currentLibraryType(){
+ if(!workspace.classList.contains('docked'))return null
+ return libraryTypes[assetKind==='Audio'?assetKind:assetFilter]||null
+}
+libraryImport.onclick=()=>{
+ if(!ready||loading||rec||conflict)return say('Tunggu hingga editor siap.')
+ const file=$('file'),original=file.accept
+ file.accept=currentLibraryType()?.accept||original
+ if($('mediaBin').open)$('mediaBin').close()
+ try{file.click()}finally{file.accept=original}
+}
+function chooseOriginals(ids){
+ if(!ready||loading||rec||conflict)return say('Tunggu hingga editor siap.')
+ const targets=new Map(ids.map(id=>[id,mInfo[id]?.key]))
+ const picker=document.createElement('input')
+ picker.type='file'
+ picker.multiple=ids.length>1
+ const kinds=new Set(ids.map(id=>mInfo[id]?.kind))
+ picker.accept=Object.values(libraryTypes).filter(t=>kinds.has(t.kind)).map(t=>t.accept).join(',')
+ picker.onchange=()=>restoreOriginals([...picker.files],targets)
+ picker.click()
+}
 function mediaGroups(){
  const groups=new Map()
  for(const [id,m] of Object.entries(mInfo)){
@@ -35,7 +60,21 @@ function appendUnused(rows){
 function openBin(){
  if(rec||loading||!ready)return
  setPlay(false)
- const rows=mediaGroups(),grid=$('binGrid'),dlg=$('mediaBin')
+ if(wideScreen.matches){assetKind='Media';assetFilter='Semua';showAssets();dockVisible=true;arrange();$('binImport').focus();return}
+ renderLibrary()
+ $('mediaBin').showModal()
+}
+function renderLibrary(){
+ const rows=libraryRows(),grid=$('binGrid'),dlg=$('mediaBin')
+ const view=workspace.classList.contains('docked')?assetKind+'/'+assetFilter:'dialog'
+ const priorScroll=grid.dataset.view===view?grid.scrollTop:0
+ grid.dataset.view=view
+ const missing=rows.filter(row=>row.ids.some(id=>!media[id]))
+ const reconnect=$('binReconnect')
+ reconnect.hidden=missing.length<2
+ reconnect.textContent='Hubungkan ('+missing.length+')'
+ reconnect.title='Pilih beberapa file asli sekaligus'
+ reconnect.onclick=()=>chooseOriginals(missing.flatMap(row=>row.ids))
  $('binCount').textContent=rows.length
  $('binAll').hidden=!rows.some(r=>media[r.id]&&!r.clip)
  $('binAll').onclick=()=>{dlg.close();appendUnused(rows)}
@@ -50,13 +89,13 @@ function openBin(){
   if(thumb)b.querySelector('img').src=thumb
   b.querySelector('bdi').textContent=m.name
   b.onclick=()=>{
+   if(!src)return chooseOriginals(row.ids)
    dlg.close()
-   if(!src){$('file').click();return}
    if(!clip){appendUnused([row]);return}
    grp.clear();sel=clip.id;S.t=clip.start;draw();render();upd();insp()
    tl.scrollLeft=Math.max(0,S.t*S.pps-32)
   }
   grid.append(b)
  }
- dlg.showModal()
+ grid.scrollTop=priorScroll
 }

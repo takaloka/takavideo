@@ -34,23 +34,48 @@
   --radius-lg: 10px; /* Bilah melayang dan toast. */
   --radius-xl: 12px; /* Popover menu. */
   --radius-full: 50%; /* Bulatan warna teks dan thumb slider. */
-  --icon: 18px; /* Semua ikon toolbar. Di dalam menu 15px, di klip 13px. */
-  --icon-button: 34px; /* Tombol ikon di toolbar utama (30px di layar di bawah 520px). */
-  --icon-button-compact: 30px; /* Tombol dan kolom di dalam bilah melayang. */
+  --icon: 14px; /* Semua ikon toolbar. Di dalam menu 15px, di klip 13px. */
+  --icon-button: 28px; /* Tombol ikon di toolbar utama (30px di layar di bawah 520px). */
+  --icon-button-compact: 26px; /* Tombol dan kolom di dalam bilah melayang. */
   --track-height: 44px; /* Tinggi satu jalur timeline. */
   --clip-height: 36px; /* Tinggi klip di dalam jalur. */
-  --menu-row: 34px; /* Tinggi minimum baris menu popover. */
+  --menu-row: var(--icon-button); /* Tinggi minimum baris menu popover. */
   --swatch: 14px; /* Bulatan pilihan warna teks. */
-  --separator: 18px; /* Tinggi garis pemisah vertikal di toolbar. */
+  --separator: 14px; /* Tinggi garis pemisah vertikal di toolbar. */
   --icon-stroke: 1.7; /* Tebal garis setiap ikon, di semua ukuran. */
   --hairline: 1px; /* Tepi panel, pemisah, playhead. */
   --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --font-mono: ui-monospace, Menlo, monospace;
-  --text-label: 500 13px/18px var(--font-sans); /* Tombol berteks (16:9, Biasa, 1x), label di bilah melayang. */
-  --text-menu-item: 400 13px/18px var(--font-sans); /* Baris menu popover, isi toast, kolom teks. */
+  --panel-title: 550 11.5px/15px var(--font-sans);
+  --panel-tab: 500 11px/15px var(--font-sans);
+  --panel-label: 400 11px/15px var(--font-sans);
+  --panel-number: 500 11px/15px var(--font-sans);
+  --panel-field-height: 22px;
+  --panel-header: 33px;
+  --panel-row: 32px;
+  --asset-inset: var(--space-5);
+  --action-inset: var(--space-4);
+  --action-gap: var(--space-2);
+  --action-height: 26px;
+  --panel-gap: 6px;
+  --small-icon: 12px;
+  --caret-size: 9px;
+  --caret-side: 4px;
+  --compact-radius: 5px;
+  --control-opacity-disabled: .38;
+  --control-focus: 2px solid var(--clip);
+  --control-active: var(--border);
+  --control-padding: var(--space-2) var(--action-inset);
+  --menu-inset: var(--space-2);
+  --control-gap: var(--space-3);
+  --control-thumb: 8px;
+  --control-font: var(--panel-tab);
+  --control-caption: var(--panel-label);
+  --text-label: var(--control-font); /* Tombol berteks (16:9, Biasa, 1x), label di bilah melayang. */
+  --text-menu-item: var(--control-caption); /* Baris menu popover, isi toast, kolom teks. */
   --text-menu-heading: 500 11px/14px var(--font-sans); /* Judul bagian di dalam popover, warna ink-muted. */
   --text-clip-label: 500 11px/14px var(--font-sans); /* Nama klip di timeline. */
-  --text-timecode: 500 13px/18px var(--font-mono); /* Waktu playhead dan durasi total (00:03:00 | 00:25:00). */
+  --text-timecode: 500 11px/15px var(--font-mono); /* Waktu playhead dan durasi total (00:03:00 | 00:25:00). */
   --text-ruler: 400 10px/12px var(--font-mono); /* Angka di penggaris waktu, warna ink-muted. */
 }
 .label {
@@ -94,4 +119,8 @@
   line-height: 12px;
   font-weight: 400;
   letter-spacing: 0;
+}
+
+@media(pointer:coarse){
+ :root{--action-height:36px;--icon-button:36px;--icon-button-compact:32px;--panel-field-height:32px;--panel-row:38px;--panel-header:39px;--control-thumb:12px}
 }

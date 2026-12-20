@@ -81,7 +81,7 @@ assert.ok(!(await call('correct_transcript',{revision:now.revision,src:'m1',word
 assert.equal((await current()).project.media.m1.words[0][2],'Takaloka')
 console.log('Command isolation, single claim, WAV response, batch cuts, FX, extraction and transcript correction passed')
 const {readFileSync}=await import('node:fs')
-const mixer=Function(readFileSync('mix.js','utf8')+';return {mixSamples,joinPlan}')()
+const mixer=Function(readFileSync('mix.js','utf8')+';return {mixSamples,joinPlan,audioEnvelope}')()
 for(const rate of [16000,44100,48000]){
  const buf=new Float32Array(2*rate).fill(.4)
  const buffers=new Map([['m1',{length:buf.length,numberOfChannels:1,getChannelData:()=>buf}]])
@@ -91,6 +91,14 @@ for(const rate of [16000,44100,48000]){
  mixer.mixSamples(track,a,0)
  assert.equal(a[0],0);assert.equal(a.at(-1),0)
  assert.ok(a.slice(rate*.4,rate*.6).every(x=>Math.abs(x-.4)<.001))
+ const faded={...left,fadeIn:.1,fadeOut:.2,vol:.5}
+ const out=new Float32Array(rate)
+ mixer.mixSamples(mixer.joinPlan([faded],buffers,rate),out,0)
+ for(const [time,expected] of [[0,0],[.05,.1],[.2,.2],[.4,.1],[.5,0]]){
+  assert.ok(Math.abs(out[Math.round(rate*time)]-expected)<.0001)
+  assert.ok(Math.abs(mixer.audioEnvelope(faded,time)*.2-expected)<.0001)
+ }
+ assert.equal(mixer.audioEnvelope({...left,dur:.1,fadeIn:2,fadeOut:2},.05),.5)
  buf.fill(.4,0,rate);buf.fill(-.4,rate)
  a.fill(0);mixer.mixSamples(track,a,0)
  assert.ok(a.every((v,i)=>!i||Math.abs(v-a[i-1])<.01))
@@ -101,7 +109,7 @@ for(const rate of [16000,44100,48000]){
 }
 const ver=(await current()).revision
 assert.ok((await call('edit_clips',{revision:ver,steps:[{op:'set',id:'c2',settings:{gainDb:30}}]})).isError)
-assert.ok(!(await call('edit_clips',{revision:ver,steps:[{op:'set',id:'c2',settings:{gainDb:1.3,joinMs:12}}]})).isError)
+assert.ok(!(await call('edit_clips',{revision:ver,steps:[{op:'set',id:'c2',settings:{gainDb:1.3,joinMs:12,fadeIn:.1,fadeOut:.2}}]})).isError)
 console.log('Sample joins, source boundaries, silence, gain and headroom checks passed')
 const invoke=async(name,args={},user='u')=>{
  const data=await(await req('/mcp',{id:8,method:'tools/call',params:{name,arguments:args}},user)).json()
@@ -112,7 +120,7 @@ assert.ok(catalog.find(t=>t.name==='read_timeline').description.includes('SOP'))
 assert.ok(catalog.find(t=>t.name==='editorial_qc').annotations.readOnlyHint)
 assert.equal(catalog.find(t=>t.name==='record_review').annotations.readOnlyHint,false)
 const fresh=await invoke('read_timeline')
-assert.equal(fresh.standard.version,'1.0')
+assert.equal(fresh.standard.version,'2.0')
 assert.equal(fresh.qc.pending.length,10)
 const entry={stage:'meaning',state:'reviewed',note:'Membandingkan kalimat pembuka dan penutup.'}
 const log=await invoke('record_review',{revision:fresh.revision,checks:[entry]})
@@ -143,3 +151,350 @@ await assert.rejects(saveVerified({...handle,createWritable:async()=>({write:asy
 assert.equal(ops.at(-1),'abort')
 assert.ok(!readFileSync('worker/index.js','utf8').includes('Unduhan dimulai'))
 console.log('Verified file sizes, failed writes, abort and export messages passed')
+
+// Simulate a heartbeat racing with final delivery in the in-memory bucket.
+for(let i=0;i<100;i++){
+ const {revision}=await current()
+ await invoke('control_studio',{revision,action:'frame',time:0})
+ const active=(await(await req('/browser',{...poll,revision})).json()).job
+ const heartbeat={state:'running',token:active.token},done={state:'done',token:active.token,image:'AAAA'}
+ const responses=await Promise.all((i%2?[heartbeat,done]:[done,heartbeat]).map(x=>req('/browser',x)))
+ assert.deepEqual(responses.map(x=>x.status),[200,200])
+ assert.equal((await req('/browser',done)).status,200)
+ assert.equal((await invoke('studio_status')).state,'done')
+}
+const oldRevision=(await current()).revision
+await invoke('control_studio',{revision:oldRevision,action:'frame',time:0})
+const changed=await invoke('edit_timeline',{revision:oldRevision,ar:'1:1'})
+assert.equal((await invoke('studio_status')).state,'stale')
+await req('/browser',{...poll,revision:changed.revision})
+const stale=await invoke('studio_status')
+assert.equal(stale.state,'stale')
+assert.equal(stale.jobRevision,oldRevision)
+assert.equal(stale.revision,changed.revision)
+console.log('100 concurrent delivery races, retries and revision separation passed')
+
+const studioPage = await (await req('/')).text()
+assert.match(studioPage, /<button[^>]+class="[^"]*studioAction/)
+assert.match(studioPage, /--action-height:\s*26px/)
+assert.match(studioPage, /--icon-button:\s*28px/)
+assert.match(studioPage, /:focus-visible/)
+assert.doesNotMatch(studioPage, /id="emptyImport"/)
+
+// Exercise the actual browser handler with mock media and no timeline APIs.
+{
+ const {readFileSync}=await import('node:fs')
+ const {runInNewContext}=await import('node:vm')
+ const source=readFileSync(new URL('./client.js',import.meta.url),'utf8')
+ const media={},uploads=[],messages=[]
+ const mInfo={a:{key:'a',name:'A.mp4',size:100,kind:'vid',dur:3},b:{key:'b',name:'B.mp4',size:120,kind:'vid',dur:5},audio:{from:'a'}}
+ const noop=()=>{}
+ const context={ready:true,loading:false,rec:false,conflict:false,media,mInfo,setPlay:noop,draw:noop,render:noop,refreshPanels:noop,sync:noop,$:()=>({open:false}),say:t=>messages.push(t),loadFile:async id=>{media[id]={}},upload:id=>uploads.push(id)}
+ const restore=runInNewContext(source.slice(source.indexOf('function matchesOriginal'),source.indexOf('async function addFiles'))+'\nrestoreOriginals',context)
+ const file={name:'A.mp4',size:100,type:'video/mp4'},other={...file,name:'B.mp4',size:120}
+ const target=new Map([['a','a']])
+ await restore([other,{...file,size:87},{...file,type:'audio/wav'}],target)
+ assert.deepEqual(uploads,[])
+ await restore([file],new Map([['a','stale']]))
+ assert.deepEqual(uploads,[])
+ await restore([other,file,file],new Map([...target,['b','b']]))
+ assert.deepEqual(uploads,['b','a'])
+ assert.ok(media.audio)
+ assert.equal(context.loading,false)
+ context.loadFile=async()=>{throw Error('decode')}
+ delete media.b
+ await restore([other],new Map([['b','b']]))
+ assert.match(messages.at(-1),/gagal dibaca/)
+ assert.equal(context.loading,false)
+ console.log('Reconnect scope, batch, mismatches, stale selection, audio, duplicates and decode failures passed')
+}
+
+{
+ const {readFileSync}=await import('node:fs')
+ const {runInNewContext}=await import('node:vm')
+ const part=(file,start,end)=>{const s=readFileSync(file,'utf8');return s.slice(s.indexOf(start),s.indexOf(end,s.indexOf(start)))}
+ let calls=0,paused=false,offlineError=true
+ const health={classList:{toggle(){}}}
+ const ctx={navigator:{onLine:true},document:{hidden:false,querySelector:()=>paused},Date:{now:()=>50000},console:{warn(){}},$:()=>health,
+  commandBusy:false,ready:true,updating:false,conflict:false,finishPending:false,writingFile:false,loading:false,rec:false,speechJob:null,drag:false,tdrag:false,beatBusy:false,
+  project:()=>1,baseline:1,revision:1,media:{},S:{clips:[]},pending:0,clearInterval,AbortController,setTimeout,clearTimeout,
+  sync:async()=>{ctx.synced=true},post:async()=>{calls++;if(offlineError)throw Error('network');return {}}}
+ runInNewContext(part('client.js','let retryAt','async function post')+'\nlet poll=0;\n'+part('client.js','async function wakeStudio','window.addEventListener')+part('bridge.js','let bridgeRetryAt','setInterval(commandTick')+part('workspace.js','function updateHealth','arrange();updateHealth()'),ctx)
+ for(const [status,msg] of [[401,/login/],[403,/login/],[200,/login/],[503,/HTTP 503/]]){
+  ctx.fetch=async()=>new Response('html',{status,headers:{'content-type':'text/html'}})
+  await assert.rejects(ctx.requestJSON('/project'),msg)
+ }
+ ctx.navigator.onLine=false
+ await ctx.commandTick();ctx.updateHealth();assert.equal(health.textContent,'Offline');assert.equal(calls,0)
+ ctx.navigator.onLine=true
+ await ctx.commandTick();await ctx.commandTick();assert.equal(calls,1)
+ offlineError=false
+ await ctx.wakeStudio();assert.equal(ctx.synced,true);assert.equal(calls,2)
+ ctx.Date.now=()=>80000;paused=true
+ await ctx.commandTick();ctx.updateHealth();assert.equal(calls,2);assert.equal(health.textContent,'Tersimpan')
+ paused=false;ctx.conflict=true
+ await ctx.wakeStudio();assert.equal(calls,2)
+ console.log('Login, server failure, offline, backoff, resume, dialog and conflict checks passed')
+}
+
+{
+ const revision=(await current()).revision
+ await invoke('control_studio',{revision,action:'frame',time:0})
+ const {job}=await (await req('/browser',{...poll,revision})).json()
+ await req('/browser',{state:'done',token:job.token,image:'AAAA'})
+ const live=await call('studio_status')
+ assert.equal(live.content[1].type,'image')
+ const clock=Date.now
+ try{
+  Date.now=()=>clock()+121000
+  const expired=await call('studio_status')
+  assert.equal(expired.content.length,1)
+  assert.equal(JSON.parse(expired.content[0].text).state,'expired')
+ }finally{Date.now=clock}
+ await invoke('edit_timeline',{revision,ar:'16:9'})
+ const outdated=await call('studio_status')
+ assert.equal(outdated.content.length,1)
+ assert.equal(JSON.parse(outdated.content[0].text).state,'stale')
+ console.log('Preview expiry and revision isolation passed')
+}
+
+{
+ const detect=Function(studioPage.slice(studioPage.indexOf('function detectBeats('),studioPage.indexOf('async function getBeats('))+';return detectBeats')()
+ const rate=22050
+ const tone=Float32Array.from({length:rate*8},(_,i)=>.1*Math.sin(2*Math.PI*330*i/rate))
+ assert.deepEqual(detect(tone,rate),[])
+ const pulse=tone.map((v,i)=>v*(i%(rate/2)<rate*.075?1:.1))
+ const hits=detect(pulse,rate)
+ assert.ok(hits.length>=15&&hits.length<=17)
+ assert.ok(hits.every(t=>Math.abs(t-Math.round(t*2)/2)<.05))
+ assert.match(studioPage,/Audio:\['Dasar','Lanjutan'\]/)
+ assert.ok(studioPage.includes("range(box,'Intensitas',intensity*100"))
+ assert.ok(studioPage.includes("extractAudio.after(beatTool)"))
+ assert.ok(!studioPage.includes("$('bBeat').hidden"))
+ console.log('Steady tone rejected, 120 BPM pulses detected, advanced controls present')
+}
+
+{
+ const {speedProfiles,speedShape,sourceDelta,elapsedFor,speedSlice,curveRate}=Function(readFileSync('speed.js','utf8')+';return {speedProfiles,speedShape,sourceDelta,elapsedFor,speedSlice,curveRate}')()
+ for(const [name,points] of Object.entries(speedProfiles)){
+  const c={...speedShape(4,name,points),in:.5}
+  assert.ok(Math.abs(sourceDelta(c,c.dur)-4)<1e-8)
+  for(let i=0;i<100;i++){
+   const t=i*c.dur/100
+   assert.ok(Math.abs(elapsedFor(c,sourceDelta(c,t))-t)<1e-7)
+   assert.ok(Math.abs((sourceDelta(c,t+.00001)-sourceDelta(c,t))/.00001-curveRate(c.curve,t))<.001)
+  }
+  const cut={}
+  speedSlice(c,cut,c.dur*.3,c.dur*.4)
+  assert.ok(Math.abs(cut.in+sourceDelta(cut,cut.dur)-c.in-sourceDelta(c,c.dur*.7))<1e-8)
+ }
+ const row={type:'media',name:'demo',id:'c2',src:'m1',start:0,in:0,track:0,...speedShape(4,'Montage',speedProfiles.Montage)}
+ const p={ar:'16:9',tracks:[{k:'video',m:false}],media:{m1:{name:'demo',key:'a',kind:'vid',dur:5}},markers:[],clips:[row]}
+ assert.equal((await req('/project',{project:p,revision:'0'},'speedtest')).status,200)
+ const data=await(await req('/project',null,'speedtest')).json()
+ assert.deepEqual(data.project.clips[0].curve,row.curve)
+ row.curve.points[1]=8
+ assert.notEqual((await req('/project',{project:p,revision:data.revision},'speedtest')).status,200)
+ console.log('Speed curves, source bounds, split mapping, validation and persistence passed')
+}
+assert.match(studioPage,/function drawSpeedPanel\(/)
+
+// Exercise the compiled transport, including a second click before audio is ready.
+{
+ const {runInNewContext}=await import('node:vm')
+ const part=(a,b)=>studioPage.slice(studioPage.indexOf(a),studioPage.indexOf(b,studioPage.indexOf(a)))
+ let paints=0,resolveAudio
+ const button={dataset:{},setAttribute(){},set innerHTML(v){paints++}}
+ const pending=new Promise(resolve=>{resolveAudio=resolve})
+ const noop=()=>{}
+ const ctx={S:{t:0,pps:1,clips:[]},ph:{style:{}},GUT:0,fmt:String,total:()=>8,
+  $:id=>id==='bPlay'?button:{},I:{play:'play',pause:'pause'},playing:false,rec:null,previewEnd:null,
+  voicePlan:()=>({signature:'demo'}),prepareStem:()=>pending,stem:null,stemFailed:null,AC:null,
+  media:{},players:new Map(),performance,render:noop,audioGraph:noop,startStem:noop,stopStem:noop}
+ runInNewContext(part('function upd(){','function edges(')+part('let playRequest=','function warmStem()')+part('function setPlay(p){',"$('bPlay').onclick="),ctx)
+ ctx.upd();ctx.togglePlayback()
+ assert.equal(button.title,'Jeda')
+ ctx.togglePlayback()
+ resolveAudio();await pending
+ assert.equal(ctx.playing,false)
+ assert.equal(button.title,'Putar')
+ ctx.stem={signature:'demo'}
+ for(let i=0;i<40;i++){
+  ctx.togglePlayback()
+  assert.equal(ctx.playing,i%2===0)
+  const count=paints
+  for(let frame=0;frame<60;frame++)ctx.upd()
+  assert.equal(paints,count)
+ }
+ console.log('Audio wait cancellation, 40 toggles and stable transport across 2400 frames passed')
+}
+
+{
+ const {anim,animationTimes,selectAnimation}=Function('const W=1920,H=1080,clamp=(v,a,b)=>Math.max(a,Math.min(v,b));'+readFileSync('animation.js','utf8')+';return {anim,animationTimes,selectAnimation}')()
+ for(const name of ['fade','geser','naik','zoom','putar']){
+  const c={start:1,dur:5}
+  selectAnimation(c,'ain',name)
+  assert.equal(animationTimes(c).ain,1.2)
+  c.ainDur=1.6
+  selectAnimation(c,'aout',name)
+  c.aoutDur=.8
+  assert.deepEqual(animationTimes(c),{ain:1.6,aout:.8})
+  assert.equal(anim(c,1).a,0)
+  assert.ok(anim(c,1.001).a<.00001)
+  assert.ok(Math.abs(anim(c,1.8).a-.5)<.00001)
+  assert.equal(anim(c,3).a,1)
+  assert.ok(Math.abs(anim(c,5.6).a-.5)<.00001)
+  assert.equal(anim(c,6).a,0)
+  c.dur=.4
+  const d=animationTimes(c)
+  assert.ok(d.ain+d.aout<=.400001)
+  selectAnimation(c,'aout','')
+  assert.equal(c.aoutDur,undefined)
+ }
+ assert.ok(!studioPage.includes('SPD.map('))
+ assert.ok(studioPage.includes('function animationTimes(c)'))
+ const p={ar:'16:9',tracks:[{k:'video',m:false}],media:{m1:{name:'demo',key:'a',kind:'vid',dur:5}},markers:[],clips:[{type:'media',name:'demo',id:'c2',src:'m1',start:0,in:0,track:0,dur:5,ain:'zoom',aout:'geser',ainDur:1.6,aoutDur:.8}]}
+ assert.equal((await req('/project',{project:p,revision:'0'},'anims')).status,200)
+ const result=await(await req('/project',null,'anims')).json()
+ assert.deepEqual(result.project.clips,p.clips)
+ console.log('Five animation styles, easing, short clips and independent durations passed')
+}
+
+{
+ const code=readFileSync('speed.js','utf8')+readFileSync('keys.js','utf8').split('function keySeek')[0]
+ const {keyedClip,putKey,speedSlice,keyValue,keyTime}=Function('const FPS=30,clamp=(x,a,b)=>Math.max(a,Math.min(b,x));'+code+';return {keyedClip,putKey,speedSlice,keyValue,keyTime}')()
+ const c={type:'media',id:'c1',src:'m1',name:'test',track:0,start:0,dur:5,in:0,mask:'heart'}
+ for(const [k,v,w] of [['vol',1,0],['zm',1,2],['mx',-.5,.5],['br',-.5,.5]]){
+  putKey(c,k,v,0,true);putKey(c,k,w,.8)
+ }
+ assert.equal(keyTime(c,1.01),.2)
+ assert.equal(keyedClip(c,2).adj.br,0)
+ assert.equal(keyedClip(c,1).vol,.75)
+ assert.equal(keyedClip(c,1).zm,1.15625)
+ assert.equal(keyedClip({...c,dur:2.5},.5).zm,1.15625)
+ const left={...c},right={...c,start:1.3}
+ speedSlice(c,right,1.3,3.7);speedSlice(left,left,0,1.3)
+ for(let i=0;i<150;i++){
+  const t=i/30,d=t<1.3?left:right
+  for(const k of Object.keys(c.keys))assert.ok(Math.abs(keyValue(c,k,t/5)-keyValue(d,k,(t-d.start)/d.dur))<1e-10)
+ }
+ const payload={ar:'16:9',tracks:[{k:'video',m:false}],media:{m1:{name:'demo',key:'a',kind:'vid',dur:5}},markers:[],clips:[c]}
+ assert.equal((await req('/project',{project:payload,revision:'0'},'keys')).status,200)
+ const persisted=(await(await req('/project',null,'keys')).json()).project
+ assert.deepEqual(persisted.clips[0].keys,c.keys)
+ c.keys.vol[1][1]=2
+ assert.equal((await req('/project',{project:payload,revision:'0'},'invalidkeys')).status,400)
+ console.log('Video, color, volume, mask, retiming, 150 frame split continuity and storage passed')
+}
+
+// Exercise the production plugin routes without browser or account data.
+{
+ const user='studio-v2',p=structuredClone(project)
+ p.clips=[{type:'media',name:'demo',id:'c2',src:'m1',track:0,start:2,in:0,dur:5,adj:{br:.15}}]
+ p.media.m1.dur=5
+ assert.equal((await req('/project',{project:p,revision:'0'},user)).status,200)
+ const read=()=>invoke('read_timeline',{},user)
+ const edit=async(settings,opts={})=>invoke('edit_clips',{revision:(await read()).revision,steps:settings.map(s=>({op:'set',id:'c2',settings:s})),...opts},user)
+ const bad=async settings=>{
+  const before=await read()
+  const {result}=await(await req('/mcp',{id:2,method:'tools/call',params:{name:'edit_clips',arguments:{revision:before.revision,steps:[{op:'set',id:'c2',settings:{rot:99}},{op:'set',id:'c2',settings}]}}},user)).json()
+  assert.ok(result.isError,JSON.stringify(settings))
+  assert.deepEqual(await read(),before)
+ }
+ const initial=await read(),clip=async()=> (await read()).project.clips[0]
+ assert.ok(initial.controls.presets.includes('Montage'))
+ const pt=(property,time,value)=>({keyframe:{action:'upsert',property,time,value}})
+ const ops=[{mask:'rrect',mx:.12,my:-.12,ms:.8,mr:30,mf:.2,invertMask:true,unlockMask:true,mw:1.2,mh:.9,radius:.4,rot:6,adj:{sa:-.2},ain:'zoom',ainDur:1.6,aout:'fade',aoutDur:.8},pt('zm',2,1),pt('zm',4.006,1.2),pt('vol',2,1),pt('vol',5,.3),pt('mx',3,.2),pt('br',3,.3)]
+ const plan=await edit(ops,{dryRun:true})
+ const samplePlan=await edit([...ops,{probe:[2,3,4]}])
+ assert.equal(samplePlan.saved,false)
+ assert.deepEqual(samplePlan.changes.probes.map(f=>f.values.zm),[1,1.1,1.2])
+ assert.ok(Math.abs(samplePlan.changes.probes[1].values.vol-.7666666667)<1e-8)
+ assert.equal(plan.saved,false);assert.equal(plan.changes.points[1].frame,60)
+ assert.equal((await edit([{previewOnly:true},...ops])).saved,false)
+ assert.deepEqual(await read(),initial)
+ const done=await edit(ops)
+ assert.equal(done.saved,true)
+ assert.deepEqual(done.changes,plan.changes)
+ assert.equal((await clip()).adj.br,.15)
+ assert.deepEqual((await clip()).keys.vol[0],[0,1,'linear'])
+ await edit([{keyframe:{action:'ease',time:2,property:'zm',easing:'out'}},{keyframe:{action:'move',time:4,property:'zm',to:5}}])
+ assert.deepEqual((await clip()).keys.zm,[[0,1,'out'],[.6,1.2,'smooth']])
+ for(const wrong of [pt('zm',1,2),pt('vol',3,3),{curve:{name:'Custom',points:[1]}},{keyframe:{action:'move',property:'zm',time:2,to:5}},{zm:4},{mask:'oval'},{trim:{start:0,end:3}},{keyframe:{action:'delete',property:'zm',time:4}},{previewOnly:'true'}])await bad(wrong)
+ await edit([{keyframe:{action:'delete',property:'zm',time:5}},{keyframe:{action:'clear',property:'vol'}},{mask:null}])
+ const reset=await clip()
+ assert.equal(reset.keys.zm.length,1)
+ for(const k of ['mx','vol'])assert.ok(!reset.keys[k])
+ assert.ok(!reset.mask&&!reset.ms&&!reset.mr)
+ for(const name of initial.controls.presets){
+  await edit([{curve:{name}}])
+  const c=await clip()
+  assert.ok(Math.abs(c.sp*c.dur-5)<1e-7)
+  assert.equal(c.curve.name,name)
+ }
+ await edit([{curve:{name:'Custom',points:[1,2,1,.5,.25]}},{sp:2}])
+ assert.ok(Math.abs((await clip()).dur-2.5)<1e-7)
+ await edit([{curve:null},{trim:{start:3,end:6}}])
+ const trimmed=await clip()
+ assert.deepEqual([trimmed.start,trimmed.dur,trimmed.in],[3,3,1])
+ const qc=await edit([{fadeIn:2,fadeOut:2,tr:{n:'Flash',d:.2}}],{dryRun:true})
+ assert.ok(qc.qc.checks.alerts.some(x=>x.reason.includes('Fade audio')))
+ assert.ok(qc.qc.checks.alerts.some(x=>x.reason.includes('Transisi tanpa')))
+ const {frameMetrics}=Function(readFileSync('client.js','utf8').split('function frameMetrics')[1].split('function upload')[0].replace(/^/,'function frameMetrics')+';return {frameMetrics}')()
+ const black=frameMetrics(new Uint8Array(16),2,2)
+ assert.equal(black.metrics.darkPercent,100)
+ const edge=frameMetrics(Uint8Array.from([0,0,0,255,255,255,255,255,0,0,0,255,255,255,255,255]),2,2,black.y)
+ assert.equal(edge.metrics.change,127.5)
+ await req('/sample',{key:p.media.m1.key,frames:[{t:0,data:'AAAA',metrics:black.metrics},{t:1,data:'AAAA',metrics:edge.metrics}]},user)
+ const report=await invoke('inspect_source',{src:'m1'},user)
+ assert.equal(report.candidates[0].time,1)
+ const {revision}=await read()
+ await invoke('control_studio',{action:'frame',revision,time:3},user)
+ const {job}=await(await req('/browser',{type:'poll',revision,available:['m1'],hasMedia:true},user)).json()
+ await req('/browser',{state:'done',token:job.token},user)
+ assert.equal((await invoke('studio_status',{},user)).state,'failed')
+ console.log('AI v2: simulations, rollback, all presets, key operations, mask, QC, source signals and missing preview passed')
+}
+
+{
+ const code=readFileSync('grading.js','utf8')+readFileSync('colorRender.js','utf8')
+ const {colorStats,autoRecipe,gradeValues,gradeCPU}=Function(code+';return {colorStats,autoRecipe,gradeValues,gradeCPU}')()
+ const sample=(r,g,b)=>colorStats(Uint8Array.of(r,g,b,255))
+ const source=sample(60,60,60),target=sample(164,152,140)
+ assert.ok(autoRecipe('autoAdjust',source).ev>0)
+ assert.ok(autoRecipe('colorCorrect',target).warm<0)
+ assert.ok(autoRecipe('colorMatch',source,target).warm>0)
+ assert.equal(autoRecipe('colorMatch',source,source).ev,0)
+ const img={data:Uint8ClampedArray.from([25,50,100,255]),width:1,height:1}
+ gradeCPU(img,[[2,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]])
+ assert.deepEqual([...img.data],[50,100,200,255])
+ const user='grade',m={name:'X',kind:'vid',key:'x',dur:5}
+ const c={id:'c1',name:'X',type:'media',src:'m1',start:0,in:0,dur:4,track:0,adj:{sa:.15}}
+ const data={ar:'16:9',tracks:[{k:'video',m:false}],markers:[],media:{m1:m,m2:{...m,key:'y'}},clips:[c,{...c,id:'c2',src:'m2',start:4}]}
+ assert.equal((await req('/project',{project:data,revision:'0'},user)).status,200)
+ const read=()=>invoke('read_timeline',{},user)
+ const edit=async(...items)=>(await(await req('/mcp',{id:4,method:'tools/call',params:{name:'edit_clips',arguments:{revision:(await read()).revision,steps:items.map(settings=>({id:'c1',op:'set',settings}))}}},user)).json()).result
+ const initial=await read()
+ const auto=(mode,ref)=>({autoColor:{mode,enabled:true,ref,intensity:.8}})
+ assert.ok((await edit(auto('autoAdjust'))).isError)
+ for(const [key,color] of [['x',source],['y',target]])await req('/sample',{key,frames:[{t:1,data:'AAAA',color}]},user)
+ assert.ok((await edit(auto('colorMatch'))).isError)
+ assert.ok((await edit(auto('colorMatch','c1'))).isError)
+ assert.ok((await edit(auto('autoAdjust'),{adj:{sharp:-1}})).isError)
+ assert.equal((await read()).revision,initial.revision)
+ const ops=[auto('autoAdjust'),auto('colorMatch','c2'),auto('colorCorrect'),{adj:{tint:.1,hi:-.2,sharp:.3,grain:.05,blacks:.1}}]
+ assert.equal(JSON.parse((await edit(...ops,{probe:[0]})).content[0].text).saved,false)
+ assert.equal((await read()).revision,initial.revision)
+ assert.ok(!(await edit(...ops)).isError)
+ const a=(await read()).project.clips[0]
+ assert.equal(a.grades.colorMatch.ref,'c2')
+ assert.ok(gradeValues(a).ev>0)
+ assert.deepEqual(gradeValues({...a,autoAdjust:0,colorMatch:0,colorCorrect:0}).sa,.15)
+ assert.ok(!(await edit(...[0,1].map(time=>({keyframe:{action:'upsert',property:'autoAdjust',time,value:time?.35:.8}})))).isError)
+ const off=['autoAdjust','colorMatch','colorCorrect'].map(mode=>({autoColor:{mode,enabled:false}}))
+ assert.ok(!(await edit(...off)).isError)
+ const b=(await read()).project.clips[0]
+ assert.deepEqual(gradeValues(b),a.adj)
+ assert.equal(b.keys.autoAdjust[1][1],.35)
+ console.log('Auto color: pixels, fallback rendering, controls, missing reference, rollback, intensity keys and manual edits passed')
+}

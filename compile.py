@@ -3,9 +3,9 @@ L=open('base.html').readlines()
 from merge import merge
 merge(L)
 def part(i,j):return ''.join(L[i-1:j])
-server=open('server.js').read().replace('const tools=[',open('editorial.js').read()+'\nconst tools=[').replace('export default',open('dialog.js').read()+'\nexport default')
+server=open('server.js').read().replace('function validate(',open('speed.js').read()+'\n'+open('grading.js').read()+'\nfunction validate(').replace('const tools=[',open('ai.js').read()+'\n'+open('editorial.js').read()+'\nconst tools=[').replace('export default',open('dialog.js').read()+'\nexport default')
 s=part(1,7)+part(9,146)+'<style>'+open('layout.css').read()+'</style>'+open('panel.html').read()+part(147,249)+part(254,274)+part(286,475)+part(478,493)+part(499,501)+part(494,498)+part(502,717)+part(718,718)+part(730,732)+part(735,742)+part(744,749)+part(751,761)+"""  offerOutput(blob,name,ext)
-"""+part(767,786)+server[server.index('function check'):server.index('export default')]+open('client.js').read()+part(872,880)+""" S.markers=[];organize();draw();setAR('16:9');requestAnimationFrame(loop);baseline=project();document.body.inert=true;sync();setInterval(sync,900)
+"""+part(767,786)+server[server.index('function check'):server.index('async function batchEdit')]+open('dialog.js').read()+open('client.js').read()+part(872,880)+""" S.markers=[];organize();draw();setAR('16:9');requestAnimationFrame(loop);baseline=project();document.body.inert=true;sync();setInterval(sync,900)
 }
 start()
 }
@@ -75,7 +75,7 @@ sub('if(playing){S.t+=dt;', 'if(playing){S.t+=dt;')
 assert part(27,146) in s
 assert part(9,25) in s
 sub("S.markers=S.markers||[];const id=Date.now()", "save();S.markers=S.markers||[];const id=Date.now()")
-sub("beatBusy=false;\n if(!bs)", "beatBusy=false;if(!S.clips.includes(c)||rec){say('Analisis dibatalkan.');return}\n if(!bs)")
+sub("beatBusy=false;\n if(!bs)", "beatBusy=false;updateBeatTool();if(!S.clips.includes(c)||rec){say('Analisis dibatalkan.');return}\n if(!bs)")
 sub("const m=media[id],url=m?.url||(mInfo[id]?.asset?'/_blob/'+mInfo[id].asset:null)","const m=media[id],url=m?.url")
 sub("if(!url)return null;", "if(!url||m.dur>1800||mInfo[id]?.size>268435456)return null;")
 sub("c.zm=+(k*con/cov).toFixed(4)", "c.zm=Math.max(.01,+(k*con/cov).toFixed(4))")
@@ -102,5 +102,17 @@ s=s.replace('clamp(v,12,160)','clamp(v,1,160)').replace('id="zoom" type="range" 
 s=s.replace("media[id].thumb=c.toDataURL('image/jpeg',.7);draw()","""media[id].thumb=c.toDataURL('image/jpeg',.7);c.width=300;c.height=Math.max(1,Math.min(560,Math.round(300*v.videoHeight/v.videoWidth)));c.getContext('2d').drawImage(v,0,0,c.width,c.height);media[id].poster=c.toDataURL('image/jpeg',.82);draw()""")
 from integrate import integrate
 s=integrate(s)
+s=s[:s.index('function route(m)')]+open('noise.js').read()+s[s.index('function setVol(m,v)'):]
+s=s.replace('</body>', '<style>'+open('design/controls.css').read()+'</style></body>')
+s=s.replace("if(e.code==='Space'){e.preventDefault();setPlay(!playing)}", "if(e.code==='Space'&&e.target.matches('button,summary'))return;else if(e.code==='Space'){e.preventDefault();if(!e.repeat)togglePlayback()}")
+s=s.replace('function start(d){',open('workspace.js').read().replace('arrange();updateHealth();',open('colorRender.js').read()+'\n'+open('colorPanel.js').read()+'\n'+open('curvePanel.js').read()+'\n'+open('inspector.js').read()+'\n'+open('keys.js').read()+'\n'+open('mask.js').read()+'\narrange();updateHealth();')+'\nfunction start(d){')
+s=s.replace("dn?r.height-64:r.top-12","p.parentElement.id==='properties'?r.height-56:dn?r.height-90:r.top-12")
+s=s.replace("if(tx&&document.activeElement!==tin)tin.value=c.name;", "if(tx&&document.activeElement!==tin)tin.value=c.name;refreshPanels()")
+s=s.replace("if(!trC)return;trE[1]=btn;", "if(!trC)return;if(hasInspector.matches){sel=transitionId=trC.id;grp.clear();workspace.classList.remove('noProps');draw();render();return}trE[1]=btn;")
+s=s.replace("const jn=e.target.closest('.jn');","transitionId=null;const jn=e.target.closest('.jn');")
+s=s.replace("$('tin').focus();$('tin').select()", "if(hasInspector.matches){workspace.classList.remove('noProps');toggleProps.setAttribute('aria-expanded','true');propertyKind='Teks';paintProperties()}const field=hasInspector.matches?propertyView.querySelector('.copyField'):$('tin');field?.focus();field?.select()")
+s=s.replace("sel=transitionId=trC.id;grp.clear()", "sel=transitionId=trC.id;toggleProps.setAttribute('aria-expanded','true');grp.clear()")
+s=s.replace("n.vol=c.vol??1;","n.vol=c.vol??1;if(c.keys?.vol){n.keys={vol:c.keys.vol};c.keys={...c.keys};delete c.keys.vol}")
+s=s.replace('if(m.g.gain.value!==v)m.g.gain.value=v', 'if(m.lastGain!==v){m.lastGain=v;const g=m.g.gain,t=AC.currentTime;g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);g.linearRampToValueAtTime(v,t+.005)}')
 open('editor.html' ,'w').write(s)
 open('worker/index.js','w').write('const html='+json.dumps(s)+';\n'+server)

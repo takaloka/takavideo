@@ -39,9 +39,10 @@ function syncPlayers(act,t){
   if(!el.seeking&&!(playing&&c&&el.ended&&lt>=el.duration-.04)&&Math.abs(el.currentTime-lt)>(playing&&c&&!el.paused ? .24:.018))el.currentTime=lt
   if(!c)continue
   if(AC&&!m.g)route(m)
-  setVol(m,S.tracks[c.track].m?0:clamp(c.vol??1,0,1))
+  setVol(m,S.tracks[c.track].m?0:clamp(keyValue(c,"vol",(t-c.start)/c.dur),0,1)*audioEnvelope(c,t-c.start))
   setNr(m,clamp(+c.nr||0,0,1))
-  if(el.playbackRate!==sp(c))el.playbackRate=sp(c)
+  const rate=c.curve?curveRate(c.curve,t-c.start):sp(c)
+  if(Math.abs(el.playbackRate-rate)>.0001)el.playbackRate=rate
   if(playing&&el.paused&&!el.ended)el.play().catch(()=>{})
  }
 }
@@ -83,6 +84,7 @@ function paintTrack(c,t,j){
  oc.restore()
 }
 function render(){
+ keySync()
  const t=S.t,act=S.clips.filter(c=>t>=c.start&&t<c.start+c.dur)
  const joins=joinsAt(t)
  syncPlayers(act,t)

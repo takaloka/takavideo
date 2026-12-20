@@ -1,10 +1,13 @@
 // The export pipeline reads the original fields. Only Studio menu buttons are interactive.
-function studioChoice(field,label){
+function studioChoice(field,label,host=null){
  const dialog=field.closest('dialog'),row=document.createElement('button'),list=document.createElement('div')
  const wrap=field.closest('label')
  if(wrap)wrap.replaceWith(field)
  field.classList.add('choice-data');field.tabIndex=-1;field.setAttribute('aria-hidden','true')
- field.after(row);dialog.append(list)
+ if(host)host.append(row,list)
+ else{field.after(row);dialog.append(list)}
+ const lifecycle=new AbortController(),signal=lifecycle.signal
+ row.dispose=()=>{close();lifecycle.abort()}
  row.type='button';row.className='studio-choice'
  row.innerHTML='<span></span><span class="choice-value"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m4 8 8 8 8-8"/></svg>'
  row.firstChild.textContent=wrap?label:''
@@ -23,11 +26,12 @@ function studioChoice(field,label){
  function close(restore=false){
   if(floating&&list.matches(':popover-open'))list.hidePopover()
   row.setAttribute('aria-expanded','false');list.hidden=true
-  if(restore&&dialog.open&&!row.hidden)row.focus({preventScroll:true})
+  if(restore&&(host?.isConnected||dialog?.open)&&!row.hidden)row.focus({preventScroll:true})
  }
  function place(){
   if(list.hidden)return
   const r=row.getBoundingClientRect(),gap=parseFloat(getComputedStyle(row).getPropertyValue('--space-2'))||4
+  if(host)list.style.width=r.width+'px'
   const below=innerHeight-r.bottom-gap*2,above=r.top-gap*2
   const up=below<list.scrollHeight&&above>below
   list.style.maxHeight=Math.max(0,up?above:below)+'px'
@@ -55,6 +59,7 @@ function studioChoice(field,label){
  }
  row.onclick=open
  row.onkeydown=e=>{if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();if(list.hidden)open()}}
+ if(host)for(const el of [list,row])el.addEventListener('keydown',e=>e.stopPropagation())
  list.onkeydown=e=>{
   if(e.key==='Escape'||e.key==='Tab'){
    if(e.key==='Escape'){e.preventDefault();e.stopPropagation()}
@@ -65,9 +70,11 @@ function studioChoice(field,label){
   if(k!==undefined){e.preventDefault();items[k]?.focus()}
  }
  list.addEventListener('toggle',e=>{if(e.newState==='closed'&&!list.matches(':popover-open'))close()})
- document.addEventListener('pointerdown',e=>{if(!list.hidden&&!row.contains(e.target)&&!list.contains(e.target))close()},true)
- dialog.addEventListener('close',()=>close())
- dialog.addEventListener('scroll',place);window.addEventListener('resize',place)
+ document.addEventListener('pointerdown',e=>{if(!list.hidden&&!row.contains(e.target)&&!list.contains(e.target))close()},{capture:true,signal})
+ dialog?.addEventListener('close',()=>close())
+ const scroller=dialog||host.closest('.propertyBody')
+ scroller.addEventListener('scroll',place,{signal});window.addEventListener('resize',place,{signal})
+ if(host){refresh();return row}
  field.addEventListener('change',refresh)
  new MutationObserver(refresh).observe(field,{childList:true,attributes:true,attributeFilter:['hidden','disabled']})
  new MutationObserver(refresh).observe(dialog,{attributes:true,attributeFilter:['open']})

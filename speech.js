@@ -43,8 +43,8 @@ $('speechPlay').onclick=()=>{
  const a=listenAudio=new Audio(url),sp=c.sp||1
  a.onloadedmetadata=()=>{
   if(a!==listenAudio)return
-  a.currentTime=Math.max(0,c.in+(r.start-c.start)*sp-.65);a.playbackRate=sp
-  const end=c.in+(Math.max(...[...speechPick].map(i=>speechList[i]).filter(v=>v.id===c.id).map(v=>v.end))-c.start)*sp+.65
+  a.currentTime=Math.max(0,srcT(c,r.start)-.65);a.playbackRate=sp
+  const end=srcT(c,Math.max(...[...speechPick].map(i=>speechList[i]).filter(v=>v.id===c.id).map(v=>v.end)))+.65
   a.ontimeupdate=()=>{if(a===listenAudio&&a.currentTime>=end)stopListen()}
   a.play().catch(()=>{if(a===listenAudio)speechNote.textContent='Audio tidak dapat diputar.'})
  }

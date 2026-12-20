@@ -1,0 +1,115 @@
+/* Shared interactive states. Preserve native hidden and dialog behaviour. */
+.studioAction,.tools button.studioAction,dialog.ev-pop button.studioAction,
+#propertyView .fields>button.studioAction,.actionList>button.studioAction,
+#speechPanel button.studioAction,#rendered a[download]{
+ box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;
+ font:var(--control-font);color:var(--ink);border:0;background:var(--line);
+ min-height:var(--action-height);width:fit-content;max-width:100%;
+ padding:var(--control-padding);gap:var(--action-gap);border-radius:var(--compact-radius);
+ cursor:pointer;white-space:normal;overflow-wrap:anywhere;text-align:center
+}
+#propertyView .fields>button.studioAction,.actionList>button.studioAction,
+#rendered a[download],#rendered button.studioAction,#settingsOut button.studioAction{width:100%}
+.actionList>button.studioAction{justify-content:flex-start;text-align:start;background:transparent}
+.studioAction svg{width:var(--small-icon);height:var(--small-icon);flex:none}
+#workspace .studioAction:enabled:hover,dialog.ev-pop .studioAction:enabled:hover,#rendered a[download]:hover{background:var(--control-active);color:var(--ink)}
+#workspace button:disabled,dialog.ev-pop button:disabled,.ev-pop button:disabled,.bar button:disabled{
+ opacity:var(--control-opacity-disabled);cursor:not-allowed;pointer-events:none
+}
+body :is(button,a,input,select,summary):focus-visible{outline:var(--control-focus);outline-offset:-2px}
+body .numeric input:focus-visible{outline:none}
+body :is(button,a,summary):active:not(:disabled){color:var(--ink);background-color:var(--control-active)}
+body button[hidden],body a[hidden],body .studioAction[hidden]{display:none!important}
+dialog.ev-pop .tools{gap:var(--action-gap);padding:var(--space-1);margin-bottom:var(--space-2)}
+dialog.ev-pop .tools h2{font:var(--panel-title)}
+dialog.ev-pop .tools button.ev-ic{min-height:var(--icon-button);border-radius:var(--compact-radius)}
+dialog.ev-pop .studio-choice,.ev-pop .studio-options button{padding:var(--control-padding);gap:var(--control-gap)}
+dialog.ev-pop .studio-choice svg,#propertyView .studio-choice svg{width:var(--caret-size);height:var(--caret-size);flex:none;color:var(--ink-muted);stroke-width:2.5}
+#toast,#cbar label,.ev-pop .sl,#tin{font:var(--control-caption)}
+#toast{padding:var(--space-3) var(--asset-inset)}
+#rendered #viewRender svg{width:var(--icon);height:var(--icon)}
+#rendered #viewRender{min-height:var(--icon-button)}
+#rendered a[download]{margin-top:var(--space-2)}
+#mediaBin .tools #binImport{width:fit-content}
+#libraryPanel #binImport{width:fit-content}
+#workspace #health{padding:var(--control-padding);min-height:var(--action-height)}
+#workspace .propertyBody .choices button[aria-pressed=true]{background:var(--control-active);color:var(--ink)}
+#workspace .propertyBody .choices button:hover{box-shadow:inset 0 0 0 var(--hairline) var(--border)}
+#workspace .propertyBody summary:hover{color:var(--clip)}
+#workspace .propertyBody summary button{min-height:var(--action-height);width:var(--action-height);padding:0}
+#workspace .numeric .nudges button{min-height:0;padding:0}
+#propertyView{
+ --key-button-width:16px;
+ --property-end-width:calc(3 * var(--key-button-width))
+}
+#propertyView .switchFields{display:grid;gap:var(--panel-gap);padding-top:var(--space-2)}
+#propertyView .switchFields button[role=switch]{
+ display:grid;grid-template-columns:minmax(0,1fr) var(--property-end-width);
+ align-items:center;text-align:start;width:100%;
+ padding:0;background:transparent;color:var(--ink);font:var(--panel-label);
+ box-shadow:none;transition:none
+}
+.switchFields [role=switch]::after{
+ justify-self:center;
+ content:'';width:24px;height:14px;border-radius:10px;
+ background:radial-gradient(circle at 7px center,var(--ink) 4.5px,transparent 5px) var(--border)
+}
+.switchFields [role=switch][aria-checked=true]::after{
+ background:radial-gradient(circle at 17px center,var(--surface) 4.5px,transparent 5px) var(--clip)
+}
+#noiseIntensity[aria-disabled=true]{opacity:.6}
+#noiseIntensity :disabled{cursor:default}
+.bar #bBeat[aria-pressed=true]{color:var(--clip);background:var(--hover)}
+
+.curvePanel{padding:var(--space-4) 0;font:var(--panel-label);color:var(--ink-muted)}
+.speedPresets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-4) var(--panel-gap)}
+.speedPresets button,.curvePoint{appearance:none;min-width:0;border:0;padding:0;background:none;color:inherit;font:inherit;cursor:pointer}
+.speedPresets button{display:grid;gap:var(--space-2);text-align:center;white-space:nowrap}
+.curveTile{height:40px;display:grid;place-items:center;background:var(--surface);border-radius:var(--radius-md);color:var(--ink)}
+.curveTile svg{width:75%;height:68%}
+.speedPresets button:hover .curveTile{background:var(--hover)}
+.speedPresets [aria-pressed=true]{color:var(--ink)}
+.speedPresets [aria-pressed=true] .curveTile{box-shadow:inset 0 0 0 var(--hairline) var(--clip);color:var(--clip)}
+.curveHead{display:flex;align-items:center;justify-content:space-between;min-height:var(--panel-row);font-variant-numeric:tabular-nums}
+.speedPresets+.curveHead{margin-top:var(--space-4)}
+.curveHead output{color:var(--ink);font:var(--panel-number)}
+.curveChart{height:124px;position:relative;background:var(--surface);border-radius:var(--radius-md)}
+.curvePlot{position:absolute;inset:12px 12px 12px 42px;color:var(--clip)}
+.curvePlot svg{width:100%;height:100%;display:block;overflow:visible}
+.curvePoint{position:absolute;width:22px;height:22px;transform:translate(-50%,-50%);border-radius:50%;touch-action:none;cursor:ns-resize;display:grid;place-items:center}
+.curvePoint::after{content:'';width:7px;height:7px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 1px var(--surface)}
+.curvePoint:hover::after,.curvePoint:focus::after{background:var(--clip)}
+.curveTick{position:absolute;left:var(--space-4);transform:translateY(-50%);font:var(--panel-number)}
+
+/* A pointer press and release always target the same transport button. */
+#bPlay svg,#bPlay svg *{pointer-events:none}
+
+#propertyView .fields:has(.keyRow) .rangeRow{grid-template-columns:62px minmax(0,1fr) 76px var(--property-end-width);gap:var(--space-4)}
+#propertyView .mixLine:has(.propertyPicker:only-child){grid-template-columns:1fr}
+.keyNav{display:flex;align-items:center;margin-inline-start:auto}
+#workspace #propertyView .keyNav button{display:grid;place-items:center;margin:0;padding:0;width:var(--key-button-width);height:24px;min-height:0;background:none;color:var(--ink-muted)}
+#propertyView .keyNav button:disabled{opacity:.25;cursor:default}
+#propertyView .keyNav button[aria-pressed=true] svg{fill:var(--clip);color:var(--clip)}
+#propertyView .keyNav button:enabled:hover{color:var(--ink)}
+#lay .keyMark{position:absolute;transform:translate(-50%,-50%);width:14px;height:16px;display:grid;place-items:center;background:none;padding:0;border:0;z-index:5;cursor:ew-resize;touch-action:none}
+#lay .keyMark::after{content:'';width:7px;height:7px;transform:rotate(45deg);background:var(--ink);box-shadow:0 0 0 1px #0008}
+#lay .keyMark.atKey::after{background:var(--clip);box-shadow:0 0 0 1px #111}
+#propertyView .keyNav button svg{width:var(--caret-size);height:var(--caret-size);flex:none}
+#propertyView .keyNav button[aria-pressed] svg{width:var(--small-icon);height:var(--small-icon)}
+#propertyView summary:has(.keyNav){padding-right:0}
+#propertyView summary button+.keyNav{margin-left:0}
+
+#propertyView .gradeBlock{padding-block:0 var(--space-4)}
+#propertyView .gradeBlock [aria-busy=true]{color:var(--ink-muted)}
+#propertyView [data-tone=tp] input[type=range]{background:linear-gradient(90deg,#678ce6,#d5bb5d)}
+#propertyView [data-tone=tint] input[type=range]{background:linear-gradient(90deg,#56af75,#be60ac)}
+#propertyView [data-tone=sa] input[type=range]{background:linear-gradient(90deg,var(--border),#cb5a53)}
+
+/* Keep a focus cue on the switch itself. Pointer selection uses the control's own state. */
+#workspace #propertyView button[role=switch]:focus-visible{outline:none}
+html:not([data-pointer-input]) #propertyView button[role=switch]:focus-visible::after{
+ outline:var(--hairline) solid var(--ink);outline-offset:2px
+}
+html[data-pointer-input] :is(button,summary,a,select,input[type=range],[role=button]):focus{
+ outline:none!important
+}

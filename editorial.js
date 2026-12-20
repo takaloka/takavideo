@@ -1,6 +1,6 @@
 // Version the review as well as the checklist. No project media is copied to the review log.
 const standard={
- name:'Takaloka Studio — AI Video Editor',version:'1.0',
+ name:'Takaloka Studio — AI Video Editor',version:'2.0',
  scope:'Untuk permintaan edit umum, ikuti semua tahap yang relevan. Dahulukan arahan spesifik pengguna. Jaga perubahan manual dan batasi revisi khusus pada lingkup yang diminta.',
  stages:{
  meaning:'Pahami topik, audiens, pesan dan tujuan. Baca konteks sebelum dan sesudah potongan. Pertahankan negasi, syarat, angka, maksud dan urutan sebab akibat.',
@@ -8,13 +8,13 @@ const standard={
  takes:'Bandingkan sumber, termasuk take alternatif di luar timeline. Pilih penyampaian paling jelas dan alami. Bedakan angle lain dari take ulang. Hindari pengulangan cerita dan suara ganda.',
  dialogue:'Potong salah ucap dan pengulangan tak sengaja setelah mendengar versi lengkap. Pertahankan penekanan dan jeda bermakna. Dengarkan ulang kedua sisi tiap sambungan. Jaga sinkronisasi bibir dan gambar.',
  sound:'Bandingkan kenyaringan, noise dan suasana ruang antar-take. Sesuaikan gain dan peralihan seperlunya agar awal kata utuh, tanpa klik atau lonjakan. Cek campuran akhir dengan telinga.',
- picture:'Periksa framing, gerak, kontinuitas dan perpindahan angle. Pakai sisipan, zoom, efek dan transisi bila mendukung cerita. Cek frame sebelum dan setelah sambungan.',
+ picture:'Gunakan inspect_source pada setiap sumber relevan. Catat waktu, aksi, ekspresi, pencahayaan, komposisi, fokus dan alasan memilih momen. Nilai kestabilan dari gerakan berurutan. Jangan simpulkan dari satu gambar. Periksa framing, gerak, kontinuitas dan perpindahan angle. Pakai sisipan, zoom, efek dan transisi bila mendukung cerita. Cek frame sebelum dan setelah sambungan.',
  color:'Periksa pencahayaan wajah, rona kulit, detail bayangan dan area terang pada tiap take. Cocokkan warna tanpa menghilangkan karakter adegan.',
  captions:'Cocokkan subtitle dengan suara asli. Verifikasi nama, angka, bahasa dan istilah. Cek waktu, keterbacaan dan posisi. Jangan mengarang kata yang tidak jelas.',
  story:'Tinjau pembuka, perkembangan ide dan penutup sebagai satu cerita. Jangan memotong konteks demi durasi.',
  playback:'Tinjau versi akhir dari awal sampai akhir, gambar beserta audio. Perbaiki masalah dan ulangi QC pada revisi terbaru. Laporkan batas verifikasi. Bedakan timeline tersimpan, pratinjau, permintaan unduh dan file yang benar-benar diperiksa.'
  },
- workflow:'Mulai dengan read_timeline. Gunakan read_dialogue dan inspect_source. Dengarkan sumber dari browser, periksa frame lewat control_studio. Untuk edit, gunakan revisi terakhir. Baca ulang setelah menyimpan. Jalankan editorial_qc dan catat hanya tinjauan yang sungguh dilakukan dengan record_review. Jangan menyatakan seluruh QC selesai jika masih ada tahap tertunda.'
+ workflow:'Mulai dengan read_timeline dan baca controls. Untuk edit gunakan edit_clips per properti. Simulasikan batch dengan dryRun sebelum menerapkan, cek durasi, titik, ritme, beat, jeda dan peringatan. Jika revisi berubah, baca ulang dan sesuaikan. Uji frame di sekitar keyframe, masker, perubahan laju dan sambungan. Periksa status perintah browser dengan studio_status sampai done, failed, expired atau stale. Jangan samakan waiting dengan berhasil. Gunakan read_dialogue dan inspect_source. Dengarkan sumber dari browser, periksa frame lewat control_studio. Untuk edit, gunakan revisi terakhir. Baca ulang setelah menyimpan. Jalankan editorial_qc dan catat hanya tinjauan yang sungguh dilakukan dengan record_review. Jangan menyatakan seluruh QC selesai jika masih ada tahap tertunda.'
 }
 function technical(p){
  const alerts=[],audible=[],visual=[],captions=[],lanes=new Map()
@@ -37,8 +37,21 @@ function technical(p){
   if(c.type!=='media')continue
   const m=p.media[c.src]
   if(!m){report('Sumber tidak terdaftar',c);continue}
-  if(m.kind!=='aud'&&c.op!==0)visual.push(c)
-  if(m.kind==='img'||lane?.m||c.vol===0)continue
+  if(m.kind!=='aud'&&(c.op!==0||c.keys?.op))visual.push(c)
+  if(c.tr&&!p.clips.some(n=>n!==c&&n.track===c.track&&Math.abs(n.start-end(c))<.05))report('Transisi tanpa klip berikutnya',c,end(c))
+  if((c.ain?c.ainDur??1.2:0)+(c.aout?c.aoutDur??1.2:0)>c.dur)report('Durasi animasi disesuaikan dengan panjang klip',c)
+  if((c.fadeIn||0)+(c.fadeOut||0)>c.dur)report('Fade audio melebihi durasi klip',c)
+  for(const [k,a] of Object.entries(c.keys||{})){
+   let last=-1
+   for(const [u] of a){
+    if(u<0||u>=1)continue
+    const frame=Math.round(u*c.dur*30)
+    if(frame===last)report('Keyframe bertumpuk pada 30 fps: '+k,c,c.start+u*c.dur)
+    last=frame
+   }
+   if(maskFields.includes(k)&&!c.mask)report('Keyframe masker tanpa bentuk: '+k,c)
+  }
+  if(m.kind==='img'||lane?.m||(c.vol===0&&!c.keys?.vol))continue
   audible.push(c)
   if(c.joinMs&&((c.sp||1)!==1||c.nr))report('Periksa peralihan audio dengan kecepatan atau filter ini',c)
  }
@@ -59,14 +72,14 @@ function technical(p){
   const src=p.media[c.src].from||c.src
   sources.add(src)
   const other=bySource.get(src)
-  if(other&&end(other)>c.start+.02&&Math.abs(other.in+(c.start-other.start)*(other.sp||1)-c.in)<.03)report('Kemungkinan suara sumber ganda',c)
+  if(other&&end(other)>c.start+.02&&Math.abs(other.in+sourceDelta(other,c.start-other.start)-c.in)<.03)report('Kemungkinan suara sumber ganda',c)
   if(!other||end(c)>end(other))bySource.set(src,c)
   const a=lastAudio.get(c.track)
   if(a&&Math.abs(end(a)-c.start)<.003){
    const same=a.src===c.src&&Math.abs(a.in+a.dur*(a.sp||1)-c.in)<.003
    if(!same&&(!a.joinMs||!c.joinMs))report('Dengarkan batas potong tanpa crossfade',c)
-   const db=x=>(x.gainDb||0)+20*Math.log10(x.vol??1)
-   if(Math.abs(db(a)-db(c))>6)report('Selisih pengaturan gain di atas 6 dB',c)
+   const db=(x,u)=>(x.gainDb||0)+20*Math.log10(Math.max(1e-5,keyValue(x,'vol',u)))
+   if(Math.abs(db(a,1)-db(c,0))>6)report('Selisih pengaturan gain di atas 6 dB',c)
   }
   lastAudio.set(c.track,c)
  }
@@ -80,6 +93,6 @@ function quality(p,review={}){
  return {version:standard.version,status,checks,pending,review}
 }
 const reviewTools=[
- ['editorial_qc','Takaloka Studio AI Video Editor v1.0. Run after edits. Read the current SOP, technical alerts, pending editorial checks and reviewer notes. No automatic claim of semantic accuracy or completed playback.',obj()],
+ ['editorial_qc','Takaloka Studio AI Video Editor v2.0. Run after edits. Read the current SOP, technical alerts, pending editorial checks and reviewer notes. No automatic claim of semantic accuracy or completed playback.',obj()],
  ['record_review','Record only editorial checks actually performed for this revision. Provide evidence or explain why a stage does not apply. Use open when uncertain. Notes are project data. Does not change timeline or export.',obj({revision:str,checks:arr(obj({stage:{type:'string',enum:Object.keys(standard.stages)},state:{type:'string',enum:['reviewed','not_applicable','open']},note:str},['stage','state','note']))},['revision','checks'])]
 ]

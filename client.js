@@ -16,7 +16,54 @@ function doRedo(){travel(redo,undo)}
 function download(blob,name){const a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(blob);document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
 const cache=new Promise(resolve=>{try{let r=indexedDB.open('takaloka-media',1);r.onupgradeneeded=()=>r.result.createObjectStore('files');r.onsuccess=()=>resolve(r.result);r.onerror=()=>resolve(null)}catch{resolve(null)}})
 async function fileDB(key,file){let db=await cache;if(!db)throw Error('Penyimpanan browser tidak tersedia');return new Promise((ok,no)=>{let tx=db.transaction('files',file?'readwrite':'readonly'),s=tx.objectStore('files'),r=file?s.put(file,key):s.get(key);tx.oncomplete=()=>ok(r.result);tx.onabort=tx.onerror=()=>no(Error('Penyimpanan lokal penuh'))})}
-async function post(path,data){let r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Studio':'1'},body:JSON.stringify(data)});if(!r.ok)throw Error(r.status===409?'Konflik versi':'Gagal menyimpan');return r.json()}
+let retryAt=0, failures=0, lastPoll=0,bridgeError='',syncError=''
+async function requestJSON(path,options){
+ const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),20000)
+ try{
+  const r=await fetch(path,{...options,signal:ctl.signal,redirect:'manual'})
+  if(r.status===304)return null
+  if(r.type==='opaqueredirect'||[401,403].includes(r.status)||(r.ok&&r.headers.get('content-type')?.includes('text/html')))throw Error('Periksa login Studio')
+  if(!r.ok)throw Error(r.status===409?'Konflik versi':'HTTP '+r.status)
+  return await r.json()
+ }finally{clearTimeout(timer)}
+}
+async function post(path,data){
+ const opts={method:'POST',headers:{'Content-Type':'application/json','X-Studio':'1'},body:JSON.stringify(data)}
+ try{return await requestJSON(path,opts)}
+ catch(e){
+  if(path!=='/project'||e.message==='Periksa login Studio')throw e
+  const remote=await requestJSON(path,{cache:'no-store'})
+  if(JSON.stringify(remote.project)===JSON.stringify(data.project))return remote
+  if(remote.revision!==data.revision)throw Error('Konflik versi')
+  throw e
+ }
+}
+async function wakeStudio(){
+ if(document.hidden||!navigator.onLine||conflict)return
+ retryAt=poll=bridgeRetryAt=0
+ await sync()
+ if(!syncError)await commandTick()
+}
+window.addEventListener('online',wakeStudio)
+document.addEventListener('visibilitychange',wakeStudio)
+// Descriptive thumbnail statistics only. Noise and texture can both increase detail.
+function frameMetrics(rgba,w,h,previous){
+ const y=new Uint8Array(w*h)
+ let sum=0,shadows=0,highlights=0,edges=0,change=0
+ for(let i=0;i<y.length;i++){
+  const j=4*i,v=y[i]=Math.round(.2126*rgba[j]+.7152*rgba[j+1]+.0722*rgba[j+2])
+  sum+=v
+  if(v<12)shadows++
+  if(v>243)highlights++
+  if(i%w)edges+=Math.abs(v-y[i-1])
+  if(i>=w)edges+=Math.abs(v-y[i-w])
+  if(previous)change+=Math.abs(v-previous[i])
+ }
+ const n=y.length,pct=x=>Math.round(1000*x/n)/10
+ const metrics={brightness:Math.round(sum/n),darkPercent:pct(shadows),brightPercent:pct(highlights),
+  detail:+(edges/Math.max(1,2*n-w-h)).toFixed(2),change:previous?+(change/n).toFixed(2):null}
+ return {y,metrics}
+}
 function upload(id,f,kind,dur,old=false){
  let key=old?mInfo[id].key:crypto.randomUUID()
  mInfo[id]={...(old?mInfo[id]:{}),kind,dur,name:f.name,key,size:f.size};localFiles[key]=f
@@ -31,7 +78,20 @@ function upload(id,f,kind,dur,old=false){
  let canvas=document.createElement('canvas'),w=v.videoWidth||v.naturalWidth,h=v.videoHeight||v.naturalHeight,scale=384/Math.max(w,h)
  if(w&&h){canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale))
  let count=kind==='img'?1:Math.min(12,Math.ceil(dur/2))
- for(let i=0;i<count;i++){let t=(i+.5)*dur/count;if(kind==='vid')await seek(v,t);canvas.getContext('2d').drawImage(v,0,0,canvas.width,canvas.height);frames.push({t:r2(t),data:canvas.toDataURL('image/jpeg',.72).split(',')[1]})}}
+ const ctx=canvas.getContext('2d',{willReadFrequently:true})
+ let previous
+ for(let i=0;i<count;i++){
+  const t=(i+.5)*dur/count
+  if(kind==='vid'){
+   await seek(v,t)
+   if(v.seeking||v.readyState<2||Math.abs(v.currentTime-t)>.05)continue
+  }
+  ctx.drawImage(v,0,0,canvas.width,canvas.height)
+  const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data
+  const {y,metrics}=frameMetrics(rgba,canvas.width,canvas.height,previous)
+  previous=y
+  frames.push({t:r2(t),metrics,color:colorStats(rgba),data:canvas.toDataURL('image/jpeg',.72).split(',')[1]})
+ }}
  if(kind==='vid'){v.removeAttribute('src');v.load()}
  }
  if(mInfo[id]?.key===key)await post('/sample',{key,frames,loud:notes?.loud||[],beats:beatC[id]||[],stepSeconds:.25,silence:notes?.hening||[],estimatedSpeech:notes?.bicara||[]})
@@ -44,6 +104,41 @@ function loadFile(id,f,kind){return new Promise((ok,no)=>{
  const timer=setTimeout(fail,20000)
  makeMedia(id,kind,url,el=>{if(ended||kind!=='img'&&(!Number.isFinite(el.duration)||el.duration<=0||el.duration>86400)){fail();return}ended=true;clearTimeout(timer);media[id].url=url;ok(el)},fail)
 })}
+function matchesOriginal(m,file,kind){
+ return !!m&&!m.from&&m.name===file.name&&m.size===file.size&&m.kind===kind
+}
+async function restoreOriginals(files,targets){
+ if(!ready||loading||rec||conflict)return say('Tunggu hingga editor siap.')
+ loading=true
+ setPlay(false)
+ let restored=0,failed=0,skipped=0
+ try{
+  for(const f of files){
+   const kind=({image:'img',video:'vid',audio:'aud'})[f.type.split('/')[0]]
+   let matched=false
+   for(const [id,key] of targets){
+    const m=mInfo[id]
+    if(!kind||!matchesOriginal(m,f,kind)||m.key!==key)continue
+    const audio=Object.keys(mInfo).filter(k=>mInfo[k].from===id&&!media[k])
+    if(media[id]&&!audio.length)continue
+    matched=true
+    try{
+     if(!media[id])await loadFile(id,f,kind)
+     upload(id,f,kind,m.dur,true)
+     for(const k of audio)await loadFile(k,f,'aud')
+     restored++
+    }catch{failed++}
+   }
+   if(!matched)skipped++
+  }
+ }finally{
+  loading=false
+  draw();render();refreshPanels()
+  if($('mediaBin').open)renderLibrary()
+  if(restored)sync()
+  say([restored&&restored+' media terhubung',failed&&failed+' gagal dibaca',skipped&&skipped+' file tidak cocok'].filter(Boolean).join(' · '))
+ }
+}
 async function addFiles(files,ov=false){
  if(!ready||loading||rec||conflict)return say('Tunggu hingga editor siap.')
  loading=true;setPlay(false);let start=total(),audio=0,first=true,failed=[],skipped=0
@@ -51,7 +146,7 @@ async function addFiles(files,ov=false){
  let kind=({'image':'img','video':'vid','audio':'aud'})[f.type.split('/')[0]]
  if(!kind||ov&&kind==='aud'){failed.push(f.name);continue}
  status('Mengimpor…')
- const matches=Object.keys(mInfo).filter(id=>!mInfo[id].from&&mInfo[id].name===f.name&&mInfo[id].size===f.size&&mInfo[id].kind===kind)
+ const matches=Object.keys(mInfo).filter(id=>matchesOriginal(mInfo[id],f,kind))
  let old=matches.find(k=>media[k])||matches[0],id=old||'m'+uid++
  try{
  for(const k of matches.length?matches:[id]){
@@ -86,10 +181,10 @@ async function receive(p,initial){
  fitClips();draw();render()
  }finally{loading=false}
 }
-const busy=()=>beatBusy||pickC||playing||drag||tdrag||rec||scrub||loading||document.activeElement?.matches('input,select')||document.querySelector('dialog[open]')
+const busy=()=>beatBusy||pickC||playing||playPending||drag||tdrag||rec||scrub||loading||document.activeElement?.matches('input,select')||document.querySelector('dialog[open]')
 let poll=0
 async function sync(){
- if(updating||conflict||loading||rec||drag||tdrag)return
+ if(!navigator.onLine||updating||conflict||loading||rec||drag||tdrag||Date.now()<retryAt)return
  updating=true
  try{
  let now=project()
@@ -97,16 +192,18 @@ async function sync(){
  status('Menyimpan…');const result=await post('/project',{project:JSON.parse(now),revision});revision=result.revision;baseline=now
  }else if(!ready||(!busy()&&Date.now()>poll)){
  poll=Date.now()+3500
- let r=await fetch('/project',{headers:ready?{'If-None-Match':revision}:{},cache:'no-store'})
- if(r.status!==304){
- if(!r.ok)throw Error()
- let data=await r.json()
+ let data=await requestJSON('/project',{headers:ready?{'If-None-Match':revision}:{},cache:'no-store'})
+ if(data){
  if(ready&&(now!==project()||busy()||data.revision===revision))return
  if(data.project){await receive(data.project,!ready);if(ready)say('Timeline diperbarui.')}
  revision=data.revision;baseline=data.project?JSON.stringify({clips:data.project.clips,tracks:data.project.tracks,markers:data.project.markers,ar:data.project.ar,media:data.project.media}):project();ready=true;document.body.inert=false
- }}
+ }}else return
+ retryAt=failures=0;syncError=''
  status(pending?'Analisis…':S.clips.some(c=>c.type==='media'&&!media[c.src])?'Media hilang':project()===baseline?'Tersimpan':'Menyimpan…')
- }catch(e){conflict=e.message==='Konflik versi';status(conflict?'Konflik versi':'Belum sinkron');if(!ready){say('Proyek belum dimuat. Cek koneksi.')}}finally{updating=false}
+ }catch(e){conflict=e.message==='Konflik versi';retryAt=Date.now()+Math.min(30000,1000*2**Math.min(5,failures++))
+ syncError=conflict?'Konflik versi':e.message==='Periksa login Studio'?e.message:'Belum sinkron'
+ status(syncError);if(!ready)say(syncError+' · Mencoba lagi')
+ console.warn('Studio sync',syncError)}finally{updating=false}
 }
 window.addEventListener('beforeunload',e=>{if(rec||loading||ready&&project()!==baseline){e.preventDefault();e.returnValue=''}})
 for(const b of document.querySelectorAll('[data-close]'))b.onclick=()=>b.closest('dialog').close()
