@@ -57,17 +57,17 @@ function paintClip(c,t){
  const b=mbox(c,local)
  if(b)drawClip(c,playerFor(c),b,local)
 }
-function paintTrack(c,t,j){
- if(!j){paintClip(c,t);return}
- const {a,b,n,p}=j,u=easeMix(p)
+// Pure given its three painters, so the transition tiles in the library can run
+// the real thing against two stand-in shots instead of a second copy of the
+// maths that would drift the moment a transition is tuned here.
+function composeTransition(oc,W,H,n,p,paintA,paintB,paintCurrent){
+ const u=easeMix(p)
  if(n==='Cross Dissolve'||n==='Wipe'){
-  if(!available(b)){paintClip(a,t);return}
-  if(!available(a)){paintClip(b,t);return}
-  paintClip(a,t)
+  paintA()
   oc.save()
   if(n==='Wipe'){oc.beginPath();oc.rect(0,0,W*u,H);oc.clip()}
   else oc.globalAlpha=u
-  paintClip(b,t);oc.restore();return
+  paintB();oc.restore();return
  }
  const strength=easeMix(1-Math.abs(p*2-1))
  oc.save()
@@ -77,11 +77,20 @@ function paintTrack(c,t,j){
   oc.translate(W/2+offset,H/2);oc.scale(scale,scale);oc.translate(-W/2,-H/2)
   oc.filter='blur('+strength*Math.min(W,H)*.009+'px)'
  }
- paintClip(c,t)
+ paintCurrent()
  if(n==='Flash'||n==='Dip hitam'){
   oc.globalAlpha=strength;oc.fillStyle=n==='Flash'?'#fff':'#000';oc.fillRect(0,0,W,H)
  }
  oc.restore()
+}
+function paintTrack(c,t,j){
+ if(!j){paintClip(c,t);return}
+ const {a,b,n,p}=j
+ if(n==='Cross Dissolve'||n==='Wipe'){
+  if(!available(b)){paintClip(a,t);return}
+  if(!available(a)){paintClip(b,t);return}
+ }
+ composeTransition(oc,W,H,n,p,()=>paintClip(a,t),()=>paintClip(b,t),()=>paintClip(c,t))
 }
 function render(){
  keySync()
@@ -92,4 +101,7 @@ function render(){
  // Hold the last complete composite while the browser decodes a seek.
  if(vis.some(c=>!available(c)))return false
  oc.fillStyle='#000';oc.fillRect(0,0,W,H)
+ const zoom=Math.max(1,...act.filter(c=>c.type==='text'&&c.camera).map(c=>cameraScale(c,t-c.start)))
+ if(zoom>1){oc.save();oc.translate(W/2,H/2);oc.scale(zoom,zoom);oc.translate(-W/2,-H/2)}
  for(const c of vis)paintTrack(c,t,joins.find(j=>j.a===c||j.b===c))
+ if(zoom>1)oc.restore()

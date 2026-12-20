@@ -32,7 +32,7 @@ function paintSpeech(message){
 }
 function openSpeech(){
  if(rec||!ready||loading)return
- setPlay(false);$('speechSource').hidden=true;speechSubs.checked=false;paintSpeech();speechPanel.showModal()
+ setPlay(false);speechSubs.checked=false;paintSpeech();speechPanel.showModal()
 }
 speechSubs.onchange=speechState
 $('speechReset').onclick=()=>{stopListen();paintSpeech()}
@@ -59,18 +59,23 @@ speechApply.onclick=()=>{
 }
 function cancelSpeech(){
  stopListen();const j=speechJob;speechJob=null
- if(j){j.reject?.(Error('Dibatalkan'));j.worker.terminate();URL.revokeObjectURL(j.url)}
+ if(j){j.reject?.(Error('Dibatalkan'));j.worker.terminate()}
 }
 speechPanel.onclose=cancelSpeech
 speechStart.onclick=async()=>{
  if(speechJob){cancelSpeech();paintSpeech('Dihentikan.');return}
+ return transcribeTargets(speechTargets())
+}
+async function transcribeTargets(targets){
  stopListen()
- const targets=speechTargets(),url=URL.createObjectURL(new Blob([WORKER_SOURCE],{type:'text/javascript'}))
+ // Served from its own route rather than a blob: URL. A blob worker inherits this
+ // document's Content-Security-Policy, and transformers.js needs eval; a
+ // same-origin worker script carries its own, narrower policy instead.
  let worker
- try{worker=new Worker(url,{type:'module'})}catch{URL.revokeObjectURL(url);speechNote.textContent='Browser memblokir transkripsi lokal.';return}
- const job=speechJob={worker,url}
+ try{worker=new Worker(RECOGNITION_URL,{type:'module'})}catch{speechNote.textContent='Browser memblokir transkripsi lokal.';return}
+ const job=speechJob={worker}
  speechStart.textContent='Stop';speechState()
- let failures=0
+ let failures=0,lastError=''
  for(const [i,{id,m,ids}] of targets.entries()){
   const prefix=(i+1)+'/'+targets.length+' · '
   if(speechJob!==job)return
@@ -108,38 +113,46 @@ speechStart.onclick=async()=>{
    validate(p)
    for(const k of ids)mInfo[k].words=words
    await sync()
-  }catch(e){if(speechJob!==job)return;failures++;console.warn(e.message)}
+  }catch(e){if(speechJob!==job)return;failures++;lastError=e.message;console.warn(e.message)}
  }
  if(speechJob!==job)return
- cancelSpeech();paintSpeech(failures?failures+' media gagal. Cek koneksi model dan file sumber.':undefined)
+ cancelSpeech();paintSpeech(failures?lastError==='Tidak ada ucapan.'?lastError:failures+' media gagal. Cek koneksi model dan file sumber.':undefined)
+ return !failures
 }
-$('speechImport').onclick=()=>{
- const pick=$('speechSource')
- if(speechJob)return
- if(!pick.hidden){pick.hidden=true;return}
- pick.replaceChildren(new Option('Pilih video atau audio…',''))
- for(const {id,m} of mediaGroups())if(m.kind!=='img')pick.add(new Option(m.name,id))
- pick.hidden=false
+function subtitleSources(p){
+ const sources=new Set()
+ for(const c of p.clips){
+  if(c.type!=='media'||p.tracks[c.track]?.m||(c.vol===0&&!c.keys?.vol))continue
+  const id=p.media[c.src].from||c.src,m=p.media[id]
+  if(m&&m.kind!=='img'&&m.key!==SCORE_KEY)sources.add(id)
+ }
+ return sources
 }
-$('speechSource').onchange=()=>{if($('speechSource').value)$('speechFile').click()}
-$('speechFile').onchange=async e=>{
- const file=e.target.files[0],id=$('speechSource').value
- e.target.value=''
- if(!file||!id||speechJob)return
+async function createSubtitles(button){
+ if(conflict||speechJob)return say('Tunggu hingga editor siap.')
+ const p=JSON.parse(project()),sources=subtitleSources(p)
+ if(!sources.size&&!speechRows(p).length)return say('Tambahkan video atau audio berisi ucapan ke timeline dan aktifkan suaranya.')
+ if(p.clips.some(c=>c.autoCaption)&&button.textContent!=='Ganti subtitle otomatis'){
+  button.textContent='Ganti subtitle otomatis'
+  return
+ }
+ button.textContent='Buat subtitle'
+ setPlay(false)
+ const pending=[...sources].filter(id=>!p.media[id].words?.length)
+ if(pending.length){
+  speechWords.replaceChildren();$('speechTools').hidden=true;speechStart.hidden=true
+  speechPanel.querySelector('h2').textContent='Membuat subtitle'
+  speechPanel.showModal()
+  const ok=await transcribeTargets(pending.map(id=>({id,m:p.media[id],ids:[id]})))
+  speechPanel.querySelector('h2').textContent='Dialog'
+  if(!ok||!speechPanel.open)return
+  speechPanel.close()
+ }
+ if(conflict||loading||rec)return say('Editor berubah. Coba lagi.')
  try{
-  const m=mInfo[id],words=[]
-  if(file.size>2000000)throw Error()
-  const time=s=>s.replace(',','.').split(':').reduce((v,x)=>v*60+Number(x),0)
-  const raw=await file.text()
-  if(!speechPanel.open||speechJob)return
-  for(const block of raw.replace(/\r/g,'').split(/\n\s*\n/)){
-   const match=block.match(/([\d:]+[.,]\d+)\s*-->\s*([\d:]+[.,]\d+).*\n([\s\S]+)/)
-   if(!match)continue
-   let a=time(match[1]),b=time(match[2]),txt=match[3].replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim()
-   if(txt)words.push([a,Math.min(b,m.dur),txt])
-  }
-  if(!words.length)throw Error()
-  const p=JSON.parse(project());p.media[id].words=words;validate(p)
-  m.words=words;$('speechSource').hidden=true;paintSpeech('Waktu mengikuti segmen subtitle.');sync()
- }catch{speechNote.textContent='Cek format dan waktu subtitle sumber.'}
+  const next=speechEdit(JSON.parse(project()),[],true)
+  const captions=next.clips.filter(c=>c.autoCaption)
+  save();S.t=captions[0].start;apply(next);sync();returnToPreview()
+  say(captions.length+' subtitle ditambahkan ke timeline.')
+ }catch(e){say(e.message)}
 }

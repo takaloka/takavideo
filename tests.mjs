@@ -3,7 +3,13 @@ import assert from 'node:assert/strict'
 const map=new Map()
 let seq=0
 const env={BUCKET:{get:k=>map.get(k),head:k=>map.get(k),put(k,v,o){if(o&&(o.onlyIf.etagMatches?o.onlyIf.etagMatches!==map.get(k)?.etag:map.has(k)))return null
-const row={etag:String(++seq),json:()=>JSON.parse(v)};map.set(k,row);return row}}}
+const row={etag:String(++seq),json:()=>JSON.parse(v),uploaded:new Date()};map.set(k,row);return row},
+list({prefix='',cursor,limit=1000}={}){const all=[...map.keys()].filter(k=>k.startsWith(prefix)).sort()
+ const from=cursor?all.indexOf(cursor)+1:0,page=all.slice(from,from+limit)
+ return {objects:page.map(k=>({key:k,uploaded:map.get(k).uploaded})),truncated:from+limit<all.length,cursor:page[page.length-1]}},
+delete(keys){for(const k of [].concat(keys))map.delete(k)}}}
+// Pretend an object predates the sample grace period.
+const age=(k,ms)=>{const row=map.get(k);row.uploaded=new Date(Date.now()-ms)}
 const req=(path,data,user='u')=>app.fetch(new Request('https://studio'+path,{headers:{'oai-authenticated-user-id':user,'x-studio':'1'},method:data?'POST':'GET',body:data?JSON.stringify(data):undefined}),env)
 const call=async(name,args)=> (await (await req('/mcp',{id:1,method:'tools/call',params:{name,arguments:args}})).json()).result
 let project={ar:'16:9',tracks:[{k:'video',m:false}],media:{m1:{name:'demo',key:'a',kind:'vid',dur:5}},markers:[],clips:[{type:'media',name:'demo',id:'c2',src:'m1',start:0,dur:5,track:0}]}
@@ -542,7 +548,14 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
   assert.deepEqual(layout(wide,true,true,true,priority),{dock:wide||priority==='media',properties:wide||priority==='properties'})
   assert.deepEqual(layout(wide,false,true,true,priority),{dock:true,properties:false})
  }
- assert.ok(!readFileSync('bin.js','utf8').includes('showModal('))
+ // The media library docks and must never regress into a modal. State that
+ // directly instead of banning showModal from the file, so the delete
+ // confirmation can be a modal without loosening the guarantee.
+ const binSrc=readFileSync('bin.js','utf8')
+ const openBinBody=binSrc.slice(binSrc.indexOf('function openBin('),binSrc.indexOf('function renderLibrary('))
+ assert.ok(openBinBody.includes("setPanel('media',true)"))
+ assert.ok(!openBinBody.includes('showModal('))
+ assert.deepEqual([...binSrc.matchAll(/\$\('(\w+)'\)\.showModal\(/g)].map(m=>m[1]),['binConfirm'])
  console.log('Independent and shared panel visibility checks passed')
 }
 {
@@ -561,4 +574,264 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
  assert.equal(current.project.media.m301.kind,'aud')
  assert.equal(current.project.clips[0].vol,0)
  console.log('Instrumental duration, registration, mute and readback passed')
+}
+{
+ const user='font-check'
+ const clip={id:'c9',type:'text',name:'Judul',start:0,dur:2,track:0,in:0,ff:'Montserrat',col:'#12abef'}
+ const project={ar:'16:9',tracks:[{k:'text',m:false}],media:{},markers:[],clips:[clip]}
+ assert.equal((await req('/project',{project,revision:'0'},user)).status,200)
+ assert.equal((await req('/project',{project:{...project,clips:[{...clip,ff:'Bad"Font'}]},revision:'1'},user)).status,400)
+ assert.equal((await req('/project',{project:{...project,clips:[{...clip,col:'red'}]},revision:'1'},user)).status,400)
+ const fontCall=async(name,args)=>(await (await req('/mcp',{id:1,method:'tools/call',params:{name,arguments:args}},user)).json()).result
+ const revision=JSON.parse((await fontCall('read_timeline',{})).content[0].text).revision
+ assert.ok(!(await fontCall('edit_clips',{revision,steps:[{op:'set',id:'c9',settings:{ff:'Playfair Display',col:'#f4a261'}}]})).isError)
+ const next=JSON.parse((await fontCall('read_timeline',{})).content[0].text).revision
+ assert.ok((await fontCall('edit_clips',{revision:next,steps:[{op:'set',id:'c9',settings:{ff:'Nope<script>'}}]})).isError)
+ console.log('Custom text color and Google Fonts family names accepted, unsafe values rejected')
+}
+{
+ const res=await req('/')
+ const csp=res.headers.get('content-security-policy')
+ assert.match(csp,/frame-ancestors 'self' https:\/\/chatgpt\.com/)
+ for(const directive of ["object-src 'none'","base-uri 'none'","form-action 'none'","worker-src 'self'","script-src 'self' 'unsafe-inline'","https://fonts.gstatic.com","https://fonts.googleapis.com","media-src 'self' data: blob:"])assert.ok(csp.includes(directive),directive)
+ // eval and the model CDN belong to the transcription worker, never the document.
+ for(const absent of ["'unsafe-eval'","'wasm-unsafe-eval'","cdn.jsdelivr.net","huggingface"])assert.ok(!csp.includes(absent),absent)
+ assert.equal(res.headers.get('x-content-type-options'),'nosniff')
+ assert.equal(res.headers.get('referrer-policy'),'no-referrer')
+ // No CORS headers anywhere, so a cross-origin preflight can never reach a write.
+ assert.equal(res.headers.get('access-control-allow-origin'),null)
+ const api=await req('/project',null,'header-check')
+ assert.equal(api.headers.get('x-content-type-options'),'nosniff')
+ assert.equal(api.headers.get('access-control-allow-origin'),null)
+ // The worker script is served from its own route so it carries its own policy
+ // instead of inheriting the document's, which is what a blob: URL would do.
+ const worker=await req('/recognition.js')
+ assert.equal(worker.status,200)
+ assert.match(worker.headers.get('content-type'),/text\/javascript/)
+ assert.equal(worker.headers.get('x-content-type-options'),'nosniff')
+ const workerCsp=worker.headers.get('content-security-policy')
+ for(const directive of ["default-src 'none'","'unsafe-eval'","'wasm-unsafe-eval'","https://cdn.jsdelivr.net","https://huggingface.co"])assert.ok(workerCsp.includes(directive),directive)
+ const source=await worker.text()
+ assert.match(source,/automatic-speech-recognition/)
+ assert.match(source,/@xenova\/transformers@2\.17\.2/)
+ assert.ok(!(await req('/recognition.js')).headers.get('access-control-allow-origin'))
+ // Embedding elsewhere is a binding, not a rebuild; a header-splitting value is ignored.
+ const embed=async value=>(await app.fetch(new Request('https://studio/'),{...env,EMBED_ANCESTORS:value})).headers.get('content-security-policy')
+ assert.match(await embed("'self' https://claude.ai https://*.claude.ai"),/frame-ancestors 'self' https:\/\/claude\.ai https:\/\/\*\.claude\.ai$/)
+ assert.match(await embed('http://localhost:8787'),/frame-ancestors http:\/\/localhost:8787$/)
+ for(const hostile of ["'self'; script-src *","evil\r\nx-injected: 1","   ",''])assert.match(await embed(hostile),/frame-ancestors 'self' https:\/\/chatgpt\.com/,JSON.stringify(hostile))
+ console.log('Security headers, configurable frame-ancestors, scoped worker policy and absent CORS verified')
+}
+{
+ const identity=u=>app.fetch(new Request('https://studio/project',{headers:{'oai-authenticated-user-id':u,'x-studio':'1'}}),env)
+ for(const bad of ['','   ','a'.repeat(191)])assert.equal((await identity(bad)).status,401,JSON.stringify(bad.slice(0,12)))
+ // A control character is rejected by the runtime or by us; either way it never reaches a key.
+ let stopped=false
+ try{stopped=(await identity('bad\u0001id')).status===401}catch{stopped=true}
+ assert.ok(stopped)
+ assert.equal((await identity('a'.repeat(190))).status,200)
+ assert.equal((await identity('user_01-abc.def')).status,200)
+ const anonymous=await(await app.fetch(new Request('https://studio/mcp',{method:'POST',body:JSON.stringify({id:1,method:'tools/call',params:{name:'read_timeline'}})}),env)).json()
+ assert.equal(anonymous.result.isError,true)
+ console.log('Identity bounds enforced on REST and MCP, oversized and blank ids refused')
+}
+{
+ const user='bounds-check',base={ar:'16:9',tracks:[{k:'video',m:false}],media:{},markers:[],clips:[]}
+ const post=(project,revision='0')=>req('/project',{project,revision},user)
+ const rev=async()=>(await(await req('/project',null,user)).json()).revision
+ assert.equal((await post(base)).status,200)
+ // Validation runs before the etag check, so a rejected shape is 400 at any revision.
+ assert.equal((await post({...base,markers:Array.from({length:2001},(_,i)=>({t:i/1000,label:'m'}))})).status,400)
+ assert.equal((await post({...base,markers:[{t:0,label:'l'.repeat(301)}]})).status,400)
+ const inventory=n=>Object.fromEntries(Array.from({length:n},(_,i)=>['m'+(i+1),{name:'x',key:'k'+i,kind:'vid',dur:1}]))
+ const full=await post({...base,media:inventory(5001)})
+ assert.equal(full.status,400)
+ // Media cannot be deleted in the editor yet, so hitting the cap must say so
+ // rather than leave the user with an unsaveable project and a generic error.
+ assert.match((await full.json()).message,/Inventaris media penuh/)
+ assert.equal((await post({...base,media:inventory(5000)},await rev())).status,200)
+ assert.equal((await post({...base,media:{m1:{name:'x',key:'k'.repeat(81),kind:'vid',dur:1}}})).status,400)
+ assert.equal((await post({...base,media:{m1:{name:'x'.repeat(2001),key:'ok',kind:'vid',dur:1}}})).status,400)
+ assert.equal((await post({...base,clips:[{type:'text',id:'c1',name:'n'.repeat(2001),start:0,dur:1,track:0,in:0}]})).status,400)
+ // The generous end of each cap still passes.
+ assert.equal((await post({...base,markers:Array.from({length:2000},(_,i)=>({t:i/1000,label:'m'})),media:{m1:{name:'x'.repeat(2000),key:'k'.repeat(80),kind:'vid',dur:1}}},await rev())).status,200)
+ console.log('Marker, media, key and name caps reject overflow and admit the limit')
+}
+{
+ const user='gc-check',root='user/'+user+'/active'
+ const media={m1:{name:'a',key:'ka',kind:'vid',dur:5},m2:{name:'b',key:'kb',kind:'vid',dur:5},m3:{name:'c',key:'kc',kind:'vid',dur:5}}
+ const project={ar:'16:9',tracks:[{k:'video',m:false}],media,markers:[],clips:[]}
+ assert.equal((await req('/project',{project,revision:'0'},user)).status,200)
+ for(const key of ['ka','kb','kc'])await req('/sample',{key,frames:[{t:1,data:'AAAA'}]},user)
+ const first=(await(await req('/project',null,user)).json()).revision
+ const entry={stage:'meaning',state:'reviewed',note:'Memeriksa urutan sebelum memotong.'}
+ await invoke('record_review',{revision:first,checks:[entry]},user)
+ const editorial=[...map.keys()].filter(k=>k.startsWith(root+'/editorial/'))
+ assert.equal(editorial.length,1)
+ // kb's sample predates the grace window, kc's does not.
+ age(root+'/sample/kb',2*86400000)
+ await req('/project',{project:{...project,media:{m1:media.m1}},revision:first},user)
+ assert.ok(map.has(root+'/sample/ka'),'referenced sample kept')
+ assert.ok(!map.has(root+'/sample/kb'),'aged orphan collected')
+ assert.ok(map.has(root+'/sample/kc'),'recent orphan survives an undo window')
+ assert.deepEqual([...map.keys()].filter(k=>k.startsWith(root+'/editorial/')),[],'review for the superseded revision pruned')
+ assert.deepEqual((await invoke('editorial_qc',{},user)).qc.review,{})
+ console.log('Orphan samples collected after grace, superseded reviews pruned, live data kept')
+}
+{
+ const user='empty-check'
+ const project={ar:'16:9',tracks:[{k:'video',m:false}],media:{},markers:[],clips:[]}
+ await req('/project',{project,revision:'0'},user)
+ const revision=(await(await req('/project',null,user)).json()).revision
+ assert.match(await invoke('control_studio',{revision,action:'seek',time:0},user),/Timeline masih kosong/)
+ console.log('Empty timeline reports why a transport command cannot run')
+}
+{
+ const src=readFileSync('client.js','utf8')
+ // Undo stores snapshot(). Media removal is the first thing that mutates the
+ // inventory, so the inventory has to travel with it: restoring a clip whose
+ // media is gone produces a project the server will refuse to store.
+ const snapshotSrc=src.slice(src.indexOf('function snapshot('),src.indexOf('function apply('))
+ const snapshot=Function('S','mInfo',snapshotSrc+';return snapshot')({clips:[{id:'c1',src:'m1'}],tracks:[],markers:[],ar:'16:9'},{m1:{key:'k1'}})
+ assert.deepEqual(JSON.parse(snapshot()),{clips:[{id:'c1',src:'m1'}],tracks:[],markers:[],ar:'16:9',media:{m1:{key:'k1'}}})
+ assert.match(src,/function travel\(a,b\)\{[^}]*apply\(JSON\.parse\(a\.pop\(\)\),true\)/)
+ // Remote projects can lag behind a local import, so only time travel prunes.
+ assert.match(src,/\bapply\(p\)\s*$/m)
+ const user='orphan-check'
+ const base={ar:'16:9',tracks:[{k:'video',m:false}],media:{},markers:[],clips:[]}
+ const clip={id:'c1',type:'media',src:'m1',name:'x',start:0,dur:1,in:0,track:0}
+ assert.equal((await req('/project',{project:{...base,clips:[clip]},revision:'0'},user)).status,400)
+ assert.equal((await req('/project',{project:{...base,media:{m1:{kind:'vid',key:'k1',name:'x',dur:5}},clips:[clip]},revision:'0'},user)).status,200)
+ console.log('Undo carries the media inventory and clips cannot outlive their media')
+}
+{
+ const src=readFileSync('client.js','utf8')
+ const body=src.slice(src.indexOf('async function addFiles('),src.indexOf('async function receive('))
+ // Importing fills the media library and nothing else. The panel's "Tambahkan"
+ // and "Semua" are the only way onto the timeline; while import appended clips
+ // itself, no import could leave media unused and neither control ever showed.
+ assert.ok(!body.includes('S.clips.push'))
+ assert.ok(!body.includes('fitClips'))
+ assert.ok(body.includes('openBin()'))
+ // The snapshot has to precede the first inventory write, or undo cannot
+ // take the import back.
+ assert.ok(body.indexOf('if(first){save();first=false}')<body.indexOf('upload(k,f,kind'))
+ // Overlay import is a separate, explicit action and still places a clip.
+ assert.ok(body.includes('addOv({type:\'media\''))
+ const bin=readFileSync('bin.js','utf8')
+ assert.ok(bin.includes('S.clips.push(c)')&&bin.includes('function appendUnused('))
+ console.log('Import fills the library only and the panel remains the way onto the timeline')
+}
+{
+ const updated=readFileSync('updated.html','utf8')
+ const playback=readFileSync('playback.js','utf8')
+ const panel=readFileSync('inspector.js','utf8')
+ const bin=readFileSync('bin.js','utf8')
+ const built=readFileSync('editor.html','utf8')
+ // The library tiles render through the same code as the canvas. If a tile ever
+ // grows its own copy of an effect, the two drift the first time one is tuned
+ // and the preview starts lying about what clicking it will do.
+ assert.ok(updated.includes('function composeFx(ctx,cv,off,W,H,fx,clock)'))
+ assert.ok(updated.includes(' composeFx(ctx,cv,off,W,H,fx,S.t);'))
+ assert.ok(playback.includes('function composeTransition(oc,W,H,n,p,paintA,paintB,paintCurrent)'))
+ assert.match(playback,/function paintTrack\(c,t,j\)\{[\s\S]*composeTransition\(oc,W,H,n,p,/)
+ assert.ok(panel.includes('composeFx(')&&panel.includes('composeTransition('))
+ // The panel must stay ignorant of individual effects: tiles are built from the
+ // menu, so adding an effect gives it a preview with no further work.
+ for(const name of ['Glitch','Retro Shake','Diamond','Kilau','Cross Dissolve','Zoom punch'])
+  assert.ok(!panel.includes("'"+name+"'"),name+' leaked into the panel')
+ assert.equal(built.split("f.n==='Glitch'").length-1,1)
+ assert.equal(built.split('function composeFx(').length-1,1)
+ // Studio Lights already existed for the AI only. Adding it fills the library,
+ // like every other import, and cannot be added twice.
+ assert.ok(bin.includes("const SCORE_KEY='studio-lights-v1'"))
+ const addScore=bin.slice(bin.indexOf('async function addScore()'),bin.indexOf('let pendingRemoval'))
+ assert.ok(!addScore.includes('S.clips.push'))
+ assert.ok(addScore.includes('Object.keys(mInfo).find(id=>mInfo[id].key===SCORE_KEY)'))
+ assert.ok(readFileSync('client.js','utf8').includes("key==='studio-lights-v1'"))
+ console.log('Effect and transition tiles render through the production code, and the built-in score is reachable')
+}
+{
+ const panel=readFileSync('inspector.js','utf8')
+ const catalog=panel.match(/const textPresets=(\[[\s\S]*?\n\])/)
+ const library=readFileSync('panel.html','utf8')
+ assert.ok(/id="binImport"[\s\S]*id="audioShelf"[\s\S]*id="binGrid"/.test(library),'Import must precede built-in audio and imported media')
+ assert.ok(library.includes('id="audioCategories"')&&library.includes('id="audioSearch"'),'Audio needs categories and search')
+ const filter=panel.match(/function filterAudioRows\([\s\S]*?\n\}/)
+ assert.ok(filter)
+ const pick=Function('return '+filter[0])()
+ const tracks=[{m:{name:'Opening.wav'}},{m:{name:'Intro.mp3'},clip:{}}]
+ assert.deepEqual(pick(tracks,'Musik',''),[])
+ assert.deepEqual(pick(tracks,'Milik saya',' OPEN '),tracks.slice(0,1))
+ assert.deepEqual(pick(tracks,'Terpakai',''),tracks.slice(1))
+ const editor=readFileSync('editor.html','utf8')
+ assert.ok(!editor.includes("input.onfocus=()=>save()")&&!editor.includes("$('tin').addEventListener('focus',()=>save())"),'Focusing text must not create an undo entry')
+ assert.ok(catalog,'Text tab needs a preset catalog')
+ const styles=JSON.parse(catalog[1])
+ const groups=editor.match(/const assetGroups=(\{[\s\S]*?\n\})/)
+ assert.ok(groups,'Creative tabs need categories')
+ for(const [tab,items] of [['Teks',styles.map(s=>s.name)],['Efek',editor.match(/const FX=\[(.*?)\]/)[1].replaceAll("'","").split(',')],['Transisi',editor.match(/const TR=\[(.*?)\]/)[1].replaceAll("'","").split(',')]]){
+  assert.deepEqual(Object.values(JSON.parse(groups[1])[tab]).flat().sort(),items.sort(),tab+' category coverage')
+ }
+ assert.ok(panel.includes("'Buat subtitle'")&&!/speechImport|speechSource|speechFile|Impor subtitle/.test(editor),'One subtitle action without file import')
+ const source=readFileSync('speech.js','utf8')
+ const fn=source.match(/function subtitleSources\(p\)\{[\s\S]*?\n\}/)
+ assert.ok(fn)
+ const sources=Function('SCORE_KEY',fn[0]+';return subtitleSources')('studio-lights-v1')
+ const sampleAudio={tracks:[{m:false},{m:true}],media:{m1:{kind:'vid'},m2:{kind:'aud',from:'m1'},m3:{kind:'img'},m4:{kind:'aud',key:'studio-lights-v1'},m5:{kind:'aud'},m6:{kind:'vid'},m7:{kind:'aud'}},clips:['m1','m2','m3','m4','m5','m6'].map(src=>({type:'media',src,track:src==='m5'?1:0,vol:src==='m6'?0:1}))}
+ assert.deepEqual([...sources(sampleAudio)],['m1'])
+ assert.ok(styles.length>=4)
+ assert.equal(new Set(styles.map(s=>s.name)).size,styles.length)
+ const clips=styles.map((style,i)=>({...style,type:'text',id:'c'+i,in:0,start:i*4,dur:4,track:0}))
+ const sample={ar:'9:16',tracks:[{k:'text',m:false}],media:{},markers:[],clips}
+ assert.equal((await req('/project',{project:sample,revision:'0'},'preset-test')).status,200)
+ assert.deepEqual((await (await req('/project',null,'preset-test')).json()).project.clips,clips)
+ assert.ok(panel.includes('phase<.5?under:over'),'Transition preview must switch shots at the cut')
+ console.log('Text presets survive a project round trip; transition previews switch shots')
+}
+{
+ const p=structuredClone(dialogProject)
+ p.media.m1.words=[[1,1.3,'Yang'],[1.4,2,'penting'],[2,2.5,'konsisten.'],[3,4,'100%']]
+ assert.equal((await req('/project',{project:p,revision:(await current()).revision})).status,200)
+ const applyStyle=async motion=>call('edit_dialogue',{revision:(await current()).revision,cuts:[],subtitles:true,motion})
+ assert.ok(!(await applyStyle({style:'auto',camera:true,accents:[{word:1,style:'Editorial'}]})).isError)
+ const captions=(await current()).project.clips.filter(c=>c.autoCaption)
+ assert.equal(captions[0].motion,'Editorial')
+ assert.equal(captions[0].focusWord,1)
+ assert.ok(Math.abs(captions[0].wordTimes[1]-.2)<.001)
+ assert.equal(captions[1].motion,'Impact')
+ assert.equal(captions[1].camera,true)
+ for(const style of ['Editorial','Punch','Keynote','Highlight','Minimal','Impact','Dynamic','Cinematic']){
+  assert.ok(!(await applyStyle({style})).isError)
+  const result=(await current()).project
+  assert.ok(result.clips.filter(c=>c.autoCaption).every(c=>c.motion===style&&!c.camera))
+  assert.equal(result.tracks.length,3)
+ }
+ for(const bad of [{style:'unknown'},{style:'auto',accents:[{word:99,style:'Punch'}]}]){
+  assert.equal((await applyStyle(bad)).isError,true)
+ }
+ p.media.m1.words=['yang','paling','penting','itu','konsisten.'].map((word,i)=>[1+i*.5,1.5+i*.5,word])
+ assert.equal((await req('/project',{project:p,revision:(await current()).revision})).status,200)
+ assert.ok(!(await applyStyle({style:'auto'})).isError)
+ const phrase=(await current()).project.clips.filter(c=>c.autoCaption)
+ assert.equal(phrase.length,1)
+ assert.equal(phrase[0].motion,'Highlight')
+ assert.equal(phrase[0].wordTimes.length,5)
+ console.log('Kinetic captions: eight styles, timed accents, camera, regeneration and invalid choices passed')
+ const built=readFileSync('editor.html','utf8')
+ assert.ok(built.includes('function kineticLayout('),'Canvas needs a shared typography layout')
+ const {kineticLayout,paintKinetic,cameraScale}=Function('textFont','motionFocus',readFileSync('kinetic.js','utf8')+';return {kineticLayout,paintKinetic,cameraScale}')(k=>({f:k||'sans',w:700}),()=>2)
+ const draws=[]
+ const g={measureText:s=>({width:s.length*parseFloat(g.font.match(/[\d.]+px/)[0])*.6}),save(){},restore(){},translate(...v){draws.push(v)},rotate(){},scale(...v){draws.push(v)},fillText(...v){draws.push([this.fillStyle,this.globalAlpha,...v])},strokeText(){}}
+ for(const motion of ['Editorial','Punch','Keynote','Highlight','Minimal','Impact','Dynamic','Cinematic']){
+  const c={motion,type:'text',name:'yang paling penting itu konsisten',focusWord:2,dur:2,start:0,camera:true}
+  const b=kineticLayout(g,c,540,960)
+  assert.ok(b.l>=0&&b.r<=540&&b.t>=0&&b.b<=960)
+  const frame=t=>{draws.length=0;paintKinetic(g,c,b,t);return JSON.stringify(draws)}
+  assert.notEqual(frame(.03),frame(.92),motion)
+  assert.equal(cameraScale(c,0),1)
+  assert.ok(cameraScale(c,.95)>1)
+  assert.equal(cameraScale(c,2),1)
+ }
+ assert.ok(built.includes('function motionPanel(')&&built.includes('function motionTile('),'Manual and automatic motion controls')
 }

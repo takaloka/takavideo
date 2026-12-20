@@ -4,6 +4,8 @@
   "type": "module",
   "scripts": {
     "build": "bash scripts/build.sh",
+    "test": "node tests.mjs",
+    "check": "bash check.sh",
     "validate": "node scripts/validate-artifact.mjs"
   }
 }

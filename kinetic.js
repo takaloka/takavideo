@@ -1,0 +1,119 @@
+// Both the tile and the video use clip-local time. No wall clock during export.
+function motionFonts(c){
+ const main=c.ff||({Impact:'anton',Punch:'anton',Cinematic:'playfair',Dynamic:'bebas'}[c.motion]||'biasa')
+ return [main,c.motion==='Editorial'?'playfair':'biasa']
+}
+function motionWords(c){
+ const words=c.name.trim().split(/\s+/)
+ const focus=c.focusWord<words.length?c.focusWord:motionFocus(words)
+ const times=c.wordTimes?.length===words.length?c.wordTimes:words.map((_,i)=>i*c.dur/words.length)
+ return {words,focus,times}
+}
+const motionUnit=x=>Math.max(0,Math.min(1,x))
+function cameraScale(c,elapsed){
+ if(!c.motion||!c.camera||elapsed<=0||elapsed>=c.dur)return 1
+ const {focus,times}=motionWords(c)
+ const peak=Math.min(.78,Math.max(.22,times[focus]/c.dur+.08))
+ const p=elapsed/c.dur
+ const u=p<peak?p/peak:(1-p)/(1-peak)
+ return 1+(c.motion==='Impact'?.095:.055)*u*u*(3-2*u)
+}
+function kineticLayout(g,c,w,h,thumbnail=false){
+ const {words,focus,times}=motionWords(c),style=c.motion
+ const faces=motionFonts(c).map(textFont)
+ const fs=Math.min(w,h)*(c.sz||.092),lines=[]
+ const uniform=['Highlight','Minimal','Cinematic'].includes(style)
+ const addLine=(start,end,size,face,align=0,italic=false)=>{
+  if(start>=end)return
+  const px=fs*size,font=`${italic?'italic ':''}${face.w} ${px}px ${face.f}`
+  g.font=font
+  const gap=g.measureText(' ').width
+  let width=0
+  const runs=[]
+  for(let i=start;i<end;i++){
+   const text=style==='Impact'?words[i].toUpperCase():words[i]
+   const length=g.measureText(text).width
+   if(i>start)width+=gap
+   runs.push({i,text,x:width+length/2})
+   width+=length
+  }
+  lines.push({font,px,runs,width,align})
+ }
+ g.save()
+ if(uniform){
+  const mid=words.length>2?Math.ceil(words.length/2):words.length
+  addLine(0,mid,.78,faces[0])
+  addLine(mid,words.length,.78,faces[0])
+ }else{
+  const edge=['Editorial','Punch','Dynamic'].includes(style)?1:0
+  addLine(0,focus,.52,faces[1],-edge)
+  addLine(focus,focus+1,style==='Impact'?1.52:1.25,faces[0])
+  addLine(focus+1,words.length,style==='Editorial'?.68:.52,faces[1],edge,style==='Editorial')
+ }
+ g.restore()
+ const width=Math.max(1,...lines.map(l=>l.width)),height=lines.reduce((v,l)=>v+l.px*1.16,0)
+ const fit=Math.min(1,w*(thumbnail?.86:.78)/width,h*(thumbnail?.82:.36)/height)
+ const x=w*(c.x??.5),y=h*(c.y??.72),halfW=width*fit/2,halfH=height*fit/2
+ return {lines,fs,focus,times,width,height,fit,x,y,w:2*halfW,l:x-halfW,r:x+halfW,t:y-halfH,b:y+halfH}
+}
+function paintKinetic(g,c,b,elapsed,A={a:1,s:1,dx:0,dy:0,rot:0}){
+ const style=c.motion,p=motionUnit(elapsed/c.dur)
+ const active=Math.max(0,b.times.findLastIndex(t=>t<=elapsed))
+ const entry=motionUnit(elapsed/Math.min(.32,c.dur*.28))
+ const exit=motionUnit((1-p)*7)
+ const fade=style==='Cinematic'?motionUnit(p*5):.35+.65*entry
+ const zoom=style==='Cinematic'?.91+.15*p:style==='Impact'?1.17-.17*entry-.1*(1-exit):1
+ g.save()
+ g.translate(b.x+A.dx,b.y+A.dy)
+ g.rotate(A.rot)
+ g.scale(b.fit*zoom*A.s,b.fit*zoom*A.s)
+ g.textAlign='center';g.textBaseline='middle';g.lineJoin='round'
+ g.shadowColor='#000a';g.shadowBlur=b.fs*.09;g.shadowOffsetY=b.fs*.035
+ let y=-b.height/2
+ for(const line of b.lines){
+  const x0=-line.width/2+line.align*(b.width-line.width)/2
+  g.font=line.font
+  for(const {i,text,x} of line.runs){
+   const key=i===b.focus,now=i===active
+   const age=elapsed-b.times[i]
+   const u=motionUnit(age/Math.min(.22,c.dur*.23))
+   const bounce=Math.sin(Math.PI*u)
+   let size=1,dy=0,dx=0,opacity=1,color=c.col||'#ffffff'
+   switch(style){
+    case 'Editorial':
+     dy=line.px*(1-u)*.28;opacity=.22+.78*u;break
+    case 'Punch':
+     if(key)size=.86+.14*u+.22*bounce
+     else opacity=.75
+     break
+    case 'Keynote':
+     if(!key)opacity=.53
+     else size=.88+.12*u
+     break
+    case 'Highlight':
+     if(now){color=c.col&&c.col!=='#ffffff'?c.col:'#ffd461';size=1+.08*bounce}
+     else{color='#fff';opacity=age<0?.6:1}
+     break
+    case 'Minimal':
+     dy=(1-entry)*line.px*.52;opacity=i>=b.lines[0].runs.length?.68:1;break
+    case 'Impact':
+     if(key)size=1+.12*bounce
+     else opacity=.8
+     break
+    case 'Dynamic':
+     dx=(i%2?1:-1)*(1-u)*line.px*.35
+     size=.8+.2*u+.12*bounce;opacity=.32+.68*u;break
+    case 'Cinematic':
+     dy=(.5-p)*line.px*.22;break
+   }
+   g.save()
+   g.translate(x0+x+dx,y+line.px*.58+dy);g.scale(size,size)
+   g.globalAlpha=motionUnit(fade*exit*opacity*A.a*(c.op??1))
+   g.strokeStyle='#0009';g.lineWidth=line.px*.048;g.strokeText(text,0,0)
+   g.fillStyle=color;g.fillText(text,0,0)
+   g.restore()
+  }
+  y+=line.px*1.16
+ }
+ g.restore()
+}

@@ -104,7 +104,8 @@ function patchClip(p,c,settings){
   if(media&&['vol','nr','fadeIn','fadeOut','joinMs','gainDb'].includes(k))compatible('vol')
   if(v!==null&&['ain','aout'].includes(k))requireEdit(['fade','geser','naik','zoom','putar'].includes(v),'Animasi tidak dikenal')
   if(v!==null&&k==='flt')requireEdit(['hangat','sejuk','film','vivid','bw','pudar'].includes(v),'Filter tidak dikenal')
-  if(v!==null&&k==='ff')requireEdit(['biasa','anton','bebas','playfair','pacifico','mono'].includes(v),'Font tidak dikenal')
+  if(v!==null&&k==='col')requireEdit(typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v),'Warna tidak valid')
+  if(v!==null&&k==='ff')requireEdit(typeof v==='string'&&(['biasa','anton','bebas','playfair','pacifico','mono'].includes(v)||/^[A-Za-z0-9][A-Za-z0-9 +\-]{0,79}$/.test(v)),'Font tidak dikenal')
   if(media&&['rot','mask','zm','op','bl','adj','crop','ck','flt',...maskFields].includes(k))compatible(k)
   requireEdit(!c.keys?.[k],'Properti '+k+' memakai keyframe. Edit titik atau clear dahulu.')
   if(k==='adj'||k==='crop'){

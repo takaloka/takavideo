@@ -22,7 +22,7 @@ toggleProps.className='ev-ic';toggleProps.id='toggleProps';toggleProps.title='Pr
 toggleProps.innerHTML=$('bAdj').innerHTML
 rail.append(toggleProps)
 $('health').onclick=openProject
-const wideScreen=matchMedia('(min-width: 1100px)'),hasInspector=matchMedia('(min-width: 800px)')
+const wideScreen=matchMedia('(min-width: 1100px)'),hasInspector=matchMedia('(min-width: 640px)')
 const singleView=matchMedia('(max-width: 639px)')
 let dockVisible=wideScreen.matches,propsVisible=true,preferredPanel='properties',binSignature=''
 function panelState(wide,inspectorAvailable,mediaWanted,propsWanted,priority){

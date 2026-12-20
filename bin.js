@@ -26,6 +26,66 @@ function chooseOriginals(ids){
  picker.onchange=()=>restoreOriginals([...picker.files],targets)
  picker.click()
 }
+// The project already ships an instrumental: the AI can place it with
+// score:studio-lights-v1, but no human control ever reached it, so the Audio tab
+// showed nothing but an Impor button. fileDB() synthesises the file on any
+// machine, so this needs no download and no server round trip.
+const SCORE_KEY='studio-lights-v1'
+async function addScore(){
+ if(!ready||loading||rec||conflict)return say('Tunggu hingga editor siap.')
+ const had=Object.keys(mInfo).find(id=>mInfo[id].key===SCORE_KEY)
+ if(had){openBin();return say('Studio Lights sudah ada di panel Media.')}
+ loading=true
+ let failed=false
+ try{
+  const file=await fileDB(SCORE_KEY)
+  const id='m'+uid++
+  save()
+  mInfo[id]={kind:'aud',dur:8,name:'Studio Lights',key:SCORE_KEY,size:file.size}
+  localFiles[SCORE_KEY]=file
+  const el=await loadFile(id,file,'aud')
+  upload(id,file,'aud',el.duration||8,true)
+  mInfo[id].name='Studio Lights'
+ }catch{failed=true}
+ finally{loading=false;organize();draw();render();renderLibrary();sync()}
+ if(failed)return say('Studio Lights gagal dimuat.')
+ openBin()
+ say('Studio Lights siap di panel Media.')
+}
+let pendingRemoval=null
+// Nothing could remove an inventory entry before, so project.media only ever
+// grew and the server-side sample collector had no orphans to reclaim.
+function removeMedia(row){
+ if(!ready||loading||rec||conflict)return say('Tunggu hingga editor siap.')
+ const ids=new Set(row.ids)
+ // Extracted audio points back at its source and never gets a tile of its own.
+ for(const [id,m] of Object.entries(mInfo))if(m.from&&ids.has(m.from))ids.add(id)
+ const doomed=S.clips.filter(c=>c.type==='media'&&ids.has(c.src))
+ const run=()=>{
+  setPlay(false);save()
+  if(doomed.length){
+   const gone=new Set(doomed.map(c=>c.id))
+   S.clips=S.clips.filter(c=>!gone.has(c.id))
+   if(gone.has(sel))sel=null
+   grp.clear()
+  }
+  const keys=new Set()
+  for(const id of ids){const key=releaseMedia(id);if(key)keys.add(key)}
+  // Duplicate imports share a key, so only reclaim the stored copy once nothing
+  // points at it. localFiles keeps the bytes for the rest of the session so an
+  // undo can re-attach; a reload is what makes the removal final.
+  const live=new Set(Object.values(mInfo).map(m=>m.key))
+  for(const key of keys)if(!live.has(key))dropFile(key).catch(()=>{})
+  organize();draw();render();upd();insp();renderLibrary();sync()
+  say(doomed.length?'Media dan '+doomed.length+' klip dihapus.':'Media dihapus.')
+ }
+ if(!doomed.length)return run()
+ pendingRemoval=run
+ $('binConfirmText').textContent='"'+row.m.name+'" dipakai '+doomed.length+' klip. Hapus media beserta klipnya?'
+ $('binConfirm').showModal()
+}
+$('binConfirmGo').onclick=()=>{const go=pendingRemoval;$('binConfirm').close();go?.()}
+$('binConfirm').onclose=()=>{pendingRemoval=null}
 function mediaGroups(){
  const groups=new Map()
  for(const [id,m] of Object.entries(mInfo)){
@@ -65,6 +125,7 @@ function openBin(){
 }
 function renderLibrary(){
  const rows=libraryRows(),grid=$('binGrid')
+ if(assetKind==='Audio')updateAudioShelf(rows)
  const view=assetKind+'/'+assetFilter
  const priorScroll=grid.dataset.view===view?grid.scrollTop:0
  grid.dataset.view=view
@@ -94,7 +155,17 @@ function renderLibrary(){
    grp.clear();sel=clip.id;S.t=clip.start;draw();render();upd();insp()
    tl.scrollLeft=Math.max(0,S.t*S.pps-32)
   }
-  grid.append(b)
+  const cell=document.createElement('div')
+  cell.className='binCell'
+  const kill=document.createElement('button')
+  kill.type='button'
+  kill.className='binRemove'
+  kill.innerHTML=bDel.innerHTML
+  kill.title='Hapus '+m.name+' dari media'
+  kill.setAttribute('aria-label',kill.title)
+  kill.onclick=e=>{e.stopPropagation();removeMedia(row)}
+  cell.append(b,kill)
+  grid.append(cell)
  }
  grid.scrollTop=priorScroll
 }

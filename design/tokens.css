@@ -41,6 +41,7 @@
   --clip-height: 36px; /* Tinggi klip di dalam jalur. */
   --menu-row: var(--icon-button); /* Tinggi minimum baris menu popover. */
   --swatch: 14px; /* Bulatan pilihan warna teks. */
+  --target-min: 24px; /* Area tekan minimum WCAG 2.2; visual boleh lebih kecil. */
   --separator: 14px; /* Tinggi garis pemisah vertikal di toolbar. */
   --icon-stroke: 1.7; /* Tebal garis setiap ikon, di semua ukuran. */
   --hairline: 1px; /* Tepi panel, pemisah, playhead. */
@@ -50,7 +51,7 @@
   --panel-tab: 500 11px/15px var(--font-sans);
   --panel-label: 400 11px/15px var(--font-sans);
   --panel-number: 500 11px/15px var(--font-sans);
-  --panel-field-height: 22px;
+  --panel-field-height: 24px;
   --panel-header: 33px;
   --panel-row: 32px;
   --asset-inset: var(--space-5);

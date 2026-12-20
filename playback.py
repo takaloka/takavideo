@@ -1,8 +1,9 @@
+from patch import Src
 def apply(s):
+ s=Src(s)
  def span(a,b,repl):
   nonlocal s
-  i=s.index(a);j=s.index(b,i)
-  s=s[:i]+repl+s[j:]
+  s=s.splice(a,b,repl)
  span(' fillTr();draw();render();if(trC.tr)', '/* ---------- stage 1',""" fillTr();draw();
  if(trC.tr){const e=trC.start+trC.dur,d=trC.tr.d;previewRange(e-d/2-.15,e+d/2+.15)}
  else{setPlay(false);render()}});
@@ -11,7 +12,9 @@ def apply(s):
  span('function fillAni(){','function fillCrop(){',open('compactAnimation.js').read())
  span('function render(){',' if(!S.clips.length){oc.',open('playback.js').read())
  span(' // video sync',' // compose with effects','')
- span(' for(const c of S.clips){if(!c.tr',' let filt=[]','')
+ # The effect compositing moved into composeFx() so the library tiles can render
+ # through the same code; the span now ends at the call that replaced it.
+ span(' for(const c of S.clips){if(!c.tr',' composeFx(ctx,cv,off','')
  span('  const k=1-Math.abs(f.p-.5)*2;', ' ctx.save();ctx.fillStyle=', ' }\n')
  span("  if(f.n==='Flash'", "  if(f.n==='Cahaya bocor'",'')
  s=s.replace('oc.globalAlpha=op;', 'oc.globalAlpha*=op;').replace('a.start<c.start+c.dur&&c.start<a.start+a.dur','a.start<c.start+c.dur+.95&&c.start<a.start+a.dur+.95')

@@ -1,16 +1,39 @@
 const mInfo={},localFiles={},players=new Map()
 let revision='0',baseline='',ready=false,updating=false,conflict=false,queue=Promise.resolve(),pending=0,loading=false
 const status=t=>{const el=$('status');if(el.textContent!==t){el.title=el.textContent=t;if(conflict)say('Konflik versi. Buka + lalu Proyek.')}}
-function snapshot(){return JSON.stringify({clips:S.clips,tracks:S.tracks,markers:S.markers,ar:S.ar||'16:9'})}
+// The inventory belongs in the snapshot: undoing a media removal has to bring
+// the entry back with its clips, or the restored timeline references media that
+// no longer exists and the project stops being saveable.
+function snapshot(){return JSON.stringify({clips:S.clips,tracks:S.tracks,markers:S.markers,ar:S.ar||'16:9',media:mInfo})}
 function project(){return JSON.stringify({...JSON.parse(snapshot()),media:mInfo})}
-function apply(p){
+// prune reconciles the media inventory against p. Only time travel asks for it:
+// a remote project can legitimately lag behind a local import, so pruning there
+// would discard media the server has not stored yet.
+function apply(p,prune){
  if(playing)setPlay(false)
  sel=null;grp.clear();showMenu(false)
+ if(prune&&p.media){
+  for(const id of Object.keys(mInfo))if(!p.media[id])releaseMedia(id)
+  for(const [id,m] of Object.entries(p.media))mInfo[id]=m
+  // Undoing a removal within the session can re-attach from the file still held
+  // in memory. After a reload only the stored copy remains, and that one is gone.
+  for(const [id,m] of Object.entries(p.media))if(!media[id]&&localFiles[m.key])loadFile(id,localFiles[m.key],m.kind).then(()=>{draw();render()},()=>{})
+ }
  Object.assign(S,{clips:p.clips,tracks:p.tracks,markers:p.markers})
  uid=Math.max(uid,...[...S.clips.map(c=>c.id),...Object.keys(mInfo)].map(id=>Number(id.slice(1))+1))
  organize();S.t=Math.min(S.t,Math.max(0,total()-.001));setAR(p.ar);draw();render()
 }
-function travel(a,b){if(a.length&&!loading){b.push(snapshot());apply(JSON.parse(a.pop()))}}
+function travel(a,b){if(a.length&&!loading){b.push(snapshot());apply(JSON.parse(a.pop()),true)}}
+// Release the runtime handles for one entry. Whether the stored original goes
+// too is the caller's call: time travel keeps it, an explicit removal reclaims it.
+function releaseMedia(id){
+ const m=media[id]
+ if(m){m.el?.pause?.();URL.revokeObjectURL(m.url);delete media[id]}
+ for(const [k,copy] of players)if(k.endsWith('-'+id)){copy.el?.pause?.();players.delete(k)}
+ const key=mInfo[id]?.key
+ delete mInfo[id]
+ return key
+}
 function doUndo(){travel(undo,redo)}
 function doRedo(){travel(redo,undo)}
 function download(blob,name){const a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(blob);document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
@@ -18,6 +41,13 @@ const cache=new Promise(resolve=>{try{let r=indexedDB.open('takaloka-media',1);r
 async function fileDB(key,file){
  if(!file&&key==='studio-lights-v1')return new File([studioLights()],'Studio Lights.wav',{type:'audio/wav'})
  let db=await cache;if(!db)throw Error('Penyimpanan browser tidak tersedia');return new Promise((ok,no)=>{let tx=db.transaction('files',file?'readwrite':'readonly'),s=tx.objectStore('files'),r=file?s.put(file,key):s.get(key);tx.oncomplete=()=>ok(r.result);tx.onabort=tx.onerror=()=>no(Error('Penyimpanan lokal penuh'))})}
+// Removing a media entry has to release its cached original too, otherwise the
+// bytes outlive every reference to them.
+async function dropFile(key){
+ const db=await cache
+ if(!db)return
+ return new Promise(ok=>{const tx=db.transaction('files','readwrite');tx.objectStore('files').delete(key);tx.oncomplete=tx.onabort=tx.onerror=()=>ok()})
+}
 let retryAt=0, failures=0, lastPoll=0,bridgeError='',syncError=''
 async function requestJSON(path,options){
  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),20000)
@@ -142,7 +172,7 @@ async function restoreOriginals(files,targets){
 }
 async function addFiles(files,ov=false){
  if(!ready||loading||rec||conflict)return say('Tunggu hingga editor siap.')
- loading=true;setPlay(false);let start=total(),audio=0,first=true,failed=[],skipped=0
+ loading=true;setPlay(false);let first=true,failed=[],added=0,relinked=0
  try{for(let f of Array.from(files)){
  let kind=({'image':'img','video':'vid','audio':'aud'})[f.type.split('/')[0]]
  if(!kind||ov&&kind==='aud'){failed.push(f.name);continue}
@@ -153,19 +183,26 @@ async function addFiles(files,ov=false){
  for(const k of matches.length?matches:[id]){
   if(media[k])continue
   const el=await loadFile(k,f,kind)
+  // Snapshot before the inventory changes, so undo takes the import back.
+  if(first){save();first=false}
   upload(k,f,kind,kind==='img'?0:el.duration,!!old)
   if(old)for(let j in mInfo)if(mInfo[j].from===k&&!media[j])await loadFile(j,f,'aud')
  }
- if(!ov&&old&&S.clips.some(c=>matches.includes(c.src))){skipped++;continue}
- const el=media[id].el,dur=kind==='img'?4:el.duration
- if(ov){addOv({type:'media',src:id,name:f.name},dur,el,kind);continue}
- if(first){save();first=false;S.t=kind==='aud'?audio:start}
- let t=kind==='aud'?audio:start,c=mk({type:'media',src:id,name:f.name,start:t,dur})
- c.track=freeTrack(t,dur,[],kindOf(c));S.clips.push(c);sel=c.id
- if(kind==='aud')audio+=dur;else start+=dur
- draw();render()
+ if(old)relinked++;else added++
+ // An import fills the library and stops there. Placing a clip is what the
+ // panel's "Tambahkan" and "Semua" are for, and appending here left both of
+ // them unreachable: no import could ever leave a media entry unused.
+ if(ov){const el=media[id].el;addOv({type:'media',src:id,name:f.name},kind==='img'?4:el.duration,el,kind)}
  }catch{failed.push(f.name)}
- }}finally{loading=false;organize();if(!first)fitClips();else draw();render();sync();if(!failed.length&&!ov&&(!first||skipped))say(mediaGroups().length+' media · '+S.clips.filter(c=>c.type==='media').length+' klip');if(failed.length)say(failed.length+' file gagal diimpor.')}
+ }}finally{
+ loading=false;organize();draw();render();renderLibrary();sync()
+ // Import has no visible result on the timeline any more, so show where the
+ // media landed instead of leaving the click looking like it did nothing.
+ if(!ov&&(added||relinked))openBin()
+ if(failed.length)say(failed.length+' file gagal diimpor.')
+ else if(!ov&&added)say(added+' media siap di panel Media.')
+ else if(!ov&&relinked)say(relinked+' media terhubung kembali.')
+ }
 }
 async function receive(p,initial){
  validate(p);loading=true

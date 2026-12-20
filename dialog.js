@@ -23,7 +23,38 @@ function speechHints(rows){
  }
  return out
 }
-function speechEdit(p,ranges,subtitles){
+function motionStyles(){
+ return ['Editorial','Punch','Keynote','Highlight','Minimal','Impact','Dynamic','Cinematic']
+}
+function motionFocus(words){
+ let best=0,score=-1
+ words.forEach((word,i)=>{
+  const value=/\d/.test(word)?30:/^(yang|dan|untuk|dari|dengan|atau|adalah|itu|ini|kita|saya|the|and|for)$/i.test(word)?0:word.replace(/[^\p{L}]/gu,'').length
+  if(value>score){score=value;best=i}
+ })
+ return best
+}
+function styleCaption(c,index,accent,options){
+ const words=c.name.trim().split(/\s+/)
+ const auto=/\d/.test(c.name)?'Impact':/[!]$/.test(c.name)?'Punch':/[?]$/.test(c.name)?'Keynote':
+  words.length>=5?'Highlight':c.dur>2?'Cinematic':['Editorial','Minimal','Dynamic','Punch'][index%4]
+ c.motion=accent?.style||(options.style==='auto'?auto:options.style)
+ c.focusWord=accent?.focus??motionFocus(words)
+ c.camera=accent?.camera??options.camera??false
+ c.y=.72;c.sz=.092
+}
+function speechEdit(p,ranges,subtitles,motion){
+ const accents=new Map()
+ if(motion!=null){
+  check(subtitles&&(motion.style==='auto'||motionStyles().includes(motion.style)))
+  check(motion.camera===undefined||typeof motion.camera==='boolean')
+  check(motion.accents===undefined||Array.isArray(motion.accents)&&motion.accents.length<=3000)
+  for(const a of motion.accents||[]){
+   check(!ranges.length&&Number.isInteger(a.word)&&a.word>=0&&!accents.has(a.word)&&motionStyles().includes(a.style))
+   check(a.camera===undefined||typeof a.camera==='boolean')
+   accents.set(a.word,a)
+  }
+ }
  const cuts=[]
  for(let [a,b] of ranges.sort((x,y)=>x[0]-y[0])){
   check(Number.isFinite(a)&&Number.isFinite(b)&&a>=0&&b>a)
@@ -52,16 +83,31 @@ function speechEdit(p,ranges,subtitles){
  if(!clips.some(c=>c.type==='media'))throw Error('Sisakan sebagian media.')
  const result={...p,clips,markers:p.markers.filter(m=>!cuts.some(([a,b])=>m.t>=a&&m.t<b)).map(m=>({...m,t:shift(m.t)})),tracks:p.tracks.slice()}
  if(subtitles){
-  let group,track=result.tracks.length
-  for(let r of speechRows(result)){
+  const free=result.tracks.findIndex((t,i)=>t.k==='text'&&!clips.some(c=>c.track===i))
+  const track=free<0?result.tracks.length:free
+  let group,index=0
+  const finish=()=>{if(group&&motion)styleCaption(group.c,index++,group.accent,motion)}
+  for(const [i,r] of speechRows(result).entries()){
    if(group&&group.id!==r.id&&r.start<group.end-.04)throw Error('Pilih satu jalur suara untuk subtitle.')
-   if(!group||group.id!==r.id||r.start-group.end>.48||group.c.name.length+r.text.length>25||r.end-group.c.start>2.8||/[.!?]$/.test(group.c.name)){
+   const full=group&&(motion?group.c.name.length+r.text.length>41||group.c.wordTimes.length>=6:group.c.name.length+r.text.length>25)
+   if(!group||group.id!==r.id||r.start-group.end>.48||full||r.end-group.c.start>2.8||/[.!?]$/.test(group.c.name)){
+    finish()
     const c={type:'text',name:r.text,id:'c'+(++seq),track,in:0,start:r.start,dur:r.end-r.start,autoCaption:true,x:.5,y:.81,col:'#ffffff',sz:.057}
     clips.push(c);group={id:r.id,end:r.end,c}
    }else{group.c.name+=' '+r.text;group.end=r.end;group.c.dur=r.end-group.c.start}
+   if(motion){
+    const times=group.c.wordTimes??=[]
+    if(accents.has(i)){
+     check(!group.accent)
+     group.accent={...accents.get(i),focus:times.length};accents.delete(i)
+    }
+    const words=r.text.trim().split(/\s+/)
+    for(let j=0;j<words.length;j++)times.push(r.start-group.c.start+(r.end-r.start)*j/words.length)
+   }
   }
   if(!group)throw Error('Belum ada dialog.')
-  result.tracks.push({k:'text',m:false})
+  finish();check(!accents.size)
+  if(free<0)result.tracks.push({k:'text',m:false})
  }
  return validate(result)
 }

@@ -4,7 +4,7 @@ inspector.prepend(propertyView)
 const assetView=document.createElement('div')
 assetView.id='assetView'
 libraryPanel.prepend(assetView)
-let assetKind='Media',assetFilter='Semua',propertyKind='',propertySub='',propertyKey='',lastType='',transitionId=null
+let assetKind='Media',assetFilter='Semua',propertyKind='',propertySub='',propertyKey='',lastType='',transitionId=null,forcePropertyPaint=false
 const foldedGroups=new Map()
 const noiseStrength=new WeakMap()
 function elementAt(parent,tag,cls='',label=''){
@@ -23,6 +23,88 @@ function tabsAt(parent,labels,value,onPick,sub=false){
   b.setAttribute('aria-pressed',String(value===label))
  }
 }
+const textPresets=[
+ {"name":"Judul","ff":"anton","sz":0.16,"col":"#ffffff","y":0.54},
+ {"name":"Sorotan","ff":"bebas","sz":0.14,"col":"#ffd65c","y":0.54},
+ {"name":"Kutipan","ff":"playfair","sz":0.10,"col":"#ffead1","y":0.48},
+ {"name":"Catatan","ff":"pacifico","sz":0.09,"col":"#ffbbca","y":0.68},
+ {"name":"Lokasi","ff":"mono","sz":0.07,"col":"#9fe5da","y":0.18},
+ {"name":"Nama","ff":"biasa","sz":0.08,"col":"#ffffff","y":0.82}
+]
+function filterAudioRows(rows,category,query){
+ if(category==='Musik')return []
+ const term=query.trim().toLowerCase()
+ return rows.filter(r=>(category!=='Terpakai'||r.clip)&&r.m.name.toLowerCase().includes(term))
+}
+function updateAudioShelf(rows){
+ const query=$('audioSearch').value.trim().toLowerCase()
+ const score=$('audioShelf').querySelector('.trackRow')
+ score.hidden=assetFilter!=='Musik'||!score.textContent.toLowerCase().includes(query)
+ $('audioHeading').textContent=assetFilter
+ for(const b of $('audioCategories').children)b.setAttribute('aria-pressed',String(b.textContent===assetFilter))
+ const empty=$('audioEmpty')
+ empty.hidden=!!rows.length||!score.hidden
+ empty.textContent=query?'Audio tidak ditemukan.':assetFilter==='Terpakai'?'Belum ada audio di timeline.':'Impor audio untuk mengisi koleksi.'
+}
+function motionPanel(content){
+ const box=elementAt(content,'div','motionOptions')
+ const label=elementAt(box,'label','','Gaya per frasa')
+ const select=elementAt(label,'select')
+ select.add(new Option('Pilih otomatis','auto'))
+ for(const style of motionStyles())select.add(new Option(style,style))
+ const zoom=elementAt(box,'label','','Zoom kamera ')
+ const camera=elementAt(zoom,'input')
+ camera.type='checkbox';camera.checked=true
+ const actions=elementAt(box,'div','actionList')
+ panelButton(actions,'Buka transkripsi',openSpeech)
+ const button=panelButton(actions,'Buat dari transkrip',()=>{
+  if(conflict||speechJob)return say('Tunggu hingga editor siap.')
+  const p=JSON.parse(project())
+  if(!speechRows(p).length){openSpeech();return}
+  if(p.clips.some(c=>c.autoCaption)&&button.textContent!=='Ganti subtitle otomatis'){
+   button.textContent='Ganti subtitle otomatis'
+   return
+  }
+  try{
+   const next=speechEdit(p,[],true,{style:select.value,camera:camera.checked})
+   save();apply(next);sync()
+   button.textContent='Buat dari transkrip'
+   const captions=next.clips.filter(c=>c.autoCaption)
+   returnToPreview()
+   previewRange(captions[0].start,captions.at(-1).start+captions.at(-1).dur)
+  }catch(e){say(e.message)}
+ })
+ return box
+}
+function motionTile(grid,motion){
+ const preset={type:'text',name:'yang paling penting itu konsisten',motion,focusWord:2,sz:.092,y:.72}
+ const tile=panelButton(grid,'',()=>{returnToPreview();add({...preset},3,[1,0])})
+ tile.className='fxTile motionTile';tile.title=motion
+ const canvas=elementAt(elementAt(tile,'span','still'),'canvas')
+ canvas.width=360;canvas.height=225
+ elementAt(tile,'span','filename',motion)
+ const g=canvas.getContext('2d'),demo={...preset,x:.5,y:.5,dur:2,sz:.31}
+ function paint(t){
+  g.fillStyle='#202126';g.fillRect(0,0,360,225)
+  paintKinetic(g,demo,kineticLayout(g,demo,360,225,true),t)
+ }
+ let frame=0
+ const reset=()=>{cancelAnimationFrame(frame);frame=0;paint(motion==='Highlight'?1.08:1.7)}
+ const play=()=>{
+  if(stillMotion.matches||frame)return
+  const start=performance.now()
+  function tick(now){
+   if(!tile.isConnected||!tile.getClientRects().length){reset();return}
+   paint(((now-start)/1000)%2)
+   frame=requestAnimationFrame(tick)
+  }
+  frame=requestAnimationFrame(tick)
+ }
+ tile.onpointerenter=tile.onfocus=play
+ tile.onpointerleave=tile.onblur=reset
+ reset()
+ Promise.all(motionFonts(demo).map(key=>faceReady(textFont(key)))).then(()=>{if(tile.isConnected&&!frame)reset()})
+}
 function showAssets(){
  assetView.replaceChildren()
  tabsAt(assetView,['Media','Audio','Teks','Efek','Transisi','Subtitle'],assetKind,k=>{
@@ -31,19 +113,199 @@ function showAssets(){
  const files=['Media','Audio'].includes(assetKind)
  libraryPanel.classList.toggle('assetActions',!files)
  if(assetKind==='Media')tabsAt(assetView,['Semua',...Object.keys(libraryTypes).filter(k=>k!=='Audio')],assetFilter,k=>{assetFilter=k;showAssets();renderLibrary()},true)
+ const shelf=$('audioShelf'),categories=$('audioCategories'),audio=assetKind==='Audio'
+ libraryPanel.classList.toggle('audioMode',audio)
+ shelf.hidden=categories.hidden=!audio
+ if(audio&&assetFilter==='Semua'){
+  assetFilter='Musik'
+  $('audioSearch').value=''
+ }
+ if(audio&&!categories.childElementCount){
+  for(const label of ['Milik saya','Musik','Terpakai'])panelButton(categories,label,()=>{
+   assetFilter=label;$('audioSearch').value='';renderLibrary()
+  })
+  $('audioSearch').oninput=()=>renderLibrary()
+  const row=elementAt(shelf,'button','trackRow')
+  row.type='button'
+  const text=elementAt(row,'span','trackText')
+  elementAt(text,'span','trackName','Studio Lights')
+  elementAt(text,'span','trackMeta','120 BPM · 00:08')
+  elementAt(row,'span','trackAdd','+').setAttribute('aria-hidden','true')
+  row.title='Tambahkan Studio Lights ke Media'
+  row.onclick=()=>{if(!rec&&!loading&&ready)addScore()}
+ }
  if(files)return
- const actions=elementAt(assetView,'div','actionList')
- if(assetKind==='Teks')panelButton(actions,'Tambah teks',()=>{returnToPreview();menu.querySelector('[data-tx]').click()})
- if(assetKind==='Subtitle')panelButton(actions,'Transkripsi dan impor SRT / VTT',openSpeech)
+ if(assetKind==='Subtitle'){
+  const actions=elementAt(assetView,'div','actionList')
+  const button=panelButton(actions,'Buat subtitle',()=>createSubtitles(button))
+  return
+ }
+ const split=elementAt(assetView,'div','assetSplit')
+ const rail=elementAt(split,'div','assetRail')
+ rail.setAttribute('role','group')
+ rail.setAttribute('aria-label','Kategori '+assetKind)
+ const content=elementAt(split,'div','assetResults')
+ const search=elementAt(content,'input','assetSearch')
+ search.type='search';search.placeholder='Cari '+assetKind.toLowerCase()
+ search.setAttribute('aria-label',search.placeholder)
+ const grid=elementAt(content,'div','fxGrid')
+ const empty=elementAt(content,'span','assetEmpty','Tidak ada hasil.')
+ empty.setAttribute('role','status')
+ const isText=assetKind==='Teks'
+ const groups=isText?{Gerak:motionStyles(),...assetGroups.Teks}:assetGroups[assetKind]
+ const auto=isText?motionPanel(content):null
+ let category=isText?'Gerak':'Semua'
+ function filterTiles(){
+  const term=search.value.trim().toLowerCase()
+  for(const b of rail.querySelectorAll('[aria-pressed]'))b.setAttribute('aria-pressed',String(b.textContent===category))
+  const automatic=category==='Otomatis'
+  if(auto)auto.hidden=!automatic
+  search.hidden=grid.hidden=automatic
+  let count=0
+  for(const tile of grid.children){
+   tile.hidden=!!(groups[category]&&!groups[category].includes(tile.title))||!tile.textContent.toLowerCase().includes(term)
+   if(!tile.hidden)count++
+  }
+  empty.hidden=automatic||count>0
+  content.scrollTop=0
+ }
+ search.oninput=filterTiles
+ if(assetKind==='Teks'){
+  const addText=panelButton(rail,'+ Teks',()=>{returnToPreview();menu.querySelector('[data-tx]').click()})
+  addText.setAttribute('aria-label','Tambah teks')
+  for(const style of motionStyles())motionTile(grid,style)
+  for(const preset of textPresets){
+   const face=textFont(preset.ff)
+   const tile=panelButton(grid,'',()=>{returnToPreview();add({type:'text',...preset},4,[1,0])})
+   tile.className='fxTile'
+   tile.title=preset.name
+   const sample=elementAt(tile,'span','still textSample',preset.name)
+   Object.assign(sample.style,{fontFamily:face.f,fontWeight:face.w,color:preset.col,fontSize:`${preset.sz*100+5}px`})
+   elementAt(tile,'span','filename',face.n)
+   faceReady(face)
+  }
+ }
  if(assetKind==='Efek'||assetKind==='Transisi'){
   const fx=assetKind==='Efek'
-  for(const b of menu.querySelectorAll(fx?'[data-fx]':'[data-tr]'))panelButton(actions,b.textContent,()=>{returnToPreview();b.click()})
+  for(const b of menu.querySelectorAll(fx?'[data-fx]':'[data-tr]'))fxTile(grid,b.textContent,fx,()=>{returnToPreview();b.click()})
+  paintFxTiles()
  }
+ for(const label of [...(isText?['Otomatis']:[]),'Semua',...Object.keys(groups)]){
+  const b=panelButton(rail,label,()=>{category=label;search.value='';filterTiles()})
+  b.setAttribute('aria-pressed','false')
+ }
+ filterTiles()
+}
+// A name alone says nothing about what an effect does; the only way to find out
+// was to apply it and undo. Each tile previews the real thing, through the same
+// composeFx() the canvas uses, so a new effect gets a preview for free.
+// Transitions peak at the midpoint, where Dip hitam is solid black and Flash is
+// solid white: tiles that say nothing. A quarter in, both shots are still on
+// screen and the move reads.
+const FX_W=240,FX_H=150,FX_CYCLE=1.2,FX_STILL=.5,TR_STILL=.25
+const stillMotion=matchMedia('(prefers-reduced-motion: reduce)')
+let fxFrame=0,fxPlaying=null,fxStart=0,fxSource=null,fxShotB=null,fxStage=null
+// Rebuilding both stand-in shots at project resolution on every animation frame
+// is pure waste: they only change when the panel is reopened or the canvas is
+// resized, so build them once and reuse.
+let fxDirty=true,fxStamp=0
+// Several effects are written in absolute pixels — Retro Shake's scanlines and
+// HUD, Diamond's sparkles, Glitch's slice offsets. Composed straight into a
+// 240px tile they come out many times too large, so the tile stops describing
+// what the effect does. Compose at the project's own size, then scale down.
+function fxStageFor(w,h){
+ if(!fxStage)fxStage=document.createElement('canvas')
+ if(fxStage.width!==w||fxStage.height!==h){fxStage.width=w;fxStage.height=h}
+ return fxStage
+}
+function fxFrameFor(w,h){
+ if(!fxSource)fxSource=document.createElement('canvas')
+ if(!fxDirty&&fxSource.width===w&&fxSource.height===h)return fxSource
+ fxDirty=false
+ fxSource.width=w;fxSource.height=h
+ const g=fxSource.getContext('2d')
+ // off holds the composite before effects. With nothing on the timeline it only
+ // holds the empty-state notice, which previews almost nothing, so stand in a
+ // frame that has the contrast and colour an effect needs to be legible.
+ if(S.clips.some(c=>S.t>=c.start&&S.t<c.start+c.dur&&(c.type==='gen'||isVis(c)))&&off.width&&off.height){
+  const s=Math.max(w/off.width,h/off.height),dw=off.width*s,dh=off.height*s
+  g.drawImage(off,(w-dw)/2,(h-dh)/2,dw,dh)
+  return fxSource
+ }
+ const sky=g.createLinearGradient(0,0,0,h)
+ sky.addColorStop(0,'#2b3f6b');sky.addColorStop(.55,'#7c5a86');sky.addColorStop(1,'#d98f5a')
+ g.fillStyle=sky;g.fillRect(0,0,w,h)
+ g.fillStyle='#ffd79a';g.beginPath();g.arc(w*.7,h*.38,h*.14,0,7);g.fill()
+ g.fillStyle='#1b2033';g.beginPath();g.moveTo(0,h)
+ g.lineTo(w*.22,h*.55);g.lineTo(w*.43,h*.82);g.lineTo(w*.63,h*.46);g.lineTo(w,h*.78);g.lineTo(w,h)
+ g.closePath();g.fill()
+ return fxSource
+}
+// A transition needs two shots to say anything. The second is the first turned
+// into a plainly different one, so a wipe reads as a wipe whatever is loaded.
+function fxSecondShot(a,w,h){
+ if(!fxShotB)fxShotB=document.createElement('canvas')
+ if(fxShotB.width===w&&fxShotB.height===h&&fxShotB.dataset.of===String(a.width)+'x'+a.height+':'+fxStamp)return fxShotB
+ fxShotB.width=w;fxShotB.height=h
+ fxShotB.dataset.of=String(a.width)+'x'+a.height+':'+fxStamp
+ const g=fxShotB.getContext('2d')
+ g.setTransform(-1,0,0,1,w,0)
+ g.filter='hue-rotate(150deg) saturate(1.3) brightness(1.1)'
+ g.drawImage(a,0,0)
+ return fxShotB
+}
+function paintFxTile(canvas,phase){
+ const name=canvas.dataset.fx
+ const stage=fxStageFor(W,H),s=stage.getContext('2d')
+ s.setTransform(1,0,0,1,0,0);s.filter='none';s.globalAlpha=1
+ const a=fxFrameFor(W,H)
+ if(canvas.dataset.kind==='tr'){
+  const b=fxSecondShot(a,W,H)
+  s.fillStyle='#000';s.fillRect(0,0,W,H)
+  const under=()=>s.drawImage(a,0,0),over=()=>s.drawImage(b,0,0)
+  composeTransition(s,W,H,name,phase,under,over,phase<.5?under:over)
+ }else composeFx(s,stage,a,W,H,[{n:name,p:phase,lt:phase*FX_CYCLE}],phase*FX_CYCLE)
+ // Match the project's aspect so a 9:16 project is not squeezed into the tile.
+ const want=Math.max(1,Math.round(canvas.width*H/W))
+ if(canvas.height!==want)canvas.height=want
+ const g=canvas.getContext('2d')
+ g.setTransform(1,0,0,1,0,0);g.filter='none';g.globalAlpha=1
+ g.clearRect(0,0,canvas.width,canvas.height)
+ g.drawImage(stage,0,0,canvas.width,canvas.height)
+}
+const stillPhase=c=>c.dataset.kind==='tr'?TR_STILL:FX_STILL
+function paintFxTiles(){fxDirty=true;fxStamp++;for(const c of assetView.querySelectorAll('canvas[data-fx]'))paintFxTile(c,stillPhase(c))}
+function runFxTile(canvas){
+ if(!canvas){fxPlaying=null;cancelAnimationFrame(fxFrame);fxFrame=0;return}
+ fxPlaying=canvas;fxStart=performance.now()
+ if(fxFrame)return
+ const step=now=>{
+  if(!fxPlaying||!fxPlaying.isConnected){fxFrame=0;fxPlaying=null;return}
+  paintFxTile(fxPlaying,(now-fxStart)%(FX_CYCLE*1000)/(FX_CYCLE*1000))
+  fxFrame=requestAnimationFrame(step)
+ }
+ fxFrame=requestAnimationFrame(step)
+}
+function fxTile(grid,name,isEffect,action){
+ const cell=elementAt(grid,'button','fxTile')
+ cell.type='button'
+ cell.title=name
+ const still=elementAt(cell,'span','still')
+ const canvas=elementAt(still,'canvas')
+ canvas.width=FX_W;canvas.height=FX_H;canvas.dataset.fx=name;canvas.dataset.kind=isEffect?'fx':'tr'
+ elementAt(cell,'span','filename',name)
+ cell.onclick=()=>{if(!rec&&!loading&&ready)action()}
+ const enter=()=>{if(!stillMotion.matches)runFxTile(canvas)}
+ const leave=()=>{if(fxPlaying===canvas){runFxTile(null);paintFxTile(canvas,stillPhase(canvas))}}
+ cell.onpointerenter=enter;cell.onfocus=enter
+ cell.onpointerleave=leave;cell.onblur=leave
+ return cell
 }
 function libraryRows(){
  const rows=mediaGroups()
  const type=currentLibraryType()
- return type?rows.filter(({m})=>m.kind===type.kind):rows
+ const filtered=type?rows.filter(({m})=>m.kind===type.kind):rows
+ return assetKind==='Audio'?filterAudioRows(filtered,assetFilter,$('audioSearch').value):filtered
 }
 function paintProperties(){
  if(!hasInspector.matches)return
@@ -58,11 +320,14 @@ function paintProperties(){
  const sub=propertySub
  const key=JSON.stringify([type,tab,sub,c,tab==='Warna'&&gradeRefs(c).map(x=>[x.id,x.start,x.name]),!!media[c?.src],m?.kind==="vid"&&hasExt(c),!c&&[S.ar,total(),mediaGroups().length,S.clips.length,$('health').textContent]])
  if(propertyKey===key)return
- if(propertyView.contains(document.activeElement)&&document.activeElement.matches('input')&&propertyView.dataset.clip===c?.id)return
+ if(colorMenuOpen()&&propertyView.dataset.clip&&propertyView.dataset.clip!==(c?.id||''))closeColorMenu()
+ if(!forcePropertyPaint&&(colorMenuOpen()||propertyView.contains(document.activeElement)&&document.activeElement.matches('input'))&&propertyView.dataset.clip===c?.id)return
+ forcePropertyPaint=false
  propertyKey=key
  const scroll=propertyView.querySelector('.propertyBody')?.scrollTop||0
  propertyView.dataset.clip=c?.id||''
- propertyView.querySelectorAll('.studio-choice').forEach(row=>row.dispose())
+ propertyView.querySelectorAll('.studio-choice').forEach(row=>row.dispose?.())
+ document.querySelectorAll('#textFontMenu').forEach(node=>node.remove())
  propertyView.replaceChildren()
  function repaint(){propertyKey='';paintProperties()}
  function change(fn){if(rec||loading||!ready||cur()!==c)return;save();fn();draw();render();repaint()}
@@ -173,6 +438,87 @@ function paintProperties(){
  function choices(p,items,value,fn){
   const box=elementAt(p,'div','choices')
   for(const [k,label] of items){const b=panelButton(box,label,()=>{if(value!==k)change(()=>fn(k))});b.setAttribute('aria-pressed',String(k===value))}
+ }
+ function swatches(p,items,value,fn){
+  const row=elementAt(p,'div','swatchRow'),box=elementAt(row,'div','swatches')
+  box.setAttribute('role','group');box.setAttribute('aria-label','Warna teks')
+  for(const item of items){
+   const b=panelButton(box,'',()=>{if(value!==item.c)change(()=>fn(item.c))})
+   b.style.setProperty('--swatch-fill',item.c)
+   b.title=item.n;b.setAttribute('aria-label',item.n);b.setAttribute('aria-pressed',String(item.c===value))
+  }
+  return box
+ }
+ function textColor(p,value,fn){
+  const hex=colorHex(value)
+  const box=swatches(p,TC,hex,fn)
+  const custom=panelButton(box,'',()=>openColorMenu(custom,hex,k=>c.col=k))
+  custom.title='Warna sendiri';custom.setAttribute('aria-label','Warna sendiri')
+  custom.setAttribute('aria-haspopup','dialog');custom.setAttribute('aria-expanded','false');custom.setAttribute('aria-controls','textColorMenu')
+  paintCustomSwatch(custom,hex)
+ }
+ function fontPicker(parent,current,apply){
+  const host=elementAt(parent,'div','propertyPicker fontPicker')
+  const trigger=panelButton(host,'',()=>{})
+  trigger.type='button';trigger.className='studio-choice';trigger.id='textFontTrigger'
+  trigger.innerHTML='<span></span><span class="choice-value"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m4 8 8 8 8-8"/></svg>'
+  const face=textFont(current)
+  trigger.children[1].textContent=face.n
+  trigger.children[1].style.fontFamily=face.f
+  trigger.children[1].style.fontWeight=String(face.w)
+  trigger.setAttribute('aria-label','Jenis huruf '+face.n)
+  trigger.setAttribute('aria-haspopup','listbox');trigger.setAttribute('aria-expanded','false');trigger.setAttribute('aria-controls','textFontMenu')
+  const list=elementAt(host,'div','ev-pop studio-options fontMenu')
+  list.id='textFontMenu';list.hidden=true;list.setAttribute('role','listbox');list.setAttribute('aria-label','Jenis huruf')
+  const search=elementAt(list,'input','fontSearch');search.type='search';search.placeholder='Cari jenis huruf';search.setAttribute('aria-label','Cari jenis huruf');search.autocomplete='off';search.spellcheck=false
+  const cats=elementAt(list,'div','propertyPicker fontCats')
+  const catField=document.createElement('select')
+  catField.id='fontCatSelect'
+  for(const [key,label] of FONT_CATS)catField.add(new Option(label,key))
+  catField.value=fontCat
+  cats.append(catField)
+  const catTrigger=studioChoice(catField,'Kelompok huruf',cats)
+  catField.onchange=()=>{fontCat=catField.value;paint()}
+  const rows=elementAt(list,'div','fontRows')
+  const empty=elementAt(list,'p','fontEmpty','Tidak ada jenis huruf yang cocok.');empty.hidden=true
+  const lifecycle=new AbortController()
+  const hideCategory=()=>{if(catTrigger.getAttribute('aria-expanded')==='true')cats.querySelector('.studio-options')?.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))}
+  const close=(restore=false)=>{hideCategory();list.hidden=true;trigger.setAttribute('aria-expanded','false');if(restore)trigger.focus({preventScroll:true})}
+  const place=()=>{
+   if(list.hidden)return
+   const r=trigger.getBoundingClientRect(),gap=4
+   list.style.width=Math.max(r.width,220)+'px'
+   const below=innerHeight-r.bottom-gap*2,above=r.top-gap*2,up=below<220&&above>below
+   list.style.maxHeight=Math.max(160,up?above:below)+'px'
+   list.style.top=(up?Math.max(gap,r.top-gap-list.offsetHeight):r.bottom+gap)+'px'
+   list.style.left=Math.max(gap,Math.min(r.right-list.offsetWidth,innerWidth-list.offsetWidth-gap))+'px'
+  }
+  const paint=()=>{
+   if(catField.value!==fontCat){catField.value=fontCat;catTrigger.children[1].textContent=catField.selectedOptions[0].textContent;catTrigger.setAttribute('aria-label','Kelompok huruf '+catField.selectedOptions[0].textContent)}
+   paintFontButtons(rows,empty,face.k)
+   for(const b of rows.querySelectorAll('button')){b.setAttribute('role','option');b.onclick=()=>{const next=b.dataset.f;close();if(next!==face.k)change(()=>apply(next))}}
+   place()
+  }
+  const open=()=>{
+   if(!list.hidden){close(true);return}
+   search.value=fontQuery;list.hidden=false;trigger.setAttribute('aria-expanded','true');paint();search.focus({preventScroll:true})
+  }
+  trigger.onclick=open
+  trigger.dispose=()=>{close();fontWatch?.disconnect();lifecycle.abort()}
+  search.oninput=()=>{fontQuery=search.value;paint()}
+  search.onkeydown=e=>{
+   e.stopPropagation()
+   if(e.key==='Escape'){e.preventDefault();close(true)}
+   else if(e.key==='ArrowDown'){e.preventDefault();rows.querySelector('button')?.focus()}
+  }
+  list.addEventListener('pointerdown',e=>e.stopPropagation())
+  list.addEventListener('keydown',e=>{
+   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close(true)}
+  })
+  document.addEventListener('pointerdown',e=>{if(!list.hidden&&!host.contains(e.target)&&!list.contains(e.target))close()},{capture:true,signal:lifecycle.signal})
+  const scroller=host.closest('.propertyBody')
+  scroller?.addEventListener('scroll',place,{signal:lifecycle.signal})
+  window.addEventListener('resize',place,{signal:lifecycle.signal})
  }
  const action=(p,label,id)=>panelButton(p,label,()=>$(id).click())
  if(!c){
@@ -302,12 +648,34 @@ function paintProperties(){
  }else if(tab==='Teks'||tab==='Subtitle'){
   const p=group('Isi '+tab.toLowerCase()),input=elementAt(p,'input','copyField')
   input.value=c.name;input.maxLength=Math.max(60,c.name.length);input.setAttribute('aria-label','Isi teks')
-  input.onfocus=()=>save();input.oninput=()=>{if(cur()!==c)return;c.name=input.value||' ';draw();render()}
+  input.oninput=()=>{if(cur()!==c)return;editText(input,c);draw();render()}
   input.onkeydown=e=>{if(['Enter','Escape'].includes(e.key))input.blur()}
-  if(tab==='Teks'){
-   choices(group('Jenis huruf',['ff']),TF.map(f=>[f.k,f.n]),c.ff||'biasa',k=>c.ff=k)
-   choices(group('Warna',['col']),TC.map(t=>[t.c,t.n]),c.col||'#ffffff',k=>c.col=k)
-  }else panelButton(p,'Buka transkrip',openSpeech)
+  const motion=group('Efek teks')
+  dropdown(motion,'motionStyle','Gaya',[['','Tanpa efek'],...motionStyles().map(s=>[s,s])],c.motion||'',style=>{
+   if(style)c.motion=style
+   else{delete c.motion;delete c.camera}
+  })
+  if(c.motion){
+   const focus=panelButton(motion,'Tekankan kata pilihan',()=>{
+    const pos=input.selectionStart
+    const index=Math.max(0,(input.value.slice(0,pos+1).match(/\S+/g)||[]).length-1)
+    change(()=>{c.focusWord=index})
+   })
+   focus.title='Letakkan kursor di kata yang ingin ditekankan'
+   choices(motion,[[false,'Tanpa zoom'],[true,'Zoom kamera']],!!c.camera,v=>c.camera=v)
+  }
+  if(tab==='Subtitle')panelButton(p,'Buka transkrip',openSpeech)
+  if(tab==='Teks'||c.motion){
+   const font=textFont(c.motion?motionFonts(c)[0]:c.ff)
+   fontLoad(font)
+   const face=group('Jenis huruf',['ff'])
+   fontPicker(face,font.k,k=>c.ff=k)
+   textColor(group('Warna',['col']),c.col||'#ffffff',k=>c.col=k)
+   const place=group('Transformasi',['sz','x','y'])
+   range(place,'Ukuran',(c.sz??.08)*100,2,30,v=>c.sz=v/100,'%')
+   range(place,'Posisi X',(c.x??.5)*100,0,100,v=>c.x=v/100,'%')
+   range(place,'Posisi Y',(c.y??.88)*100,3,100,v=>c.y=v/100,'%')
+  }
  }else if(tab==='Efek'){
   const p=group('Efek visual');choices(p,FX.map(k=>[k,k]),c.name,k=>c.name=k);pair(p,'Durasi',fmt(c.dur))
  }else if(tab==='Transisi'){

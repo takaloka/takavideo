@@ -1,4 +1,6 @@
+from patch import Src
 def audio(s):
+ s=Src(s)
  s=s.replace('function setPlay(p){if(p&&!total())return;',open('mix.js').read()+'\n'+open('voice.js').read()+"""
 function setPlay(p){
  const request=++playRequest

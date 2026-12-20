@@ -90,7 +90,7 @@ dialog.ev-pop .studio-choice svg,#propertyView .studio-choice svg{width:var(--ca
 #propertyView .keyNav button:disabled{opacity:.25;cursor:default}
 #propertyView .keyNav button[aria-pressed=true] svg{fill:var(--clip);color:var(--clip)}
 #propertyView .keyNav button:enabled:hover{color:var(--ink)}
-#lay .keyMark{position:absolute;transform:translate(-50%,-50%);width:14px;height:16px;display:grid;place-items:center;background:none;padding:0;border:0;z-index:5;cursor:ew-resize;touch-action:none}
+#lay .keyMark{position:absolute;transform:translate(-50%,-50%);width:var(--target-min);height:var(--target-min);display:grid;place-items:center;background:none;padding:0;border:0;z-index:5;cursor:ew-resize;touch-action:none}
 #lay .keyMark::after{content:'';width:7px;height:7px;transform:rotate(45deg);background:var(--ink);box-shadow:0 0 0 1px #0008}
 #lay .keyMark.atKey::after{background:var(--clip);box-shadow:0 0 0 1px #111}
 #propertyView .keyNav button svg{width:var(--caret-size);height:var(--caret-size);flex:none}
@@ -109,6 +109,10 @@ dialog.ev-pop .studio-choice svg,#propertyView .studio-choice svg{width:var(--ca
 html:not([data-pointer-input]) #propertyView button[role=switch]:focus-visible::after{
  outline:var(--hairline) solid var(--ink);outline-offset:2px
 }
-html[data-pointer-input] :is(button,summary,a,select,input[type=range],[role=button]):focus{
+html[data-pointer-input] :is(button,summary,a,select,input[type=range],[role=button],.clip):focus{
  outline:none!important
 }
+.bar input[type=range],#zoom{height:var(--target-min);background:transparent}
+.bar input[type=range]::-webkit-slider-runnable-track,#zoom::-webkit-slider-runnable-track{height:2px;background:var(--border);border-radius:2px}
+.bar input[type=range]::-webkit-slider-thumb,#zoom::-webkit-slider-thumb{margin-top:-4px}
+.bar input[type=range]::-moz-range-track,#zoom::-moz-range-track{height:2px;background:var(--border);border:0;border-radius:2px}
