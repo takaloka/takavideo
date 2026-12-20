@@ -545,3 +545,20 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
  assert.ok(!readFileSync('bin.js','utf8').includes('showModal('))
  console.log('Independent and shared panel visibility checks passed')
 }
+{
+ const user='music-check',score='studio-lights-v1'
+ const wav=Function(readFileSync('score.js','utf8')+';return studioLights()')()
+ assert.equal(wav.length,705644)
+ assert.equal(new DataView(wav.buffer).getUint32(24,true),44100)
+ const p={ar:'9:16',tracks:[{k:'video',m:true},{k:'audio',m:false}],media:{m1:{name:'demo',key:'orig',kind:'vid',dur:9}},markers:[],clips:[]}
+ await req('/project',{project:p,revision:'0'},user)
+ const {revision}=await invoke('read_timeline',{},user)
+ const clips=[{id:'c1',type:'media',src:'m1',name:'demo',start:0,dur:8,track:0,vol:0},{id:'c2',type:'media',name:'Studio Lights',src:'m301',score,start:0,dur:8,track:1}]
+ const saved=await invoke('edit_timeline',{revision,clips},user)
+ const current=await invoke('read_timeline',{},user)
+ assert.equal(current.revision,saved.revision)
+ assert.equal(current.project.media.m301.size,wav.length)
+ assert.equal(current.project.media.m301.kind,'aud')
+ assert.equal(current.project.clips[0].vol,0)
+ console.log('Instrumental duration, registration, mute and readback passed')
+}

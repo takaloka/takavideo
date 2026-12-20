@@ -15,7 +15,9 @@ function doUndo(){travel(undo,redo)}
 function doRedo(){travel(redo,undo)}
 function download(blob,name){const a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(blob);document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
 const cache=new Promise(resolve=>{try{let r=indexedDB.open('takaloka-media',1);r.onupgradeneeded=()=>r.result.createObjectStore('files');r.onsuccess=()=>resolve(r.result);r.onerror=()=>resolve(null)}catch{resolve(null)}})
-async function fileDB(key,file){let db=await cache;if(!db)throw Error('Penyimpanan browser tidak tersedia');return new Promise((ok,no)=>{let tx=db.transaction('files',file?'readwrite':'readonly'),s=tx.objectStore('files'),r=file?s.put(file,key):s.get(key);tx.oncomplete=()=>ok(r.result);tx.onabort=tx.onerror=()=>no(Error('Penyimpanan lokal penuh'))})}
+async function fileDB(key,file){
+ if(!file&&key==='studio-lights-v1')return new File([studioLights()],'Studio Lights.wav',{type:'audio/wav'})
+ let db=await cache;if(!db)throw Error('Penyimpanan browser tidak tersedia');return new Promise((ok,no)=>{let tx=db.transaction('files',file?'readwrite':'readonly'),s=tx.objectStore('files'),r=file?s.put(file,key):s.get(key);tx.oncomplete=()=>ok(r.result);tx.onabort=tx.onerror=()=>no(Error('Penyimpanan lokal penuh'))})}
 let retryAt=0, failures=0, lastPoll=0,bridgeError='',syncError=''
 async function requestJSON(path,options){
  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),20000)

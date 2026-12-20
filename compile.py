@@ -5,7 +5,7 @@ merge(L)
 def part(i,j):return ''.join(L[i-1:j])
 server=open('server.js').read().replace('function validate(',open('speed.js').read()+'\n'+open('grading.js').read()+'\nfunction validate(').replace('const tools=[',open('ai.js').read()+'\n'+open('sequence.js').read()+'\n'+open('editorial.js').read()+'\nconst tools=[').replace('export default',open('dialog.js').read()+'\nexport default')
 s=part(1,7)+part(9,146)+'<style>'+open('layout.css').read()+'</style>'+open('panel.html').read()+part(147,249)+part(254,274)+part(286,475)+part(478,493)+part(499,501)+part(494,498)+part(502,717)+part(718,718)+part(730,732)+part(735,742)+part(744,749)+part(751,761)+"""  offerOutput(blob,name,ext)
-"""+part(767,786)+server[server.index('function check'):server.index('async function batchEdit')]+open('dialog.js').read()+open('client.js').read()+part(872,880)+""" S.markers=[];organize();draw();setAR('16:9');requestAnimationFrame(loop);baseline=project();document.body.inert=true;sync();setInterval(sync,900)
+"""+part(767,786)+server[server.index('function check'):server.index('async function batchEdit')]+open('dialog.js').read()+open('score.js').read()+open('client.js').read()+part(872,880)+""" S.markers=[];organize();draw();setAR('16:9');requestAnimationFrame(loop);baseline=project();document.body.inert=true;sync();setInterval(sync,900)
 }
 start()
 }
