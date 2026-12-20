@@ -26,6 +26,9 @@ function sourceDelta(c,t){
  const d=forwardDelta(c,t)
  return c.rev?forwardDelta(c,c.dur)-d:d
 }
+function beatOffset(c,d){
+ return elapsedFor({...c,rev:false},c.rev?forwardDelta(c,c.dur)-d:d)
+}
 function elapsedFor(c,d){
  if(!c.curve)return d/(c.sp||1)
  let lo=Math.min(0,d*4),hi=Math.max(0,d*4)

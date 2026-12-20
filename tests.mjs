@@ -1188,3 +1188,44 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
  assert.equal((await req('/project',{project:{...loaded.project,clips:[{...loaded.project.clips[0],rev:'yes'}]},revision:loaded.revision},user)).status,400)
  console.log('Reverse and mirror save, and a non-boolean reverse is rejected')
 }
+{
+ const user='control-coverage'
+ const clip={id:'c1',type:'media',name:'demo',track:0,src:'m1',start:0,in:0,dur:5,rev:true,pan:.2,gainDb:-3,joinMs:8}
+ const p={ar:'9:16',tracks:[{k:'video',m:false},{k:'audio',m:false}],markers:[],clips:[clip],media:{m1:{kind:'vid',key:'demo',name:'demo',dur:5}}}
+ await req('/project',{project:p,revision:'0'},user)
+ let {revision}=await invoke('read_timeline',{},user)
+ const edit=async(steps,dryRun=true)=>{
+  const data=await(await req('/mcp',{id:123,method:'tools/call',params:{name:'edit_clips',arguments:{revision,steps,dryRun}}},user)).json()
+  return data.result.isError?{error:data.result.content[0].text}:JSON.parse(data.result.content[0].text)
+ }
+ const mixer=mixer=>[{op:'set',track:1,settings:{mixer}}]
+ const local=(studioAction,step={})=>[{op:'set',settings:{studioAction},...step}]
+ const commands={freeze:{id:'c1',time:2},stabilize:{id:'c1'},select_clip:{id:'c1'},select_left:{time:1},select_right:{time:2},import_media:{},reconnect:{src:'m1'},remove_media:{src:'m1'},restore_project:{},browser_info:{}}
+ const schema=catalog.find(t=>t.name==='control_studio').inputSchema.properties.action.enum
+ const old=['listen','transcribe','play','pause','seek','frame','fit','zoom','undo','redo','beats','backup','export']
+ assert.deepEqual(schema.filter(k=>!old.includes(k)).sort(),Object.keys(commands).sort())
+ for(const [action,step] of Object.entries(commands)){
+  const r=await edit(local(action,step))
+  assert.equal(r.queued,false,action);assert.equal(r.request.action,action)
+  assert.ok(readFileSync('bridge.js','utf8').includes("'"+action+"'"))
+ }
+ assert.equal((await invoke('studio_status',{},user)).state,'idle')
+ for(const invalid of [local('freeze',{id:'c1',time:5}),local('stabilize',{id:'c99'}),local('remove_media',{}),local('unknown'),mixer({master:2}),mixer({solo:1}),[...local('browser_info'),...mixer({master:.3})]])assert.ok((await edit(invalid)).error)
+ const result=await edit(mixer({master:.25,solo:true}))
+ assert.equal(result.changes.master,.25);assert.equal(result.qc.checks.audible,0)
+ assert.equal((await invoke('read_timeline',{},user)).revision,revision)
+ const saved=await edit([...mixer({master:.66,solo:true}),{op:'extract_audio',id:'c1'}],false)
+ revision=saved.revision
+ const now=(await invoke('read_timeline',{},user)).project
+ assert.equal(now.master,.66);assert.equal(now.tracks[1].s,true)
+ for(const k of ['rev','pan','gainDb','joinMs'])assert.equal(now.clips[1][k],clip[k])
+ const job=await edit(local('freeze',{id:'c1',time:1}),false)
+ assert.equal(job.state,'waiting')
+ const poll=async available=>(await req('/browser',{type:'poll',revision,hasMedia:true,available},user)).json()
+ assert.ok(!(await poll([])).job)
+ const actual=(await poll(['m1'])).job
+ assert.equal(actual.action,'freeze');assert.equal(actual.duration,2)
+ const offset=Function(readFileSync('speed.js','utf8')+';return beatOffset')()
+ assert.equal(offset(clip,1),4)
+ console.log('Studio control coverage, read-only simulations, mixer, reverse audio and browser job routing passed')
+}

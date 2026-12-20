@@ -23,7 +23,7 @@ function captionPages(rows,motion=false){
 function speechRows(p,expand=false){
  const rows=[]
  for(const c of p.clips){
-  if(c.type!=='media'||(c.vol===0&&!c.keys?.vol)||p.tracks[c.track]?.m)continue
+  if(c.type!=='media'||(c.vol===0&&!c.keys?.vol)||p.tracks[c.track]?.m||p.master===0||(p.tracks.some(t=>t.s)&&!p.tracks[c.track]?.s))continue
   const m=p.media[c.src],src=m.from||c.src
   for(const tuple of p.media[src]?.words||[]){
    for(const [a,b,text] of expand?captionWords(...tuple):[tuple]){

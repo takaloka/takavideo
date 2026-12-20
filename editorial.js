@@ -53,7 +53,7 @@ function technical(p){
    }
    if(maskFields.includes(k)&&!c.mask)report('Keyframe masker tanpa bentuk: '+k,c)
   }
-  if(m.kind==='img'||lane?.m||(c.vol===0&&!c.keys?.vol))continue
+  if(m.kind==='img'||lane?.m||p.master===0||(p.tracks.some(t=>t.s)&&!p.tracks[c.track]?.s)||(c.vol===0&&!c.keys?.vol))continue
   audible.push(c)
   if(c.joinMs&&((c.sp||1)!==1||c.nr))report('Periksa peralihan audio dengan kecepatan atau filter ini',c)
  }

@@ -123,7 +123,7 @@ async function transcribeTargets(targets){
 function subtitleSources(p){
  const sources=new Set()
  for(const c of p.clips){
-  if(c.type!=='media'||p.tracks[c.track]?.m||(c.vol===0&&!c.keys?.vol))continue
+  if(c.type!=='media'||p.tracks[c.track]?.m||p.master===0||(p.tracks.some(t=>t.s)&&!p.tracks[c.track]?.s)||(c.vol===0&&!c.keys?.vol))continue
   const id=p.media[c.src].from||c.src,m=p.media[id]
   if(m&&m.kind!=='img'&&m.key!==SCORE_KEY)sources.add(id)
  }

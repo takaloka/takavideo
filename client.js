@@ -171,6 +171,7 @@ async function restoreOriginals(files,targets){
   if(restored)sync()
   say([restored&&restored+' media terhubung',failed&&failed+' gagal dibaca',skipped&&skipped+' file tidak cocok'].filter(Boolean).join(' · '))
  }
+ return {restored,failed,skipped}
 }
 async function addFiles(files,ov=false){
  if(!ready||loading||rec||conflict)return say('Tunggu hingga editor siap.')
@@ -205,6 +206,7 @@ async function addFiles(files,ov=false){
  else if(!ov&&added)say(added+' media siap di panel Media.')
  else if(!ov&&relinked)say(relinked+' media terhubung kembali.')
  }
+ return {added,relinked,failed:failed.length}
 }
 async function receive(p,initial){
  validate(p);loading=true
@@ -264,7 +266,13 @@ $('latest').onclick=()=>location.reload()
 
 $('backup').onclick=()=>download(new Blob([project()],{type:'application/json'}),'Takaloka-Studio.json')
 $('restore').onclick=()=>$('jsonFile').click()
-$('jsonFile').onchange=async e=>{let f=e.target.files[0];e.target.value='';if(!f)return;try{let p=validate(JSON.parse(await f.text()));if(Object.entries(p.media).some(([k,m])=>mInfo[k]&&mInfo[k].key!==m.key))throw Error();$('settings').close();await receive(p,false);sync()}catch{$('syncInfo').hidden=false;$('syncInfo').textContent='Cadangan tidak cocok.'}}
+async function restoreBackup(f,expected){
+ const p=validate(JSON.parse(await f.text()))
+ if(expected&&(expected!==revision||project()!==baseline))throw Error('Proyek berubah sebelum pemulihan')
+ if(Object.entries(p.media).some(([k,m])=>mInfo[k]&&mInfo[k].key!==m.key))throw Error('Cadangan tidak cocok')
+ $('settings').close();await receive(p,false);await sync()
+}
+$('jsonFile').onchange=async e=>{let f=e.target.files[0];e.target.value='';if(!f)return;try{await restoreBackup(f)}catch{$('syncInfo').hidden=false;$('syncInfo').textContent='Cadangan tidak cocok.'}}
 
 const types=['video/mp4;codecs="avc1.640028,mp4a.40.2"','video/mp4;codecs=avc1,mp4a','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm']
 for(let ext of ['mp4','webm']){let t=types.find(t=>t.startsWith('video/'+ext)&&window.MediaRecorder?.isTypeSupported(t));if(t)$('format').add(new Option(ext.toUpperCase(),t))}

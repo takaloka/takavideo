@@ -11,7 +11,7 @@ fi
 
 # A directory, not `mktemp -t ...js`: BSD mktemp appends its suffix after the
 # template, which would leave node without a .js extension to parse as ESM.
-tmpdir=$(mktemp -d -t takaloka-check)
+tmpdir=$(mktemp -d -t takaloka-check.XXXXXXXX)
 script="$tmpdir/check.js"
 trap 'rm -rf "$tmpdir"' EXIT
 

@@ -55,7 +55,7 @@ async function addScore(){
 let pendingRemoval=null
 // Nothing could remove an inventory entry before, so project.media only ever
 // grew and the server-side sample collector had no orphans to reclaim.
-function removeMedia(row){
+function removeMedia(row,expected){
  if(!ready||loading||rec||conflict)return say('Tunggu hingga editor siap.')
  const ids=new Set(row.ids)
  // Extracted audio points back at its source and never gets a tile of its own.
@@ -78,6 +78,19 @@ function removeMedia(row){
   for(const key of keys)if(!live.has(key))dropFile(key).catch(()=>{})
   organize();draw();render();upd();insp();renderLibrary();sync()
   say(doomed.length?'Media dan '+doomed.length+' klip dihapus.':'Media dihapus.')
+ }
+ if(expected){
+  const dlg=$('binConfirm')
+  return new Promise((resolve,reject)=>{
+   const timer=setTimeout(()=>dlg.close(),120000)
+   dlg.addEventListener('close',()=>{clearTimeout(timer);reject(Error('Penghapusan dibatalkan'))},{once:true})
+   pendingRemoval=()=>{
+    if(revision!==expected||project()!==baseline||conflict||rec||loading)return reject(Error('Proyek berubah'))
+    try{run();resolve()}catch(e){reject(e)}
+   }
+   $('binConfirmText').textContent='Hapus '+row.m.name+' dan '+doomed.length+' klip dari proyek ini?'
+   dlg.showModal()
+  })
  }
  if(!doomed.length)return run()
  pendingRemoval=run

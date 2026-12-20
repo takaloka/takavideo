@@ -23,6 +23,7 @@ async function audioSample(src,start,duration){
 async function runStudio(j){
  const a=j.action,c=S.clips.find(x=>x.id===j.id)
  if(j.revision!==revision||baseline!==project()||loading||rec||conflict||drag||tdrag||speechJob||stabJob)throw Error('Editor berubah atau sedang digunakan')
+ if(a==='browser_info')return JSON.stringify({formats:[...$('format').options].map(o=>o.text),available:Object.keys(media).slice(0,16),total:Object.keys(media).length,active:!document.hidden})
  if(a==='pause'){setPlay(false);return 'Dijeda'}
  if(a==='frame'&&j.src)return sourcePreview(j)
  if(a==='listen')return {audio:await audioSample(j.src,j.time,j.duration),detail:'Cuplikan suara sumber'}
@@ -37,6 +38,20 @@ async function runStudio(j){
  if(a==='fit'){fitClips();return 'Timeline disesuaikan'}
  if(a==='zoom'){zoom(j.zoom);return 'Skala '+S.pps}
  if(playing||playPending)setPlay(false)
+ if(a==='freeze')return freezeClip(c,j.time,j.duration)
+ if(a==='remove_media'){
+  const row=mediaGroups().find(row=>row.ids.includes(j.src))
+  if(!row)throw Error('Media tidak ditemukan')
+  await removeMedia({...row,id:j.src,ids:[j.src]},j.revision)
+  return 'Media dihapus'
+ }
+ if(['import_media','reconnect','restore_project'].includes(a))return requestLocalFiles(j)
+ if(a==='select_clip'||a==='select_left'||a==='select_right'){
+  if(a==='select_clip'){grp.clear();sel=c.id;S.t=c.start}
+  else{S.t=j.time;selSide(a==='select_left'?-1:1)}
+  upd();draw();insp();render()
+  return 'Pilihan: '+(grp.size?[...grp].join(', '):sel||'kosong')
+ }
  if(a==='undo'||a==='redo'){
   if(!(a==='undo'?undo:redo).length)throw Error('Riwayat kosong')
   if(a==='undo')doUndo();else doRedo()
@@ -45,7 +60,7 @@ async function runStudio(j){
  if(a==='beats'){
   const beats=await getBeats(c.src)
   if(!beats||!beats.length||!S.clips.includes(c)||baseline!==project())throw Error('Ketukan tidak tersedia atau proyek berubah')
-  const times=beats.filter(t=>t>=c.in&&t<c.in+c.dur*sp(c)).map(t=>c.start+elapsedFor(c,t-c.in))
+  const times=beats.filter(t=>t>=c.in&&t<c.in+c.dur*sp(c)).map(t=>c.start+beatOffset(c,t-c.in))
   if(!times.length)throw Error('Ketukan tidak terdeteksi')
   save();for(const t of times)if(!S.markers.some(m=>Math.abs(m.t-t)<.05))S.markers.push({id:'k'+crypto.randomUUID(),t,label:BEAT})
   S.markers.sort((a,b)=>a.t-b.t);draw();return 'Ketukan ditandai'
@@ -115,11 +130,11 @@ async function commandTick(){
      await sleep(600*2**attempt)}
    }
   })
-  let sending=false;interval=setInterval(()=>{if(sending)return;sending=true;report('running',{detail:rec?'Ekspor '+rec.pct+'%':speechJob?speechNote.textContent:stabJob?'Stabilkan '+(stabNote||''):'Memproses'}).catch(()=>console.warn('Studio heartbeat failed')).finally(()=>sending=false)},18000)
+  let sending=false;interval=setInterval(()=>{if(sending)return;sending=true;report('running',{detail:['import_media','reconnect'].includes(job.action)?(loading?'Memuat file':'Pilih file di panel Media'):rec?'Ekspor '+rec.pct+'%':speechJob?speechNote.textContent:stabJob?'Stabilkan '+(stabNote||''):'Memproses'}).catch(()=>console.warn('Studio heartbeat failed')).finally(()=>sending=false)},18000)
   let result
   try{
    result=await runStudio(job)
-   if(['undo','redo','transcribe','beats','stabilize'].includes(job.action)){
+   if(['undo','redo','transcribe','beats','stabilize','freeze','import_media','reconnect','restore_project','remove_media'].includes(job.action)){
     for(let n=0;n<25&&!conflict&&(updating||project()!==baseline);n++){await sync();await sleep(180)}
     if(conflict||project()!==baseline)throw Error('Belum tersimpan')
    }
@@ -133,8 +148,8 @@ async function commandTick(){
 setInterval(commandTick,4000)
 
 // Use a separate decoder so source inspection never seeks the timeline player.
-async function sourcePreview(j){
- const url=media[j.src]?.url
+async function withSourceVideo(src,read){
+ const url=media[src]?.url
  if(!url)throw Error('Hubungkan video sumber')
  const v=document.createElement('video')
  v.muted=true
@@ -145,6 +160,11 @@ async function sourcePreview(j){
    v.onerror=()=>{clearTimeout(timer);reject(Error('Gagal membaca video'))}
    v.src=url
   })
+  return await read(v,url)
+ }finally{v.removeAttribute('src');v.load()}
+}
+async function sourcePreview(j){
+ return withSourceVideo(j.src,async(v,url)=>{
   const count=j.duration?6:1,cols=count===1?1:3,w=count===1?720:320,h=count===1?480:240
   const canvas=document.createElement('canvas')
   canvas.width=w*cols;canvas.height=h*count/cols
@@ -159,5 +179,53 @@ async function sourcePreview(j){
    times.push(t.toFixed(3))
   }
   return {detail:'Detik sumber, kiri ke kanan: '+times.join(', '),image:canvas.toDataURL('image/jpeg',.83).split(',')[1]}
- }finally{v.removeAttribute('src');v.load()}
+ })
+}
+
+// A file picker needs a real user gesture. Keep the request within the media panel.
+async function requestLocalFiles(j){
+ const relink=j.action==='reconnect',restore=j.action==='restore_project'
+ const ids=j.src?[j.src]:Object.keys(mInfo)
+ const targets=new Map()
+ if(relink)for(const id of ids){
+  const original=mInfo[id]?.from||id
+  if(mInfo[original]&&(!media[id]||!media[original]))targets.set(original,mInfo[original].key)
+ }
+ if(relink&&!targets.size)throw Error('Tidak ada media yang perlu dihubungkan')
+ openBin()
+ const files=await new Promise((resolve,reject)=>{
+  const bar=document.createElement('div'),input=document.createElement('input')
+  bar.className='tools'
+  const pick=document.createElement('button'),cancel=document.createElement('button')
+  pick.className=cancel.className='studioAction'
+  pick.textContent=restore?'Pulihkan':relink?'File asli':'Pilih file'
+  pick.title=restore?'Pilih cadangan JSON':relink?'Hubungkan media asli':'Pilih file untuk diimpor'
+  cancel.textContent='Batal'
+  input.type='file';input.accept=restore?'.json':'video/*,audio/*,image/*';input.multiple=!restore;input.hidden=true
+  const tools=$('binImport').parentElement
+  tools.style.display="none"
+  bar.append(pick,cancel,input);tools.before(bar)
+  const finish=items=>{
+   clearTimeout(timer);bar.remove();tools.style.removeProperty("display")
+   if(items?.length)resolve(items)
+   else reject(Error('Pemilihan file dibatalkan atau kedaluwarsa'))
+  }
+  const timer=setTimeout(()=>finish(),120000)
+  cancel.onclick=input.oncancel=()=>finish()
+  input.onchange=()=>finish([...input.files])
+  pick.onclick=()=>input.click()
+ })
+ if(j.revision!==revision||project()!==baseline||conflict||rec||loading)throw Error('Proyek berubah sebelum impor')
+ if(restore){
+  await restoreBackup(files[0],j.revision)
+  return 'Proyek dipulihkan'
+ }
+ if(relink){
+  const r=await restoreOriginals(files,targets)
+  if(!r?.restored)throw Error('File asli tidak cocok atau tidak terbaca')
+  return r.restored+' terhubung, '+r.failed+' gagal, '+r.skipped+' tidak cocok'
+ }
+ const r=await addFiles(files)
+ if(!r||!(r.added+r.relinked))throw Error('File tidak dapat diimpor')
+ return r.added+' ditambahkan, '+r.relinked+' terhubung, '+r.failed+' gagal'
 }
