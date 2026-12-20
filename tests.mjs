@@ -498,3 +498,50 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
  assert.equal(b.keys.autoAdjust[1][1],.35)
  console.log('Auto color: pixels, fallback rendering, controls, missing reference, rollback, intensity keys and manual edits passed')
 }
+{
+ const user='sequence-test'
+ const media={m1:{key:'seq1',name:'A',dur:9,kind:'vid'},m2:{key:'seq2',name:'B',dur:6,kind:'vid'},m3:{key:'seq3',name:'C',dur:8,kind:'aud'}}
+ const draft={ar:'16:9',tracks:[],markers:[],media,clips:[]}
+ assert.equal((await req('/project',{project:draft,revision:'0'},user)).status,200)
+ const {revision}=await invoke('read_timeline',{},user)
+ const testCall=async(name,args)=> (await(await req('/mcp',{id:3,method:'tools/call',params:{name,arguments:args}},user)).json()).result
+ assert.ok(catalog.find(t=>t.name==='plan_sequence').annotations.readOnlyHint)
+ const first={src:'m1',from:1,to:3.15,scores:{action:1,emotion:.3},event:'a',angle:'wide',evidence:'1.5s movement'}
+ const second={...first,src:'m2',scores:{action:.2,emotion:1},angle:'close',evidence:'2s expression'}
+ const arg={revision,brief:'Focus on the movement',music:'m3',musicIn:1,weights:{action:1},moments:[{options:[first,second],trimTolerance:.2}]}
+ const plan=(a={})=>invoke('plan_sequence',{...arg,...a},user)
+ assert.equal((await plan()).warnings.length,1)
+ await req('/sample',{key:'seq3',frames:[],loud:[5,10,70,80],beats:[1,1.5,2,2.5,3,3.5]},user)
+ const signals=(await invoke('inspect_source',{src:'m3'},user)).signals
+ assert.equal(signals.pulse.bpmEstimate,120)
+ assert.equal(signals.energy[2].mean,70)
+ assert.equal((await plan()).duration,2)
+ assert.equal((await plan()).cuts[0].src,'m1')
+ assert.equal((await plan({weights:{emotion:1}})).cuts[0].src,'m2')
+ assert.equal((await plan({moments:[{options:[{...first,keepUntil:3.1}],trimTolerance:.2}]})).duration,2.15)
+ const repeat=await plan({moments:[arg.moments[0],arg.moments[0]]})
+ assert.equal(repeat.warnings.length,2)
+ for(const patch of [{revision:'old'},{weights:{action:0}},{moments:[{options:[{...first,to:10}]}]}])assert.ok((await testCall('plan_sequence',{...arg,...patch})).isError)
+ const frame={revision,action:'frame',src:'m1',time:6,duration:2}
+ assert.ok((await testCall('control_studio',{...frame,duration:4})).isError)
+ assert.equal((await invoke('control_studio',frame,user)).state,'waiting')
+ const poll=async available=> (await req('/browser',{type:'poll',revision,hasMedia:true,available},user)).json()
+ assert.ok(!(await poll(['m2'])).job)
+ assert.equal((await poll(['m1'])).job.time,6)
+ const end=await invoke('read_timeline',{},user)
+ assert.equal(end.revision,revision)
+ assert.deepEqual(end.project.clips,[])
+ console.log('Contextual ranking, protected cuts, music offsets, missing cues, continuity and source-only preview requests passed')
+}
+{
+ const src=readFileSync('workspace.js','utf8')
+ const layout=Function(src.slice(src.indexOf('function panelState('),src.indexOf('function setPanel('))+';return panelState')()
+ for(const wide of [false,true])for(const priority of ['media','properties']){
+  assert.deepEqual(layout(wide,true,true,false,priority),{dock:true,properties:false})
+  assert.deepEqual(layout(wide,true,false,true,priority),{dock:false,properties:true})
+  assert.deepEqual(layout(wide,true,true,true,priority),{dock:wide||priority==='media',properties:wide||priority==='properties'})
+  assert.deepEqual(layout(wide,false,true,true,priority),{dock:true,properties:false})
+ }
+ assert.ok(!readFileSync('bin.js','utf8').includes('showModal('))
+ console.log('Independent and shared panel visibility checks passed')
+}

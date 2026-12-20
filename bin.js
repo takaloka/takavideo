@@ -13,7 +13,6 @@ libraryImport.onclick=()=>{
  if(!ready||loading||rec||conflict)return say('Tunggu hingga editor siap.')
  const file=$('file'),original=file.accept
  file.accept=currentLibraryType()?.accept||original
- if($('mediaBin').open)$('mediaBin').close()
  try{file.click()}finally{file.accept=original}
 }
 function chooseOriginals(ids){
@@ -60,13 +59,13 @@ function appendUnused(rows){
 function openBin(){
  if(rec||loading||!ready)return
  setPlay(false)
- if(wideScreen.matches){assetKind='Media';assetFilter='Semua';showAssets();dockVisible=true;arrange();$('binImport').focus();return}
- renderLibrary()
- $('mediaBin').showModal()
+ assetKind='Media';assetFilter='Semua';showAssets()
+ setPanel('media',true)
+ $('binImport').focus({preventScroll:true})
 }
 function renderLibrary(){
- const rows=libraryRows(),grid=$('binGrid'),dlg=$('mediaBin')
- const view=workspace.classList.contains('docked')?assetKind+'/'+assetFilter:'dialog'
+ const rows=libraryRows(),grid=$('binGrid')
+ const view=assetKind+'/'+assetFilter
  const priorScroll=grid.dataset.view===view?grid.scrollTop:0
  grid.dataset.view=view
  const missing=rows.filter(row=>row.ids.some(id=>!media[id]))
@@ -77,7 +76,7 @@ function renderLibrary(){
  reconnect.onclick=()=>chooseOriginals(missing.flatMap(row=>row.ids))
  $('binCount').textContent=rows.length
  $('binAll').hidden=!rows.some(r=>media[r.id]&&!r.clip)
- $('binAll').onclick=()=>{dlg.close();appendUnused(rows)}
+ $('binAll').onclick=()=>{returnToPreview();appendUnused(rows)}
  grid.replaceChildren()
  for(const row of rows){
   const {id,m,clip}=row,src=media[id],b=document.createElement('button')
@@ -90,7 +89,7 @@ function renderLibrary(){
   b.querySelector('bdi').textContent=m.name
   b.onclick=()=>{
    if(!src)return chooseOriginals(row.ids)
-   dlg.close()
+   returnToPreview()
    if(!clip){appendUnused([row]);return}
    grp.clear();sel=clip.id;S.t=clip.start;draw();render();upd();insp()
    tl.scrollLeft=Math.max(0,S.t*S.pps-32)

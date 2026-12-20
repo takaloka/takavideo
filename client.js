@@ -134,7 +134,6 @@ async function restoreOriginals(files,targets){
  }finally{
   loading=false
   draw();render();refreshPanels()
-  if($('mediaBin').open)renderLibrary()
   if(restored)sync()
   say([restored&&restored+' media terhubung',failed&&failed+' gagal dibaca',skipped&&skipped+' file tidak cocok'].filter(Boolean).join(' · '))
  }

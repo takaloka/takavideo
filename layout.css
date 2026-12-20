@@ -77,9 +77,7 @@ body.rec #cv{opacity:1}
 @media(min-width:761px) and (max-width:790px){.bar #time span{display:none}}
 @media(max-height:500px){.tl{min-height:0;height:32vh;flex:none}#stage{min-height:0;padding-block:var(--space-2)}.bar.ev-row{padding-block:var(--space-1)}}
 @media(max-width:365px){.bar .grp:first-child{gap:0}.bar.ev-row{gap:0;padding-inline:var(--space-1)}.bar .grp .ev-t{padding:0 var(--space-1)}}
-dialog#mediaBin{width:min(390px,94vw);max-height:85dvh}
-#mediaBin .tools{position:sticky;top:calc(-1 * var(--menu-inset));background:var(--surface-raised);z-index:2}
-#binCount,#mediaBin small{color:var(--ink-muted);font:var(--text-menu-item)}
+#binCount{color:var(--ink-muted);font:var(--text-menu-item)}
 #binGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:var(--space-2);gap:var(--space-2)}
 #binGrid:empty{display:none}
 #binGrid button{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:5px;border-radius:var(--radius-md)}
@@ -193,7 +191,7 @@ dialog#rendered{width:min(320px,94vw)}
 .choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
 .choices button{background:var(--surface);min-height:var(--action-height)}
 #workspace button:focus-visible,summary:focus-visible{outline:2px solid var(--clip);outline-offset:-2px}
-@media(min-width:1100px){#libraryPanel{width:var(--dock-width)}#assetView nav.categories{display:flex;flex-wrap:nowrap;gap:0;padding:0 5px}#assetView nav.categories button{padding-inline:2px;flex:auto}}
+#assetView nav.categories{display:flex;flex-wrap:nowrap;gap:0;padding:0 5px}#assetView nav.categories button{padding-inline:2px;flex:auto}
 @media(max-width:799px){#toggleProps{display:none}}
 @media(max-width:1150px){.bar .frameStep{display:none}}
 @media(min-width:1151px){.bar .mid{gap:var(--space-1)}}
@@ -217,7 +215,6 @@ dialog#rendered{width:min(320px,94vw)}
 #workspace nav.categories button{flex:auto;padding:0 3px;border:0}
 #workspace nav.segments{padding:2px;border-radius:var(--compact-radius)}
 #workspace nav.segments button{min-height:22px;padding:2px 5px;border-radius:4px}
-#libraryPanel .tools [data-close]{display:none}
 #libraryPanel #binGrid .still i{padding:2px}
 #libraryPanel #binGrid .still b{font-size:10px;padding:2px 4px}
 #libraryPanel #binGrid .still svg,.spk svg,.bar .ev-ic.frameStep svg{width:var(--small-icon);height:var(--small-icon)}
@@ -245,7 +242,6 @@ dialog#rendered{width:min(320px,94vw)}
 #libraryPanel #binGrid button{padding:0;gap:var(--space-2);min-width:0}
 #libraryPanel #binGrid .filename{display:block;min-width:0;max-width:100%}
 #libraryPanel #binGrid .still{width:100%;min-width:0}
-#mediaBin .tools{flex-wrap:wrap}
 
 /* Shared Studio picker with compact opacity controls. */
 #propertyView{--picker-height:max(24px,var(--panel-field-height))}
@@ -270,3 +266,11 @@ dialog#rendered{width:min(320px,94vw)}
 #propertyView .mixLine .numeric{height:var(--picker-height)}
 .mixLine input[type=range]{display:none;grid-column:1/-1;margin:0}
 .mixLine .rangeRow:focus-within input[type=range]{display:block}
+
+@media(max-width:639px){
+ #workspace.docked{flex-direction:column}
+ #workspace.docked #stage{order:-1;flex:0 0 var(--head-size);padding-block:0;overflow:hidden}
+ #workspace.docked #stage>:not(#previewHead){display:none}
+ #workspace.docked #libraryPanel{width:100%;flex:1;overflow:auto}
+ #assetView nav.categories{flex-wrap:wrap}
+}

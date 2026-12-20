@@ -33,11 +33,11 @@ function showAssets(){
  if(assetKind==='Media')tabsAt(assetView,['Semua',...Object.keys(libraryTypes).filter(k=>k!=='Audio')],assetFilter,k=>{assetFilter=k;showAssets();renderLibrary()},true)
  if(files)return
  const actions=elementAt(assetView,'div','actionList')
- if(assetKind==='Teks')panelButton(actions,'Tambah teks',()=>menu.querySelector('[data-tx]').click())
+ if(assetKind==='Teks')panelButton(actions,'Tambah teks',()=>{returnToPreview();menu.querySelector('[data-tx]').click()})
  if(assetKind==='Subtitle')panelButton(actions,'Transkripsi dan impor SRT / VTT',openSpeech)
  if(assetKind==='Efek'||assetKind==='Transisi'){
   const fx=assetKind==='Efek'
-  for(const b of menu.querySelectorAll(fx?'[data-fx]':'[data-tr]'))panelButton(actions,b.textContent,()=>b.click())
+  for(const b of menu.querySelectorAll(fx?'[data-fx]':'[data-tr]'))panelButton(actions,b.textContent,()=>{returnToPreview();b.click()})
  }
 }
 function libraryRows(){

@@ -24,6 +24,7 @@ async function runStudio(j){
  const a=j.action,c=S.clips.find(x=>x.id===j.id)
  if(j.revision!==revision||baseline!==project()||loading||rec||conflict||drag||tdrag||speechJob)throw Error('Editor berubah atau sedang digunakan')
  if(a==='pause'){setPlay(false);return 'Dijeda'}
+ if(a==='frame'&&j.src)return sourcePreview(j)
  if(a==='listen')return {audio:await audioSample(j.src,j.time,j.duration),detail:'Cuplikan suara sumber'}
  if(a==='transcribe'){
   const count=speechTargets().length
@@ -121,3 +122,33 @@ async function commandTick(){
    bridgeError=e.message==='Periksa login Studio'?e.message:'Koneksi editor terputus';console.warn('Studio bridge',bridgeError)}finally{clearInterval(interval);commandBusy=false}
 }
 setInterval(commandTick,4000)
+
+// Use a separate decoder so source inspection never seeks the timeline player.
+async function sourcePreview(j){
+ const url=media[j.src]?.url
+ if(!url)throw Error('Hubungkan video sumber')
+ const v=document.createElement('video')
+ v.muted=true
+ try{
+  await new Promise((resolve,reject)=>{
+   const timer=setTimeout(()=>reject(Error('Video belum siap')),10000)
+   v.onloadeddata=()=>{clearTimeout(timer);resolve()}
+   v.onerror=()=>{clearTimeout(timer);reject(Error('Gagal membaca video'))}
+   v.src=url
+  })
+  const count=j.duration?6:1,cols=count===1?1:3,w=count===1?720:320,h=count===1?480:240
+  const canvas=document.createElement('canvas')
+  canvas.width=w*cols;canvas.height=h*count/cols
+  const g=canvas.getContext('2d'),scale=Math.min(w/v.videoWidth,h/v.videoHeight)
+  const width=v.videoWidth*scale,height=v.videoHeight*scale,times=[]
+  for(let i=0;i<count;i++){
+   const t=j.time+(j.duration||0)*i/count
+   await seek(v,t)
+   if(v.seeking||v.readyState<2||Math.abs(v.currentTime-t)>.05||media[j.src]?.url!==url)throw Error('Frame sumber belum siap')
+   const x=i%cols*w,y=Math.floor(i/cols)*h
+   g.drawImage(v,x+(w-width)/2,y+(h-height)/2,width,height)
+   times.push(t.toFixed(3))
+  }
+  return {detail:'Detik sumber, kiri ke kanan: '+times.join(', '),image:canvas.toDataURL('image/jpeg',.83).split(',')[1]}
+ }finally{v.removeAttribute('src');v.load()}
+}

@@ -30,7 +30,6 @@ dialog.ev-pop .studio-choice svg,#propertyView .studio-choice svg{width:var(--ca
 #rendered #viewRender svg{width:var(--icon);height:var(--icon)}
 #rendered #viewRender{min-height:var(--icon-button)}
 #rendered a[download]{margin-top:var(--space-2)}
-#mediaBin .tools #binImport{width:fit-content}
 #libraryPanel #binImport{width:fit-content}
 #workspace #health{padding:var(--control-padding);min-height:var(--action-height)}
 #workspace .propertyBody .choices button[aria-pressed=true]{background:var(--control-active);color:var(--ink)}

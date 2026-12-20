@@ -6,16 +6,15 @@
 </dialog>
 <dialog id="settingsOut" aria-label="Ekspor">
 <div class="tools"><button class="ic" aria-label="Tutup" title="Tutup" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m5 5 14 14M19 5 5 19"/></svg></button><h2>Ekspor</h2><button class="ic" aria-label="Ekspor video" title="Ekspor video" id="go"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path></svg></button></div>
-<label>Resolusi<select id="resolution"><option value="1080">1080p</option><option value="720">720p</option></select></label><label>FPS<select id="rate"><option>30</option><option>25</option><option>24</option></select></label><label>Format<select id="format"></select></label><p id="dimensions"></p><button class="studioAction" id="lastRender" hidden>Hasil terakhir<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m9 5 7 7-7 7"/></svg></button></dialog><dialog id="mediaBin" class="ev-pop" aria-label="Media">
+<label>Resolusi<select id="resolution"><option value="1080">1080p</option><option value="720">720p</option></select></label><label>FPS<select id="rate"><option>30</option><option>25</option><option>24</option></select></label><label>Format<select id="format"></select></label><p id="dimensions"></p><button class="studioAction" id="lastRender" hidden>Hasil terakhir<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m9 5 7 7-7 7"/></svg></button></dialog><aside id="libraryPanel" aria-label="Media">
  <div class="tools">
-  <button class="ev-ic" data-close aria-label="Tutup media" title="Tutup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m5 5 14 14M19 5 5 19"/></svg></button>
   <h2>Media <span id="binCount"></span></h2>
   <button id="binAll" class="ev-ic" aria-label="Tambahkan semua yang belum dipakai" title="Tambahkan semua yang belum dipakai"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 5h16M3 11h10M3 17h8M18 13v9m-4.5-4.5h9"/></svg></button>
   <button id="binReconnect" class="studioAction" hidden></button>
   <button id="binImport" class="ev-ic" aria-label="Impor media" title="Impor media"></button>
  </div>
  <div id="binGrid"></div>
-</dialog>
+</aside>
 <dialog id="speechPanel" aria-label="Dialog">
  <div class="tools"><button class="ev-ic" data-close aria-label="Tutup" title="Tutup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m5 5 14 14M19 5 5 19"/></svg></button><h2>Dialog</h2><button class="studioAction" id="speechImport" title="Impor SRT atau VTT">SRT</button><button class="studioAction" id="speechStart">Transkripsi</button></div>
  <input id="speechFile" type="file" hidden accept=".srt,.vtt"><select id="speechSource" hidden aria-label="Sumber transkrip"></select><div id="speechNote" role="status"></div>

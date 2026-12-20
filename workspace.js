@@ -5,16 +5,14 @@ addEventListener('keydown',e=>{
  if(['Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter',' ','Escape','Home','End'].includes(e.key))
   document.documentElement.removeAttribute('data-pointer-input')
 },true)
-const workspace=document.createElement('main'),viewer=$('stage'),libraryPanel=document.createElement('aside'),inspector=document.createElement('aside')
+const workspace=document.createElement('main'),viewer=$('stage'),libraryPanel=$('libraryPanel'),inspector=document.createElement('aside')
 workspace.id='workspace'
 viewer.before(workspace)
 workspace.append(libraryPanel,viewer,inspector)
-libraryPanel.id='libraryPanel';inspector.id='properties'
-libraryPanel.setAttribute('aria-label','Media')
+inspector.id='properties'
 inspector.setAttribute('aria-label','Properti')
 inspector.innerHTML='<header>Properti</header><div id="clipInfo"></div><div id="controls"></div>'
 const dockTools=[...viewer.querySelectorAll('#tbar,#cbar,.pop')]
-const mediaParts=[...$('mediaBin').children]
 const rail=document.createElement('header')
 rail.id='previewHead'
 rail.innerHTML='<button class="ev-ic" id="toggleMedia" title="Tampilkan atau sembunyikan media" aria-label="Media">'+binIcon+'</button><span>Pratinjau</span><button id="health" title="Status editor dan proyek"></button>'
@@ -22,34 +20,44 @@ viewer.prepend(rail)
 const toggleProps=document.createElement('button')
 toggleProps.className='ev-ic';toggleProps.id='toggleProps';toggleProps.title='Properti';toggleProps.setAttribute('aria-label','Properti')
 toggleProps.innerHTML=$('bAdj').innerHTML
-toggleProps.onclick=()=>{workspace.classList.toggle('noProps');toggleProps.setAttribute('aria-expanded',String(!workspace.classList.contains('noProps')))}
-toggleProps.setAttribute('aria-expanded','true')
 rail.append(toggleProps)
 $('health').onclick=openProject
 const wideScreen=matchMedia('(min-width: 1100px)'),hasInspector=matchMedia('(min-width: 800px)')
-let dockVisible=true,binSignature=''
+const singleView=matchMedia('(max-width: 639px)')
+let dockVisible=wideScreen.matches,propsVisible=true,preferredPanel='properties',binSignature=''
+function panelState(wide,inspectorAvailable,mediaWanted,propsWanted,priority){
+ const props=inspectorAvailable&&propsWanted
+ return {
+  dock:mediaWanted&&(wide||!props||priority==='media'),
+  properties:props&&(wide||!mediaWanted||priority==='properties')
+ }
+}
+function setPanel(panel,visible){
+ if(panel==='media')dockVisible=visible
+ else propsVisible=visible
+ if(visible)preferredPanel=panel
+ arrange()
+}
+function returnToPreview(){
+ if(singleView.matches&&workspace.classList.contains('docked'))setPanel('media',false)
+}
 function arrange(){
  showMenu(false)
- if($('mediaBin').open)$('mediaBin').close()
- const dock=wideScreen.matches&&dockVisible
+ const {dock,properties}=panelState(wideScreen.matches,hasInspector.matches,dockVisible,propsVisible,preferredPanel)
  workspace.classList.toggle('docked',dock)
+ workspace.classList.toggle('noProps',!properties)
+ toggleProps.setAttribute('aria-expanded',String(properties))
  $('toggleMedia').setAttribute('aria-expanded',String(dock))
- if(dock){
-  libraryPanel.append(...mediaParts)
-  libraryPanel.querySelector('[data-close]').onclick=()=>{dockVisible=false;arrange()}
-  binSignature=''
- }else{
-  $('mediaBin').append(...mediaParts)
-  $('mediaBin').querySelector('[data-close]').onclick=()=>$('mediaBin').close()
- }
+ if(dock)binSignature=''
  for(const el of dockTools){
   const parent=hasInspector.matches?(el.classList.contains('pop')?inspector:$('controls')):viewer
   parent.append(el)
  }
  refreshPanels()
 }
-$('toggleMedia').onclick=()=>{if(!wideScreen.matches)return openBin();dockVisible=!dockVisible;arrange()}
-for(const q of [wideScreen,hasInspector])q.addEventListener('change',arrange)
+$('toggleMedia').onclick=()=>setPanel('media',!workspace.classList.contains('docked'))
+toggleProps.onclick=()=>setPanel('properties',workspace.classList.contains('noProps'))
+for(const q of [wideScreen,hasInspector,singleView])q.addEventListener('change',arrange)
 const extractAudio=$('bExt')
 $('bDup').after(extractAudio)
 extractAudio.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3 10v4m4-7v10m4-14v18m4-15v8m4-6v3m0 4v6m-3-3 3 3 3-3"/></svg>'
