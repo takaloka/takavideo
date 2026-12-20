@@ -33,16 +33,22 @@ function syncPlayers(act,t){
  for(const m of [...Object.values(media),...players.values()]){
   if(m.kind==='img')continue
   const el=m.el,c=assigned.get(m),target=c||warm.get(m)
-  if(!playing||!c){if(!el.paused)el.pause()}
+  if(!playing||!c||c.rev){if(!el.paused)el.pause()}
   if(!target||el.readyState<1)continue
   const lt=c?srcT(c,t):(target.in||0)
   // Stabilization follows the presented frame. Seeking the decoder to the playhead every 18 ms chops the clip audio.
-  if(!el.seeking&&!(playing&&c&&el.ended&&lt>=el.duration-.04)&&Math.abs(el.currentTime-lt)>(playing&&c&&!el.paused ? .24:.018))el.currentTime=Math.min(Math.max(0,(el.duration||0)-.001),lt+.001)
-  if(!c)continue
+  // Reverse cannot free-run: browsers reject a negative playbackRate, so the decoder is seeked to the mapped source time.
+  const drift=playing&&c&&!c.rev&&!el.paused ? .24:.018
+  if(!el.seeking&&!(playing&&c&&!c.rev&&el.ended&&lt>=el.duration-.04)&&Math.abs(el.currentTime-lt)>drift)el.currentTime=Math.min(Math.max(0,(el.duration||0)-.001),lt+.001)
+  if(!c){stopRevAudio(m);continue}
   if(AC&&!m.g)route(m)
-  setVol(m,S.tracks[c.track].m?0:clamp(keyValue(c,"vol",(t-c.start)/c.dur),0,1)*audioEnvelope(c,t-c.start))
+  setVol(m,!trackHeard(c.track)?0:clamp(keyValue(c,"vol",(t-c.start)/c.dur),0,1)*audioEnvelope(c,t-c.start))
+  setPan(m,clamp(+c.pan||0,-1,1))
+  setMaster(S.master??1)
   setNr(m,clamp(+c.nr||0,0,1))
   const rate=c.curve?curveRate(c.curve,t-c.start):sp(c)
+  if(c.rev){if(playing)syncRevAudio(m,c,t,rate);else stopRevAudio(m);continue}
+  stopRevAudio(m)
   if(Math.abs(el.playbackRate-rate)>.0001)el.playbackRate=rate
   if(playing&&el.paused&&!el.ended)el.play().catch(()=>{})
  }
@@ -63,7 +69,19 @@ function paintClip(c,t){
 // maths that would drift the moment a transition is tuned here.
 function composeTransition(oc,W,H,n,p,paintA,paintB,paintCurrent,tr){
  const u=easeMix(p)
- if(n==='Cross Dissolve'||n==='Wipe'){
+ if(n==='Cross Dissolve'||n==='Wipe'||n==='Geser'||n==='Larut kabur'){
+  if(n==='Geser'){
+   const dir=trDir(tr||{n}),dx=dir==='r'?u*W:dir==='l'?-u*W:0,dy=dir==='d'?u*H:dir==='u'?-u*H:0
+   oc.save();oc.translate(dx,dy);paintA();oc.restore()
+   oc.save();oc.translate(dx+(dir==='r'?-W:dir==='l'?W:0),dy+(dir==='d'?-H:dir==='u'?H:0));paintB();oc.restore()
+   return
+  }
+  if(n==='Larut kabur'){
+   const blur=(easeMix(1-Math.abs(p*2-1))*trTune(tr,'amt',100)/100*Math.min(W,H)*.018).toFixed(2)
+   oc.save();oc.filter='blur('+blur+'px)';paintA();oc.restore()
+   oc.save();oc.filter='blur('+blur+'px)';oc.globalAlpha=u;paintB();oc.restore()
+   return
+  }
   paintA()
   oc.save()
   if(n==='Wipe'){
@@ -91,15 +109,20 @@ function composeTransition(oc,W,H,n,p,paintA,paintB,paintCurrent,tr){
   oc.filter='blur('+strength*blur*Math.min(W,H)*.009+'px)'
  }
  paintCurrent()
- if(n==='Flash'||n==='Dip hitam'){
-  oc.globalAlpha=strength*trTune(tr,'amt',100)/100;oc.fillStyle=n==='Flash'?'#fff':'#000';oc.fillRect(0,0,W,H)
+ if(n==='Flash'||n==='Dip hitam'||n==='Lewat putih'){
+  oc.globalAlpha=strength*trTune(tr,'amt',100)/100;oc.fillStyle=n==='Dip hitam'?'#000':'#fff';oc.fillRect(0,0,W,H)
+ }
+ if(n==='Cahaya hangat'){
+  const k=strength*trTune(tr,'amt',40)/100,g=oc.createRadialGradient(W*.5,H*.42,0,W*.5,H*.42,Math.max(W,H)*.72)
+  g.addColorStop(0,`rgba(255,206,150,${(.5*k).toFixed(3)})`);g.addColorStop(1,`rgba(255,150,80,${(.12*k).toFixed(3)})`)
+  oc.save();oc.globalCompositeOperation='screen';oc.fillStyle=g;oc.fillRect(0,0,W,H);oc.restore()
  }
  oc.restore()
 }
 function paintTrack(c,t,j){
  if(!j){paintClip(c,t);return}
  const {a,b,n,p,tr}=j
- if(n==='Cross Dissolve'||n==='Wipe'){
+ if(n==='Cross Dissolve'||n==='Wipe'||n==='Geser'||n==='Larut kabur'){
   if(!available(b)){paintClip(a,t);return}
   if(!available(a)){paintClip(b,t);return}
  }

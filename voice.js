@@ -1,6 +1,6 @@
 let stem=null,stemRun=null,stemPending=null,stemFailed='',stemCache=new Map()
 function voicePlan(){
- const clips=S.clips.filter(c=>c.type==='media'&&c.joinMs>0&&(c.keys?.vol||c.vol!==0)&&!S.tracks[c.track]?.m&&!c.curve&&sp(c)===1&&!c.nr&&mInfo[c.src]?.kind!=='img')
+ const clips=S.clips.filter(c=>c.type==='media'&&c.joinMs>0&&(c.keys?.vol||c.vol!==0)&&trackHeard(c.track)&&!c.pan&&!c.curve&&sp(c)===1&&!c.nr&&mInfo[c.src]?.kind!=='img')
  if(!clips.length||total()>480)return null
  const keys=new Map(clips.map(c=>[c.src,mInfo[c.src]?.key]))
  if([...keys.values()].some(k=>!k||!localFiles[k])||[...keys.keys()].reduce((n,k)=>n+mInfo[k].dur,0)>600)return null
@@ -41,7 +41,7 @@ function startStem(){
  stopStem()
  if(!AC||!stem||voicePlan()?.signature!==stem.signature||S.t>=stem.buffer.duration)return
  const node=AC.createBufferSource(),gain=AC.createGain(),t=AC.currentTime
- node.buffer=stem.buffer;node.connect(gain);gain.connect(AC.destination);gain.connect(dest)
+ node.buffer=stem.buffer;node.connect(gain);const bus=mixOut();if(bus)gain.connect(bus);else{gain.connect(AC.destination);gain.connect(dest)}
  gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(1,t+.005)
  node.onended=()=>{node.disconnect();gain.disconnect()}
  node.start(t,S.t)

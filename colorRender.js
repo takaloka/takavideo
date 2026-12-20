@@ -81,14 +81,117 @@ function gradeCPU(image,[[ex,hi,sh,wh],[bl,br,vig,seed],[sharp,clarity,fade,grai
   }
  }
 }
-function renderGrade(a,t){
- const {ev=0,hi=0,sh=0,whites=0,blacks=0,brilliance=0,vignette=0,sharp=0,clarity=0,fade=0,grain=0,warm=0,green=0,tint=0}=a
- if(!(ev||hi||sh||whites||blacks||brilliance||vignette||sharp||clarity||fade||grain||warm||green||tint))return
- const values=[[2**ev,hi,sh,whites],[blacks,brilliance,vignette,Math.floor(t*30)%256],[sharp,clarity,fade,grain],[warm,green-tint*.16,tint*.04,0]]
+function wheelPush(x,y){
+ const mag=Math.min(1,Math.hypot(x,y))
+ if(!mag)return [0,0,0]
+ const h=Math.atan2(y,x)
+ return [Math.cos(h),Math.cos(h-Math.PI*2/3),Math.cos(h+Math.PI*2/3)].map(v=>v*mag)
+}
+function wheelActive(wheels){
+ return ['sh','md','hi'].some(k=>{const w=wheels?.[k];return w&&(w.x||w.y||w.l)})
+}
+function wheelBand(rgb,weight,wheel){
+ if(!wheel||!(wheel.x||wheel.y||wheel.l)||!weight)return rgb
+ const cast=wheelPush(wheel.x||0,wheel.y||0),lift=(wheel.l||0)*.28
+ return rgb.map((c,i)=>c+weight*(cast[i]*.34+lift))
+}
+function applyWheelsRGB(r,g,b,wheels){
+ const y=.2126*r+.7152*g+.0722*b,dark=1-y
+ let rgb=wheelBand([r,g,b],dark*dark,wheels.sh)
+ rgb=wheelBand(rgb,4*y*dark,wheels.md)
+ rgb=wheelBand(rgb,y*y,wheels.hi)
+ return rgb.map(v=>Math.min(1,Math.max(0,v)))
+}
+function wheelCPU(image,wheels){
+ const d=image.data
+ for(let i=0;i<d.length;i+=4){
+  if(!d[i+3])continue
+  const [r,g,b]=applyWheelsRGB(d[i]/255,d[i+1]/255,d[i+2]/255,wheels)
+  d[i]=r*255;d[i+1]=g*255;d[i+2]=b*255
+ }
+}
+let wheelGPU
+function createWheelGPU(){
+ const surface=document.createElement('canvas'),gl=surface.getContext('webgl2',{antialias:false,depth:false,premultipliedAlpha:false})
+ if(!gl)return null
+ const program=gl.createProgram()
+ function shader(type,code){
+  const s=gl.createShader(type)
+  gl.shaderSource(s,'#version 300 es\n'+code);gl.compileShader(s)
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s))
+  gl.attachShader(program,s)
+ }
+ shader(gl.VERTEX_SHADER,`out vec2 uv;
+ void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));
+ uv=vec2(p.x,1.-p.y);gl_Position=vec4(p*2.-1.,0.,1.);}`)
+ shader(gl.FRAGMENT_SHADER,`precision highp float;
+ uniform sampler2D img;
+ uniform vec3 sh,md,hi;
+ in vec2 uv;
+ out vec4 result;
+ vec3 push(vec2 p){
+  float mag=min(1.,length(p));
+  if(mag<=0.)return vec3(0.);
+  float h=atan(p.y,p.x);
+  return mag*vec3(cos(h),cos(h-2.094395),cos(h+2.094395));
+ }
+ vec3 band(vec3 c,float w,vec3 wheel){
+  if(w<=0.||(wheel.x==0.&&wheel.y==0.&&wheel.z==0.))return c;
+  return c+w*(push(wheel.xy)*.34+wheel.z*.28);
+ }
+ void main(){
+  vec4 sampleColor=texture(img,uv);
+  vec3 c=sampleColor.rgb;
+  float y=clamp(dot(c,vec3(.2126,.7152,.0722)),0.,1.),dark=1.-y;
+  c=band(c,dark*dark,sh);
+  c=band(c,4.*y*dark,md);
+  c=band(c,y*y,hi);
+  result=vec4(clamp(c,0.,1.),sampleColor.a);
+ }`)
+ gl.linkProgram(program)
+ if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
+ gl.useProgram(program)
+ gl.bindTexture(gl.TEXTURE_2D,gl.createTexture())
+ for(const p of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,p,gl.LINEAR)
+ for(const p of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,p,gl.CLAMP_TO_EDGE)
+ const loc=k=>gl.getUniformLocation(program,k)
+ const bands=['sh','md','hi'].map(loc)
+ return (canvas,wheels)=>{
+  if(gl.isContextLost())return false
+  if(surface.width!==W||surface.height!==H){surface.width=W;surface.height=H;gl.viewport(0,0,W,H)}
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,canvas)
+  for(const [i,k] of ['sh','md','hi'].entries()){
+   const w=wheels[k]||{}
+   gl.uniform3f(bands[i],w.x||0,w.y||0,w.l||0)
+  }
+  gl.drawArrays(gl.TRIANGLES,0,3)
+  if(gl.isContextLost()||gl.getError()!==gl.NO_ERROR)return false
+  sx.save();sx.globalCompositeOperation='copy';sx.drawImage(surface,0,0);sx.restore()
+  return true
+ }
+}
+function renderWheels(wheels){
+ if(!wheelActive(wheels))return
  try{
-  if(gradeGPU===undefined)gradeGPU=createGradeGPU()
-  if(gradeGPU?.(sc,values))return
- }catch{gradeGPU=null}
+  if(wheelGPU===undefined)wheelGPU=createWheelGPU()
+  if(wheelGPU?.(sc,wheels))return
+ }catch{wheelGPU=null}
  const image=sx.getImageData(0,0,W,H)
- gradeCPU(image,values);sx.putImageData(image,0,0)
+ wheelCPU(image,wheels);sx.putImageData(image,0,0)
+}
+function renderGrade(a,t,wheels){
+ const {ev=0,hi=0,sh=0,whites=0,blacks=0,brilliance=0,vignette=0,sharp=0,clarity=0,fade=0,grain=0,warm=0,green=0,tint=0}=a
+ if(ev||hi||sh||whites||blacks||brilliance||vignette||sharp||clarity||fade||grain||warm||green||tint){
+  const values=[[2**ev,hi,sh,whites],[blacks,brilliance,vignette,Math.floor(t*30)%256],[sharp,clarity,fade,grain],[warm,green-tint*.16,tint*.04,0]]
+  let painted=false
+  try{
+   if(gradeGPU===undefined)gradeGPU=createGradeGPU()
+   painted=!!gradeGPU?.(sc,values)
+  }catch{gradeGPU=null}
+  if(!painted){
+   const image=sx.getImageData(0,0,W,H)
+   gradeCPU(image,values);sx.putImageData(image,0,0)
+  }
+ }
+ renderWheels(wheels)
 }

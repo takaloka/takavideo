@@ -41,12 +41,40 @@ function noiseStage(ctx,source,output){
  function adjust(v){node.parameters.get('amount').setValueAtTime(v,ctx.currentTime)}
  return {hp:node,adjust,node}
 }
+let mixNode=null
+function mixOut(){
+ if(!AC||!dest)return null
+ if(!mixNode||mixNode.context!==AC){
+  mixNode=AC.createGain()
+  mixNode.gain.value=clamp(S.master??1,0,1)
+  mixNode.connect(AC.destination)
+  mixNode.connect(dest)
+ }
+ return mixNode
+}
+function trackHeard(i){
+ const lane=S.tracks[i]
+ if(!lane||lane.m)return false
+ return !S.tracks.some(t=>t.s)||!!lane.s
+}
+function setMaster(v){
+ const node=mixOut()
+ if(!node)return
+ const n=clamp(Number.isFinite(+v)?+v:1,0,1)
+ if(node.gain.value!==n)node.gain.value=n
+}
+function setPan(m,v){
+ if(!m.pan)return
+ const p=clamp(Number.isFinite(+v)?+v:0,-1,1)
+ if(m.pan.pan.value!==p)m.pan.pan.value=p
+}
 function route(m){
  if(!AC||m.g||m.kind==='img')return
  try{
-  const source=AC.createMediaElementSource(m.el),g=AC.createGain()
-  source.connect(g);g.connect(AC.destination);g.connect(dest)
-  m.g=g;m.source=source;m.nr=0
+  const source=AC.createMediaElementSource(m.el),g=AC.createGain(),pan=AC.createStereoPanner(),bus=mixOut()
+  source.connect(g);g.connect(pan);pan.connect(bus||AC.destination)
+  if(!bus)pan.connect(dest)
+  m.g=g;m.pan=pan;m.source=source;m.nr=0
  }catch{say('Jalur audio gagal diaktifkan.')}
 }
 function setNr(m,v){

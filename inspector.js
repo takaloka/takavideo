@@ -404,13 +404,13 @@ function paintProperties(){
  const type=transition?'Transisi':!c?'Proyek':c.type==='text'?'Teks':c.type==='fx'?'Efek':({vid:'Video',img:'Gambar',aud:'Audio'}[m?.kind]||'Klip')
  const names=({Video:['Video','Audio','Laju','Animasi','Warna'],Audio:['Audio','Laju'],Gambar:['Gambar','Animasi','Warna'],Teks:['Teks','Animasi']})[type]||[type]
  if(type!==lastType||!names.includes(propertyKind)){propertyKind=names[0];propertySub='';lastType=type}
- const tab=propertyKind,subs=({Video:['Dasar','Latar','Masker'],Gambar:['Dasar','Latar','Masker'],Audio:['Dasar','Lanjutan'],Laju:['Standar','Kurva'],Animasi:['Masuk','Keluar'],Warna:['Dasar','Filter']})[tab]||[]
+ const tab=propertyKind,subs=({Video:['Dasar','Latar','Masker'],Gambar:['Dasar','Latar','Masker'],Audio:['Dasar','Lanjutan'],Laju:['Standar','Kurva'],Animasi:['Masuk','Keluar'],Warna:['Dasar','Filter','Roda']})[tab]||[]
  if(!subs.includes(propertySub))propertySub=subs[0]||''
  const sub=propertySub
- const key=JSON.stringify([type,tab,sub,c,tab==='Warna'&&gradeRefs(c).map(x=>[x.id,x.start,x.name]),!!media[c?.src],m?.kind==="vid"&&hasExt(c),!c&&[S.ar,total(),mediaGroups().length,S.clips.length,$('health').textContent]])
+ const key=JSON.stringify([type,tab,sub,c,tab==='Warna'&&gradeRefs(c).map(x=>[x.id,x.start,x.name]),!!media[c?.src],m?.kind==="vid"&&hasExt(c),!c&&[S.ar,total(),mediaGroups().length,S.clips.length,$('health').textContent],c&&tab==='Audio'&&[!!S.tracks[c.track]?.m,!!S.tracks[c.track]?.s,S.master??1]])
  if(propertyKey===key)return
  if(colorMenuOpen()&&propertyView.dataset.clip&&propertyView.dataset.clip!==(c?.id||''))closeColorMenu()
- if(!forcePropertyPaint&&(colorMenuOpen()||propertyView.contains(document.activeElement)&&document.activeElement.matches('input'))&&propertyView.dataset.clip===c?.id)return
+ if(!forcePropertyPaint&&(colorMenuOpen()||wheelDrag||propertyView.contains(document.activeElement)&&document.activeElement.matches('input,.colorWheel'))&&propertyView.dataset.clip===c?.id)return
  forcePropertyPaint=false
  propertyKey=key
  const scroll=propertyView.querySelector('.propertyBody')?.scrollTop||0
@@ -712,12 +712,30 @@ function paintProperties(){
     },'s',.1)
    }
   }else{
+   const pan=flatGroup('Pan',['pan'])
+   range(pan,'Pan',Math.round((c.pan||0)*100),-100,100,v=>{
+    if(v)c.pan=v/100
+    else delete c.pan
+   },'',1)
+   const lane=S.tracks[c.track]
+   const switches=elementAt(body,'div','fields textBlock flatFields switchFields')
+   for(const [label,on,flip] of [['Bisukan jalur',!!lane?.m,()=>{if(lane)lane.m=!lane.m}],['Solo jalur',!!lane?.s,()=>{if(!lane)return;if(lane.s)delete lane.s;else lane.s=true}]]){
+    const b=panelButton(switches,label,()=>change(flip))
+    b.classList.remove('studioAction')
+    b.setAttribute('role','switch')
+    b.setAttribute('aria-checked',String(on))
+   }
+   const master=flatGroup('Master')
+   range(master,'Master',Math.round((S.master??1)*100),0,100,v=>{
+    if(v===100)delete S.master
+    else S.master=v/100
+   })
    const head=textSplit('Redam bising')
    const enabled=c.nr>0
    const toggle=panelButton(head,'',()=>{
     if(!enabled&&!enableNoiseAudio())return
     change(()=>{if(enabled){noiseStrength.set(c,c.nr);delete c.nr}else c.nr=noiseStrength.get(c)??.6})
-    if(!pointerMode())propertyView.querySelector('[role=switch]')?.focus({preventScroll:true})
+    if(!pointerMode())propertyView.querySelector('[aria-label="Redam bising"]')?.focus({preventScroll:true})
    })
    toggle.setAttribute('role','switch')
    toggle.setAttribute('aria-label','Redam bising')
@@ -770,6 +788,8 @@ function paintProperties(){
     const b=panelButton(options,label,()=>{if(!active)change(()=>{if(k)c.flt=k;else delete c.flt})})
     b.setAttribute('aria-pressed',String(active))
    }
+  }else if(sub==='Roda'){
+   wheelPanel(body,c,{range})
   }else {
    gradePanel(body,c,{keyed,dropdown,change,repaint})
    for(const [title,items] of [

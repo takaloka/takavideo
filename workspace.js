@@ -8,7 +8,21 @@ addEventListener('keydown',e=>{
 const workspace=document.createElement('main'),viewer=$('stage'),libraryPanel=$('libraryPanel'),inspector=document.createElement('aside')
 workspace.id='workspace'
 viewer.before(workspace)
-workspace.append(libraryPanel,viewer,inspector)
+const dockKey='takalokaDock'
+const dockMin={media:220,properties:240}
+const dockSplit=side=>{
+ const el=document.createElement('div')
+ el.className='dockSplit'
+ el.dataset.dock=side
+ el.tabIndex=0
+ el.setAttribute('role','separator')
+ el.setAttribute('aria-orientation','vertical')
+ el.setAttribute('aria-label',side==='media'?'Lebar panel media':'Lebar panel properti')
+ el.title=side==='media'?'Geser untuk mengubah lebar media':'Geser untuk mengubah lebar properti'
+ return el
+}
+const mediaSplit=dockSplit('media'),propsSplit=dockSplit('properties')
+workspace.append(libraryPanel,mediaSplit,viewer,propsSplit,inspector)
 inspector.id='properties'
 inspector.setAttribute('aria-label','Properti')
 inspector.innerHTML='<header>Properti</header><div id="clipInfo"></div><div id="controls"></div>'
@@ -41,11 +55,119 @@ function setPanel(panel,visible){
 function returnToPreview(){
  if(singleView.matches&&workspace.classList.contains('docked'))setPanel('media',false)
 }
+function dockPanel(side){return side==='media'?libraryPanel:inspector}
+function dockVar(side){return side==='media'?'--library-width':'--properties-width'}
+function dockOpen(side){
+ if(side==='media')return workspace.classList.contains('docked')&&!singleView.matches
+ return !workspace.classList.contains('noProps')&&hasInspector.matches
+}
+function readDock(){
+ try{
+  const saved=JSON.parse(localStorage.getItem(dockKey)||'null')
+  return saved&&typeof saved==='object'?saved:{}
+ }catch{return {}}
+}
+function writeDock(saved){
+ try{localStorage.setItem(dockKey,JSON.stringify(saved))}catch{}
+}
+function dockWidth(side){return Math.round(dockPanel(side).getBoundingClientRect().width)}
+function dockRoom(){
+ const style=getComputedStyle(workspace)
+ const pad=parseFloat(style.paddingLeft)+parseFloat(style.paddingRight)
+ const gap=parseFloat(style.getPropertyValue('--panel-gap'))||6
+ return workspace.clientWidth-pad-(dockOpen('media')?gap:0)-(dockOpen('properties')?gap:0)
+}
+function clampDock(side,next){
+ const other=side==='media'?'properties':'media'
+ const taken=dockOpen(other)?dockWidth(other):0
+ const min=dockMin[side]
+ const max=Math.max(min,dockRoom()-taken-280)
+ return Math.round(Math.min(max,Math.max(min,next)))
+}
+function paintDock(side,width){
+ const split=side==='media'?mediaSplit:propsSplit
+ workspace.style.setProperty(dockVar(side),width+'px')
+ split.setAttribute('aria-valuemin',String(dockMin[side]))
+ split.setAttribute('aria-valuemax',String(clampDock(side,10000)))
+ split.setAttribute('aria-valuenow',String(width))
+}
+function setDock(side,next,save){
+ const width=clampDock(side,next)
+ paintDock(side,width)
+ if(save){
+  const saved=readDock()
+  saved[side]=width
+  writeDock(saved)
+ }
+ if(typeof draw==='function')draw()
+}
+function syncDock(){
+ if(singleView.matches)return
+ const saved=readDock()
+ for(const side of ['media','properties']){
+  if(!dockOpen(side))continue
+  const current=Number(saved[side])
+  if(current>0)paintDock(side,clampDock(side,current))
+  else{
+   const split=side==='media'?mediaSplit:propsSplit
+   const width=dockWidth(side)
+   split.setAttribute('aria-valuemin',String(dockMin[side]))
+   split.setAttribute('aria-valuemax',String(clampDock(side,10000)))
+   split.setAttribute('aria-valuenow',String(width))
+  }
+ }
+}
+function bindDock(split){
+ const side=split.dataset.dock
+ let drag=null
+ split.onpointerdown=e=>{
+  if(e.button||!dockOpen(side))return
+  drag={x:e.clientX,w:dockWidth(side)}
+  split.dataset.drag='1'
+  split.setPointerCapture(e.pointerId)
+ }
+ split.onpointermove=e=>{
+  if(!drag)return
+  const delta=side==='media'?e.clientX-drag.x:drag.x-e.clientX
+  setDock(side,drag.w+delta,false)
+ }
+ const end=()=>{
+  if(!drag)return
+  drag=null
+  delete split.dataset.drag
+  setDock(side,dockWidth(side),true)
+  split.blur()
+ }
+ split.onpointerup=end
+ split.onpointercancel=end
+ split.ondblclick=()=>{
+  const saved=readDock()
+  delete saved[side]
+  writeDock(saved)
+  workspace.style.removeProperty(dockVar(side))
+  syncDock()
+  if(typeof draw==='function')draw()
+ }
+ split.onkeydown=e=>{
+  if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)||!dockOpen(side))return
+  e.preventDefault()
+  e.stopPropagation()
+  const step=e.shiftKey?48:16
+  const grow=side==='media'?e.key==='ArrowRight':e.key==='ArrowLeft'
+  if(e.key==='Home')setDock(side,dockMin[side],true)
+  else if(e.key==='End')setDock(side,10000,true)
+  else setDock(side,dockWidth(side)+(grow?step:-step),true)
+ }
+}
+bindDock(mediaSplit)
+bindDock(propsSplit)
+addEventListener('resize',syncDock)
 function arrange(){
  showMenu(false)
  const {dock,properties}=panelState(wideScreen.matches,hasInspector.matches,dockVisible,propsVisible,preferredPanel)
  workspace.classList.toggle('docked',dock)
  workspace.classList.toggle('noProps',!properties)
+ syncDock()
  toggleProps.setAttribute('aria-expanded',String(properties))
  $('toggleMedia').setAttribute('aria-expanded',String(dock))
  if(dock)binSignature=''

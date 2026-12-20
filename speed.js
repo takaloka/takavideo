@@ -19,8 +19,12 @@ function curveArea(q,t){
  }
  return step*(area+Math.max(0,x-4)*v[4])
 }
-function sourceDelta(c,t){
+function forwardDelta(c,t){
  return c.curve?curveArea(c.curve,t)-curveArea(c.curve,0):t*(c.sp||1)
+}
+function sourceDelta(c,t){
+ const d=forwardDelta(c,t)
+ return c.rev?forwardDelta(c,c.dur)-d:d
 }
 function elapsedFor(c,d){
  if(!c.curve)return d/(c.sp||1)
@@ -34,11 +38,13 @@ function elapsedFor(c,d){
 }
 function speedSlice(c,target,from,length){
  cutKeys(c,target,from,length)
- const q=c.curve,source=(c.in||0)+sourceDelta(c,from)
- target.in=Math.max(0,source);target.dur=length
+ const q=c.curve
+ if(c.rev)target.in=Math.max(0,(c.in||0)+forwardDelta(c,c.dur)-forwardDelta(c,from+length))
+ else target.in=Math.max(0,(c.in||0)+forwardDelta(c,from))
+ target.dur=length
  if(q){
   target.curve={...q,offset:q.offset+from}
-  target.sp=Math.max(.25,Math.min(3,sourceDelta(target,length)/length))
+  target.sp=Math.max(.25,Math.min(3,forwardDelta(target,length)/length))
  }
 }
 function speedShape(length,name,points){

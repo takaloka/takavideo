@@ -45,12 +45,12 @@ console.log('New effect settings round trip and invalid key rejection passed')
  assert.ok(!(await call('edit_timeline',{revision:saved.revision,clips:saved.project.clips.filter(c=>c.id!=='c30')})).isError)
  console.log('Effect tune values persist and reject foreign or out-of-range settings')
 }
-for(const n of ['Cross Dissolve','Dip hitam','Wipe','Whip','Zoom punch','Flash']){
+for(const n of ['Cross Dissolve','Dip hitam','Wipe','Whip','Zoom punch','Flash','Geser','Larut kabur','Lewat putih','Cahaya hangat']){
  const p=await current(),clips=[{...edits[0],tr:{n,d:.3}},...effects]
  assert.ok(!(await call('edit_timeline',{revision:p.revision,clips})).isError)
  assert.deepEqual((await current()).project.clips,clips)
 }
-console.log('Six transitions persisted and reloaded')
+console.log('Ten transitions persisted and reloaded')
 {
  const before=await current()
  assert.ok(!(await call('edit_timeline',{revision:before.revision,clips:before.project.clips.map(c=>c.id===edits[0].id?{...c,tr:{n:'Whip',d:.4,tune:{dir:'r',blur:140,slide:80}}}:c)})).isError)
@@ -58,7 +58,14 @@ console.log('Six transitions persisted and reloaded')
  const saved=await current()
  assert.ok((await call('edit_timeline',{revision:saved.revision,clips:saved.project.clips.map(c=>c.id===edits[0].id?{...c,tr:{n:'Whip',d:.4,tune:{amt:40}}}:c)})).isError)
  assert.ok((await call('edit_timeline',{revision:saved.revision,clips:saved.project.clips.map(c=>c.id===edits[0].id?{...c,tr:{n:'Flash',d:.4,tune:{amt:140}}}:c)})).isError)
- assert.ok(!(await call('edit_timeline',{revision:saved.revision,clips:saved.project.clips.map(c=>c.id===edits[0].id?{...c,tr:{n:'Cross Dissolve',d:.3}}:c)})).isError)
+ assert.ok(!(await call('edit_timeline',{revision:saved.revision,clips:saved.project.clips.map(c=>c.id===edits[0].id?{...c,tr:{n:'Geser',d:.4,tune:{dir:'u'}}}:c)})).isError)
+ assert.deepEqual((await current()).project.clips.find(c=>c.id===edits[0].id).tr,{n:'Geser',d:.4,tune:{dir:'u'}})
+ const tuned=await current()
+ assert.ok((await call('edit_timeline',{revision:tuned.revision,clips:tuned.project.clips.map(c=>c.id===edits[0].id?{...c,tr:{n:'Larut kabur',d:.4,tune:{amt:240}}}:c)})).isError)
+ assert.ok((await call('edit_timeline',{revision:tuned.revision,clips:tuned.project.clips.map(c=>c.id===edits[0].id?{...c,tr:{n:'Putar',d:.4}}:c)})).isError)
+ assert.ok(!(await call('edit_timeline',{revision:tuned.revision,clips:tuned.project.clips.map(c=>c.id===edits[0].id?{...c,tr:{n:'Cross Dissolve',d:.3}}:c)})).isError)
+ const built=(await import('node:fs')).readFileSync('editor.html','utf8')
+ for(const name of ['Geser','Larut kabur','Lewat putih','Cahaya hangat'])assert.ok(built.includes("n==='"+name+"'"),name+' missing from transition paint')
  console.log('Transition tune values persist and reject foreign or out-of-range settings')
 }
 const dialogProject={...project,tracks:[{k:'video',m:false},{k:'video',m:false}],markers:[{t:2,label:'mid'},{t:4,label:'after'}],media:{m1:{...project.media.m1,dur:12,words:[[1,2,'Aku'],[3,5,'eh'],[5,6,'suka'],[7,9,'baca.']]}},clips:[{...project.clips[0],in:1,sp:2,track:1},{...project.clips[0],id:'c3',start:.5,dur:3,in:2,vol:0}]}
@@ -516,7 +523,7 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
 
 {
  const code=readFileSync('grading.js','utf8')+readFileSync('colorRender.js','utf8')
- const {colorStats,autoRecipe,gradeValues,gradeCPU}=Function(code+';return {colorStats,autoRecipe,gradeValues,gradeCPU}')()
+ const {colorStats,autoRecipe,gradeValues,gradeCPU,wheelCPU}=Function(code+';return {colorStats,autoRecipe,gradeValues,gradeCPU,wheelCPU}')()
  const sample=(r,g,b)=>colorStats(Uint8Array.of(r,g,b,255))
  const source=sample(60,60,60),target=sample(164,152,140)
  assert.ok(autoRecipe('autoAdjust',source).ev>0)
@@ -526,6 +533,10 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
  const img={data:Uint8ClampedArray.from([25,50,100,255]),width:1,height:1}
  gradeCPU(img,[[2,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]])
  assert.deepEqual([...img.data],[50,100,200,255])
+ const shadow={data:Uint8ClampedArray.from([20,20,20,255,240,240,240,255]),width:2,height:1}
+ wheelCPU(shadow,{sh:{x:1,y:0,l:0}})
+ assert.ok(shadow.data[0]>shadow.data[1]&&shadow.data[0]>20)
+ assert.ok(shadow.data[0]-20>shadow.data[4]-240)
  const user='grade',m={name:'X',kind:'vid',key:'x',dur:5}
  const c={id:'c1',name:'X',type:'media',src:'m1',start:0,in:0,dur:4,track:0,adj:{sa:.15}}
  const data={ar:'16:9',tracks:[{k:'video',m:false}],markers:[],media:{m1:m,m2:{...m,key:'y'}},clips:[c,{...c,id:'c2',src:'m2',start:4}]}
@@ -608,6 +619,7 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
  assert.ok(openBinBody.includes("setPanel('media',true)"))
  assert.ok(!openBinBody.includes('showModal('))
  assert.deepEqual([...binSrc.matchAll(/\$\('(\w+)'\)\.showModal\(/g)].map(m=>m[1]),['binConfirm'])
+ assert.ok(src.includes("aria-label',side==='media'?'Lebar panel media':'Lebar panel properti'")&&src.includes('function setDock(')&&src.includes("localStorage.setItem(dockKey"),'Media and properties panels can be resized from the gap between panels')
  console.log('Independent and shared panel visibility checks passed')
 }
 {
@@ -1020,7 +1032,7 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
  const built=readFileSync('editor.html','utf8')
  assert.ok(built.includes('function runStab(')&&built.includes('function stabShift(')&&built.includes('paintStabPanel('))
  assert.ok(built.includes('target+.001')&&built.includes('lt+.001')&&built.includes('function stabShown(')&&built.includes('function stabSource(')&&built.includes('requestVideoFrameCallback'))
- assert.ok(built.includes('playing&&c&&!el.paused ? .24:.018')&&!built.includes('!locked ? .24:.018'))
+ assert.ok(built.includes('playing&&c&&!c.rev&&!el.paused ? .24:.018')&&!built.includes('!locked ? .24:.018'))
  const before=await current()
  const clip=before.project.clips.find(c=>c.type==='media'&&before.project.media[c.src]?.kind==='vid')
  assert.ok(clip)
@@ -1104,4 +1116,75 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
  assert.ok(built.includes("return inside?'move':null"),'Dragging the mask body moves it')
  assert.ok(built.includes("addModule('/noise-worklet.js')")&&built.includes("new Worker('/noise-worker.js')")&&built.includes("new AudioWorkletNode(ctx,'takaloka-noise'")&&built.includes('await loadNoiseWorklet()')&&built.includes('sampleRate:48000'),'Noise reduction loads RNNoise for preview and export')
  console.log('Mask handles expose move, corners, edges and rotation')
+}
+{
+ const built=readFileSync('editor.html','utf8')
+ assert.ok(built.includes("flatGroup('Volume'")&&built.includes("['fadeIn','Masuk'],['fadeOut','Keluar']")&&built.includes("flatGroup('Pan',['pan'])")&&built.includes("'Bisukan jalur'")&&built.includes("'Solo jalur'")&&built.includes("flatGroup('Master')")&&built.includes("textSplit('Redam bising'"),'Audio Lanjutan keeps noise reduction and adds pan, mute, solo and master')
+ assert.ok(built.includes('createStereoPanner()')&&built.includes('function trackHeard(')&&built.includes('setPan(m,')&&built.includes('setMaster(S.master??1)')&&built.includes('stemRun?.ids.has(c.id)||!trackHeard(c.track)'),'Preview and export hear pan, solo and master')
+ assert.ok(built.includes('l.s?{k:l.k,m:l.m,s:true}')&&built.includes('if(S.master!=null&&S.master!==1)out.master=S.master'),'Solo and master survive save and organize')
+ const user='mixer-test'
+ const seed={ar:'16:9',master:.4,tracks:[{k:'video',m:false,s:true},{k:'audio',m:false}],media:{m1:{name:'voice',key:'voice',kind:'vid',dur:4}},markers:[],clips:[{type:'media',name:'voice',id:'c1',src:'m1',start:0,dur:4,track:0,pan:-.35}]}
+ assert.equal((await req('/project',{project:seed,revision:'0'},user)).status,200)
+ const loaded=await (await req('/project',null,user)).json()
+ assert.equal(loaded.project.master,.4)
+ assert.equal(loaded.project.tracks[0].s,true)
+ assert.equal(loaded.project.clips[0].pan,-.35)
+ assert.equal((await req('/project',{project:{...loaded.project,master:1.4},revision:loaded.revision},user)).status,400)
+ assert.equal((await req('/project',{project:{...loaded.project,clips:[{...loaded.project.clips[0],pan:2}]},revision:loaded.revision},user)).status,400)
+ const edited=await (await req('/mcp',{id:2,method:'tools/call',params:{name:'edit_clips',arguments:{revision:loaded.revision,steps:[{op:'set',id:'c1',settings:{pan:.2}}]}}},user)).json()
+ assert.ok(!edited.result.isError)
+ const after=await (await req('/project',null,user)).json()
+ assert.equal(after.project.clips[0].pan,.2)
+ const bad=await (await req('/mcp',{id:3,method:'tools/call',params:{name:'edit_clips',arguments:{revision:after.revision,steps:[{op:'set',id:'c1',settings:{pan:3}}]}}},user)).json()
+ assert.ok(bad.result.isError)
+ console.log('Mixer pan, solo and master save, reject bad values, and stay in the editor')
+}
+{
+ const built=readFileSync('editor.html','utf8')
+ assert.ok(built.includes("Warna:['Dasar','Filter','Roda']")&&built.includes("sub==='Roda'")&&built.includes("wheelPanel(body,c,{range})")&&built.includes("['sh','Bayangan'],['md','Midtone'],['hi','Sorotan']")&&built.includes("'Atur ulang '+label")&&built.includes('renderGrade(L.grade,t,c.wheels)'),'Warna keeps Filter and puts the color wheels, with reset, on their own tab to the right')
+ const user='wheel-test'
+ const seed={ar:'16:9',tracks:[{k:'video',m:false}],media:{m1:{name:'look',key:'look',kind:'vid',dur:4}},markers:[],clips:[{type:'media',name:'look',id:'c1',src:'m1',start:0,dur:4,track:0,wheels:{sh:{x:.4,y:-.2,l:-.1}}}]}
+ assert.equal((await req('/project',{project:seed,revision:'0'},user)).status,200)
+ const loaded=await (await req('/project',null,user)).json()
+ assert.deepEqual(loaded.project.clips[0].wheels,{sh:{x:.4,y:-.2,l:-.1}})
+ assert.equal((await req('/project',{project:{...loaded.project,clips:[{...loaded.project.clips[0],wheels:{sh:{x:1.4,y:0,l:0}}}]},revision:loaded.revision},user)).status,400)
+ const edited=await (await req('/mcp',{id:2,method:'tools/call',params:{name:'edit_clips',arguments:{revision:loaded.revision,steps:[{op:'set',id:'c1',settings:{wheels:{md:{x:0,y:.3,l:.2}}}}]}}},user)).json()
+ assert.ok(!edited.result.isError)
+ const after=await (await req('/project',null,user)).json()
+ assert.deepEqual(after.project.clips[0].wheels,{md:{x:0,y:.3,l:.2}})
+ const bad=await (await req('/mcp',{id:3,method:'tools/call',params:{name:'edit_clips',arguments:{revision:after.revision,steps:[{op:'set',id:'c1',settings:{wheels:{sh:{x:2,y:0,l:0}}}}]}}},user)).json()
+ assert.ok(bad.result.isError)
+ console.log('Color wheels save, reject values outside the wheel, and stay in the editor')
+}
+{
+ const before=await current()
+ const names=['Hentakan','Denyut','Kilat','Belah warna','Dorong pelan','Bingkai film','Kabut','Cahaya hangat']
+ const clips=names.map((name,i)=>({id:'c'+(40+i),type:'fx',name,track:0,start:0,dur:.6,in:0,tune:{amt:name==='Bingkai film'?12:name==='Denyut'?12:20}}))
+ assert.ok(!(await call('edit_timeline',{revision:before.revision,clips:[...before.project.clips,...clips]})).isError)
+ const saved=await current()
+ assert.deepEqual(saved.project.clips.filter(c=>names.includes(c.name)).map(c=>c.name),names)
+ assert.ok((await call('edit_timeline',{revision:saved.revision,clips:saved.project.clips.map(c=>c.name==='Denyut'?{...c,tune:{amt:80}}:c)})).isError)
+ assert.ok((await call('edit_timeline',{revision:saved.revision,clips:[...saved.project.clips,{id:'c60',type:'fx',name:'Pelangi',track:0,start:0,dur:.6,in:0}]})).isError)
+ const built=readFileSync('editor.html','utf8')
+ for(const name of names)assert.ok(built.includes("f.n==='"+name+"'"),name+' missing from the canvas')
+ console.log('New beat, cinematic, and wedding effects save and reject unknown names')
+}
+{
+ const built=readFileSync('editor.html','utf8')
+ assert.ok(built.includes('id="bTool"')&&built.includes('id="toolMenu"')&&built.includes('>Pilih<')&&built.includes('Pilih ke kiri')&&built.includes('Pilih ke kanan')&&built.includes('function pickClip('),'Timeline tools are grouped in one menu')
+ assert.ok(!built.includes('id="bSplit" class="ev-ic ic"')&&!built.includes('id="bSelL" class="ev-ic ic wide"'),'Split and side-select are no longer separate toolbar buttons')
+ assert.ok(built.includes("e.key==='a'||e.key==='A'")&&built.includes("e.key==='['")&&built.includes("e.key===']'"),'Select shortcuts A, [ and ] are bound')
+ console.log('Timeline tools sit in one menu')
+}
+{
+ const built=readFileSync('editor.html','utf8')
+ assert.ok(built.includes('function setTool(')&&built.includes("tool==='mark'")&&built.includes('id="clipMenu"')&&built.includes('>Freeze<')&&built.includes('M11.2 6.5 5.4 12l5.8 5.5V6.5Z')&&built.includes('function freezeClip(')&&built.includes('function syncRevAudio('),'Choosing a timeline tool arms the cursor, and clip changes sit in their own menu')
+ const user='clip-tools'
+ const seed={ar:'16:9',tracks:[{k:'video',m:false}],media:{m1:{name:'shot',key:'shot',kind:'vid',dur:4}},markers:[],clips:[{type:'media',name:'shot',id:'c1',src:'m1',start:0,dur:4,track:0,rev:true,flip:true,rot:90}]}
+ assert.equal((await req('/project',{project:seed,revision:'0'},user)).status,200)
+ const loaded=await (await req('/project',null,user)).json()
+ assert.equal(loaded.project.clips[0].rev,true)
+ assert.equal(loaded.project.clips[0].flip,true)
+ assert.equal((await req('/project',{project:{...loaded.project,clips:[{...loaded.project.clips[0],rev:'yes'}]},revision:loaded.revision},user)).status,400)
+ console.log('Reverse and mirror save, and a non-boolean reverse is rejected')
 }

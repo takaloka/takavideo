@@ -294,8 +294,12 @@ html:not([data-pointer-input]) #propertyView button[role=switch]:focus-visible::
  outline:var(--hairline) solid var(--ink);outline-offset:2px
 }
 #propertyView .textSplit button[role=switch]{display:grid;place-items:center}
-html[data-pointer-input] :is(button,summary,a,select,input[type=range],[role=button],.clip):focus{
+html[data-pointer-input] :is(button,summary,a,select,input,textarea,[role=button],[role=separator],.clip,.dockSplit,.colorWheel):focus,
+html[data-pointer-input] :is(button,summary,a,select,input,textarea,[role=button],[role=separator],.clip,.dockSplit,.colorWheel):focus-visible{
  outline:none!important
+}
+:is(.ic,.ev-ic,.jn,#tcol button,#workspace button,summary,.ev-pop button,#sources button,.studio-choice):focus-visible{
+ outline-color:var(--ink)
 }
 .bar input[type=range],#zoom{height:var(--target-min);background:transparent}
 .bar input[type=range]::-webkit-slider-runnable-track,#zoom::-webkit-slider-runnable-track{height:2px;background:var(--border);border-radius:2px}

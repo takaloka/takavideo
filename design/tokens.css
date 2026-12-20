@@ -66,7 +66,7 @@
   --caret-side: 4px;
   --compact-radius: 5px;
   --control-opacity-disabled: .38;
-  --control-focus: 2px solid var(--clip);
+  --control-focus: 2px solid var(--ink);
   --control-active: var(--border);
   --control-padding: var(--space-2) var(--action-inset);
   --menu-inset: var(--space-2);

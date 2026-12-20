@@ -4,7 +4,7 @@ const status=t=>{const el=$('status');if(el.textContent!==t){el.title=el.textCon
 // The inventory belongs in the snapshot: undoing a media removal has to bring
 // the entry back with its clips, or the restored timeline references media that
 // no longer exists and the project stops being saveable.
-function snapshot(){return JSON.stringify({clips:S.clips,tracks:S.tracks,markers:S.markers,ar:S.ar||'16:9',media:mInfo})}
+function snapshot(){const out={clips:S.clips,tracks:S.tracks,markers:S.markers,ar:S.ar||'16:9',media:mInfo};if(S.master!=null&&S.master!==1)out.master=S.master;return JSON.stringify(out)}
 function project(){return JSON.stringify({...JSON.parse(snapshot()),media:mInfo})}
 // prune reconciles the media inventory against p. Only time travel asks for it:
 // a remote project can legitimately lag behind a local import, so pruning there
@@ -20,6 +20,8 @@ function apply(p,prune){
   for(const [id,m] of Object.entries(p.media))if(!media[id]&&localFiles[m.key])loadFile(id,localFiles[m.key],m.kind).then(()=>{draw();render()},()=>{})
  }
  Object.assign(S,{clips:p.clips,tracks:p.tracks,markers:p.markers})
+ if(p.master!=null&&Number.isFinite(+p.master))S.master=clamp(+p.master,0,1)
+ else delete S.master
  uid=Math.max(uid,...[...S.clips.map(c=>c.id),...Object.keys(mInfo)].map(id=>Number(id.slice(1))+1))
  organize();S.t=Math.min(S.t,Math.max(0,total()-.001));setAR(p.ar);draw();render()
 }
@@ -234,7 +236,7 @@ async function sync(){
  if(data){
  if(ready&&(now!==project()||busy()||data.revision===revision))return
  if(data.project){await receive(data.project,!ready);if(ready)say('Timeline diperbarui.')}
- revision=data.revision;baseline=data.project?JSON.stringify({clips:data.project.clips,tracks:data.project.tracks,markers:data.project.markers,ar:data.project.ar,media:data.project.media}):project();ready=true;document.body.inert=false
+ revision=data.revision;baseline=data.project?JSON.stringify({clips:data.project.clips,tracks:data.project.tracks,markers:data.project.markers,ar:data.project.ar,media:data.project.media,...(data.project.master!=null&&data.project.master!==1?{master:data.project.master}:{})}):project();ready=true;document.body.inert=false
  }}else return
  retryAt=failures=0;syncError=''
  status(pending?'Analisis…':S.clips.some(c=>c.type==='media'&&!media[c.src])?'Media hilang':project()===baseline?'Tersimpan':'Menyimpan…')

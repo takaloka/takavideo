@@ -11,8 +11,8 @@ def design(s):
  # so the patch that stripped it was removed rather than kept as a silent no-op.
 
  icons={p.stem:p.read_text().strip().replace('#9c9a92','currentColor').replace('#f0eee6','currentColor').replace(' width="24" height="24"','') for p in (d/'Icons').glob('*.svg')}
- ids='bFf bAniT volW bSpd bAdj bFlt bAni bCrop bRep bExt bFit bAdd bUndo bRedo bSplit bQ bW bMark bSelL bSelR bDup bAr zOut zIn bDel bSave'.split()
- names='font animation speaker speed adjust filter animation crop replace extract-audio fit plus undo redo split delete-left delete-right marker select-left select-right duplicate ratio zoom-out zoom-in trash download'.split()
+ ids='bFf bAniT volW bSpd bAdj bFlt bAni bCrop bRep bExt bFit bAdd bUndo bRedo bTool bPick bSplit bQ bW bMark bSelL bSelR bDup bAr zOut zIn bDel bSave'.split()
+ names='font animation speaker speed adjust filter animation crop replace extract-audio fit plus undo redo pointer pointer split delete-left delete-right marker select-left select-right duplicate ratio zoom-out zoom-in trash download'.split()
  for i,n in zip(ids,names):
   s=s.resub('(<(?:button|label) id="'+i+'"[^>]*>)<svg.*?</svg>',lambda m:m[1]+icons[n],expect=1)
  for i,n in dict(wand='effect',spk='speaker',mute='mute',play='play',pause='pause',t='text',tr='transition',note='extract-audio').items():
