@@ -10,26 +10,51 @@ function gpuName(){
  try{const g=document.createElement('canvas').getContext('webgl'),x=g&&g.getExtension('WEBGL_debug_renderer_info');perf.gpu=g?(x?g.getParameter(x.UNMASKED_RENDERER_WEBGL):'webgl'):'no webgl'}catch{perf.gpu='?'}
  return perf.gpu
 }
+// Micro benchmark on this machine: the same video frame drawn several ways, flushed each time.
+function perfBench(){
+ const m=Object.values(media).find(x=>x.kind==='vid'&&x.el.readyState>=2);if(!m)return null
+ const run=(label,setup,n=12)=>{
+  const c=document.createElement('canvas');c.width=360;c.height=640;const g=c.getContext('2d')
+  g.drawImage(m.el,0,0,360,640);g.getImageData(0,0,1,1)
+  const t=performance.now();for(let i=0;i<n;i++){setup(g);g.drawImage(m.el,0,0,360,640);g.filter='none';g.getImageData(0,0,1,1)}
+  return [label,+((performance.now()-t)/n).toFixed(2)]
+ }
+ const bmp=document.createElement('canvas');bmp.width=360;bmp.height=640
+ return Object.fromEntries([
+  run('plain',g=>{}),
+  run('filter',g=>{g.filter='contrast(1.06) saturate(1.08)'}),
+  run('filterBrightness',g=>{g.filter='brightness(1.05)'}),
+  run('alpha',g=>{g.globalAlpha=.9}),
+ ])
+}
 function perfReport(){
  const q=(a,p)=>a.length?+[...a].sort((x,y)=>x-y)[Math.min(a.length-1,Math.floor(a.length*p))].toFixed(1):0
  const clips=Object.entries(perf.clip).map(([id,e])=>({id,ms:+(e.ms/e.n).toFixed(2),n:e.n})).sort((a,b)=>b.ms-a.ms).slice(0,12)
  return {frames:perf.frames.length,renderP50:q(perf.frames,.5),renderP95:q(perf.frames,.95),gapP50:q(perf.gaps,.5),gapP95:q(perf.gaps,.95),
-  slowGaps:perf.gaps.filter(g=>g>50).length,hold:perf.hold,low:!!perf.low,clips,canvas:[W,H],gpu:gpuName(),
+  slowGaps:perf.gaps.filter(g=>g>50).length,hold:perf.hold,low:!!perf.low,clips,canvas:[W,H],gpu:gpuName(),bench:(()=>{try{return perfBench()}catch(e){return String(e)}})(),
   phase:perf.phase&&Object.fromEntries(Object.entries(perf.phase).map(([k,v])=>[k,typeof v==='number'&&!['n','filtered'].includes(k)?+(v/perf.phase.n).toFixed(2):v]))}
 }
 window.__perfReport=()=>perfReport()
 // Playback resolution, like an editor's "1/2 preview": when frames take longer than the
 // budget, play at half size (a quarter of the pixel work) and return to full size on pause,
 // so stills, frame checks and export stay sharp. Export sets its own size and is left alone.
+// Resizing a canvas clears it. Carry the last picture across so a frame that waits for
+// video (render holds) shows the previous image, never an empty preview.
+function resizeKeep(w,h){
+ const keep=document.createElement('canvas');keep.width=cv.width;keep.height=cv.height
+ keep.getContext('2d').drawImage(cv,0,0)
+ sizeCanvas(w,h)
+ for(const k of [cv,off])k.getContext('2d').drawImage(keep,0,0,w,h)
+}
 function previewQuality(on){
  if(rec)return
- if(!on){if(perf.low){perf.low=false;sizeCanvas(...AR[S.ar]);render()}return}
+ if(!on){if(perf.low){perf.low=false;resizeKeep(...AR[S.ar]);render()}return}
  if(perf.low)return
  // Once this machine has needed it, start the next playback at half size straight away.
- if(perf.needLow){perf.low=true;const [w,h]=AR[S.ar];sizeCanvas(Math.round(w/2),Math.round(h/2));return}
+ if(perf.needLow){perf.low=true;const [w,h]=AR[S.ar];resizeKeep(Math.round(w/2),Math.round(h/2));return}
  if(perf.frames.length<12)return
  const recent=perf.frames.slice(-12).sort((x,y)=>x-y)
- if(recent[6]>22){perf.low=perf.needLow=true;const [w,h]=AR[S.ar];sizeCanvas(Math.round(w/2),Math.round(h/2))}
+ if(recent[6]>22){perf.low=perf.needLow=true;const [w,h]=AR[S.ar];resizeKeep(Math.round(w/2),Math.round(h/2))}
 }
 const layerGrades=['ev','hi','sh','whites','blacks','brilliance','vignette','sharp','clarity','fade','grain','warm','green','tint']
 // True when drawClip can paint the clip in one pass: nothing reads or reshapes its own pixels.
