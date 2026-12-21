@@ -307,7 +307,7 @@ async function receive(p,initial){
  fitClips();draw();render()
  }finally{loading=false}
 }
-const busy=()=>beatBusy||pickC||playing||playPending||drag||tdrag||rec||scrub||loading||document.activeElement?.matches('input,select')||document.querySelector('dialog[open]')
+const busy=()=>beatBusy||pickC||playing||playPending||drag||tdrag||rec||scrub||loading||document.activeElement?.closest('input,select,textarea,[contenteditable]:not([contenteditable="false"])')||document.querySelector('dialog[open]')
 let poll=0
 async function sync(){
  if(!navigator.onLine||updating||conflict||loading||rec||drag||tdrag||Date.now()<retryAt)return

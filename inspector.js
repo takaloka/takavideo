@@ -410,7 +410,7 @@ function paintProperties(){
  const key=JSON.stringify([type,tab,sub,c,tab==='Warna'&&gradeRefs(c).map(x=>[x.id,x.start,x.name]),!!media[c?.src],m?.kind==="vid"&&hasExt(c),!c&&[S.ar,total(),mediaGroups().length,S.clips.length,$('health').textContent],c&&tab==='Audio'&&[!!S.tracks[c.track]?.m,!!S.tracks[c.track]?.s,S.master??1]])
  if(propertyKey===key)return
  if(colorMenuOpen()&&propertyView.dataset.clip&&propertyView.dataset.clip!==(c?.id||''))closeColorMenu()
- if(!forcePropertyPaint&&(colorMenuOpen()||wheelDrag||propertyView.contains(document.activeElement)&&document.activeElement.matches('input,.colorWheel'))&&propertyView.dataset.clip===c?.id)return
+ if(!forcePropertyPaint&&(colorMenuOpen()||wheelDrag||propertyView.contains(document.activeElement)&&document.activeElement.matches('input,textarea,.colorWheel'))&&propertyView.dataset.clip===c?.id)return
  forcePropertyPaint=false
  propertyKey=key
  const scroll=propertyView.querySelector('.propertyBody')?.scrollTop||0
