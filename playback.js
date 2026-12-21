@@ -183,7 +183,7 @@ function paintClip(c,t){
  const local=clamp(t,c.start,c.start+c.dur-.000001)
  if(c.type==='gen'){paintGen(c,local);return}
  const b=mbox(c,local)
- if(b)drawClip(c,playerFor(c),b,local)
+ if(b)drawClip(c,exportFrames?.get(c.id)||playerFor(c),b,local)
 }
 // Pure given its three painters, so the transition tiles in the library can run
 // the real thing against two stand-in shots instead of a second copy of the
@@ -253,10 +253,11 @@ function render(){
  keySync()
  const t=S.t,act=S.clips.filter(c=>t>=c.start&&t<c.start+c.dur)
  const joins=joinsAt(t)
- syncPlayers(act,t)
+ // During export, clips read by FrameReader carry their own frame; only the rest use players.
+ syncPlayers(exportFrames?act.filter(c=>!exportFrames.has(c.id)):act,t)
  const vis=act.filter(c=>c.type==='gen'||isVis(c)).sort((a,b)=>b.track-a.track)
  // Hold the last complete composite while the browser decodes a seek.
- if(vis.some(c=>!available(c))){if(playing)perf.hold++;return false}
+ if(vis.some(c=>!exportFrames?.has(c.id)&&!available(c))){if(playing)perf.hold++;return false}
  oc.fillStyle='#000';oc.fillRect(0,0,W,H)
  const zoom=Math.max(1,...act.filter(c=>c.type==='text'&&c.camera).map(c=>cameraScale(c,t-c.start)))
  if(zoom>1){oc.save();oc.translate(W/2,H/2);oc.scale(zoom,zoom);oc.translate(-W/2,-H/2)}

@@ -19,7 +19,7 @@ sub("const arM=$('arMenu')", """menu.insertAdjacentHTML('beforeend','<button id=
 const arM=$('arMenu')""")
 sub("if('up' in b.dataset)", "if(b.id==='project'){openProject();return}\n if('up' in b.dataset)")
 sub('const RH=44,GUT=48,FPS=30','const RH=44,GUT=48;let FPS=30')
-sub("w=img?el.naturalWidth:el.videoWidth,h=img?el.naturalHeight:el.videoHeight,k=c.crop||{}","w=m.kind==='gen'?el.width:img?el.naturalWidth:el.videoWidth,h=m.kind==='gen'?el.height:img?el.naturalHeight:el.videoHeight,k=c.crop||{}")
+sub("w=img?el.naturalWidth:el.videoWidth,h=img?el.naturalHeight:el.videoHeight,k=c.crop||{}","w=m.kind==='gen'?el.width:m.kind==='frame'?el.displayWidth:img?el.naturalWidth:el.videoWidth,h=m.kind==='gen'?el.height:m.kind==='frame'?el.displayHeight:img?el.naturalHeight:el.videoHeight,k=c.crop||{}")
 sub("$('bFit').onclick=()=>{const c=S.clips.find(c=>c.id===sel);if(!c||!isVis(c))return;","$('bFit').onclick=()=>{const c=S.clips.find(c=>c.id===sel);if(!c||!(isVis(c)||c.type==='gen'))return;")
 sub('JSON.stringify(S.clips)','snapshot()')
 sub(" S.markers.push({id:'k'+Date.now()", " save();S.markers.push({id:'k'+Date.now()")
@@ -133,5 +133,8 @@ sub(" if(sc.width!==W||sc.height!==H){sc.width=W;sc.height=H}\n const P0=perform
 sub(" for(const c of act.filter(c=>c.type==='text').sort((a,b)=>b.track-a.track)){\n  const lt=t-c.start,own=c.ain||c.aout"," const T0=performance.now()\n for(const c of act.filter(c=>c.type==='text').sort((a,b)=>b.track-a.track)){\n  const lt=t-c.start,own=c.ain||c.aout")
 sub(" // compose with effects\n"," if(perf.probe)perf.text=performance.now()-T0\n // compose with effects\n const F0=performance.now()\n")
 sub(" composeFx(ctx,cv,off,W,H,fx,S.t);\n"," composeFx(ctx,cv,off,W,H,fx,S.t);\n if(perf.probe)perf.fx=performance.now()-F0\n")
+# Frame-accurate export (export.js) with the bundled MP4 muxer; the old recorder stays as fallback.
+s=s.replace("async function exportVideo(){",open('vendor/mp4-muxer.js').read()+"\n"+open('vendor/mp4box.js').read()+"\n"+open('videoread.js').read()+"\n"+open('export.js').read()+"\nasync function exportVideo(){",1)
+sub(" showMenu(false);if(playing)setPlay(false);\n"," showMenu(false);if(playing)setPlay(false);\n if(/mp4/.test($('format').value)&&!offlineExportBlocker()&&await exportOffline())return\n")
 open('editor.html' ,'w').write(s)
 open('worker/index.js','w').write('const html='+json.dumps(s)+';\nconst recognition='+json.dumps(open('recognition.js').read())+';\nconst noiseWorklet='+json.dumps(open('noise-worklet.js').read())+';\nconst noiseWorker='+json.dumps(open('noise-worker.js').read())+';\n'+server)
