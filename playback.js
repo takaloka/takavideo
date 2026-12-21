@@ -58,9 +58,18 @@ function available(c){
  const v=playerFor(c).el
  return !v.seeking&&v.readyState>=2
 }
+// Graphics take the clip's opacity, rotation, keyframes and in/out animation like footage.
+function paintGen(c,t){
+ if(!c.g)return
+ const k=keyedClip(c,t),A=anim(c,t)
+ oc.save();oc.globalAlpha=clamp((k.op??1)*A.a,0,1)
+ oc.translate(W/2+A.dx,H/2+A.dy);oc.rotate(A.rot+(k.rot||0)*Math.PI/180);oc.scale(A.s,A.s);oc.translate(-W/2,-H/2)
+ paintGraphic(oc,c,t-c.start,W,H,S.ar)
+ oc.restore()
+}
 function paintClip(c,t){
  const local=clamp(t,c.start,c.start+c.dur-.000001)
- if(c.type==='gen'){scene(oc,c.sc,srcT(c,local));return}
+ if(c.type==='gen'){paintGen(c,local);return}
  const b=mbox(c,local)
  if(b)drawClip(c,playerFor(c),b,local)
 }

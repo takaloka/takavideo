@@ -4,7 +4,7 @@ L=open('base.html').readlines()
 from merge import merge
 merge(L)
 def part(i,j):return ''.join(L[i-1:j])
-server=open('server.js').read().replace('function validate(',open('speed.js').read()+'\n'+open('grading.js').read()+'\nfunction validate(').replace('const tools=[',open('ai.js').read()+'\n'+open('music.js').read()+'\n'+open('assembly.js').read()+'\n'+open('direction.js').read()+'\n'+open('sequence.js').read()+'\n'+open('review.js').read()+'\n'+open('editorial.js').read()+'\nconst tools=[').replace('export default',open('dialog.js').read()+'\nexport default')
+server=open('server.js').read().replace('function validate(',open('speed.js').read()+'\n'+open('grading.js').read()+'\n'+open('graphic.js').read()+'\nfunction validate(').replace('const tools=[',open('ai.js').read()+'\n'+open('music.js').read()+'\n'+open('assembly.js').read()+'\n'+open('direction.js').read()+'\n'+open('sequence.js').read()+'\n'+open('review.js').read()+'\n'+open('editorial.js').read()+'\nconst tools=[').replace('export default',open('dialog.js').read()+'\nexport default')
 s=Src(part(1,7)+part(9,146)+'<style>'+open('layout.css').read()+'</style>'+open('panel.html').read()+part(147,249)+part(254,274)+part(286,475)+part(478,493)+part(499,501)+part(494,498)+part(502,717)+part(718,718)+part(730,732)+part(735,742)+part(744,749)+part(751,761)+"""  offerOutput(blob,name,ext)
 """+part(767,786)+server[server.index('function check(ok){'):server.index('async function batchEdit')]+open('dialog.js').read()+open('score.js').read()+open('client.js').read()+part(872,880)+""" S.markers=[];organize();draw();setAR('16:9');requestAnimationFrame(loop);baseline=project();document.body.inert=true;sync();setInterval(sync,900)
 }
@@ -53,6 +53,7 @@ sub("R.vs.getTracks().forEach(t=>t.stop())","R.vs.getTracks().forEach(t=>t.stop(
 sub("vs.getTracks().forEach(t=>t.stop());say","vs.getTracks().forEach(t=>t.stop());resetSize();say")
 sub("r.ondataavailable","r.onerror=()=>{stopRec(true);say('Perekaman gagal.')};r.ondataavailable")
 sub('if(rec||aiBusy)return;', 'if(rec||aiBusy||loading)return;')
+sub("const bg=c.type==='gen'?`background:${SC[c.sc].g}`","const bg=c.type==='gen'?'background-color:#2b4f5c'")
 s.require('if(!p&&rec)stopRec(false);')
 sub("if(e.target.matches('input,select'))return;","if(document.querySelector('dialog[open]')||e.target.closest('input,select,textarea,[contenteditable]:not([contenteditable=\"false\"])')||e.isComposing||loading||!ready)return;")
 sub("if(playing){S.t+=dt;if(S.t>=total()){S.t=total();setPlay(false)}","if(playing){S.t+=dt;if(S.t>=total()){S.t=Math.max(0,total()-.00001);setPlay(false)}")
