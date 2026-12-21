@@ -1,5 +1,5 @@
 // Playback timing, read by browser_info: where a frame's time goes while playing.
-const perf={frames:[],gaps:[],clip:{},hold:0,reset(){this.frames=[];this.gaps=[];this.clip={};this.hold=0;this.phase=null}}
+const perf={needLow:(()=>{try{return localStorage.getItem('takavideo.previewLow')==='1'}catch{return false}})(),frames:[],gaps:[],clip:{},hold:0,reset(){this.frames=[];this.gaps=[];this.clip={};this.hold=0;this.phase=null}}
 function perfPhase(a,b,c,d,e,m,filter){
  const k=perf.phase||(perf.phase={draw:0,grade:0,mask:0,composite:0,n:0,filtered:0,src:''})
  k.draw+=b-a;k.grade+=c-b;k.mask+=d-c;k.composite+=e-d;k.n++;if(filter&&filter!=='none')k.filtered++
@@ -79,7 +79,25 @@ function previewQuality(on){
  if(perf.needLow){perf.low=true;const [w,h]=AR[S.ar];resizeKeep(Math.round(w/2),Math.round(h/2));return}
  if(perf.frames.length<12)return
  const recent=perf.frames.slice(-12).sort((x,y)=>x-y)
- if(recent[6]>22){perf.low=perf.needLow=true;const [w,h]=AR[S.ar];resizeKeep(Math.round(w/2),Math.round(h/2))}
+ if(recent[6]>22){perf.low=perf.needLow=true;try{localStorage.setItem('takavideo.previewLow','1')}catch{};const [w,h]=AR[S.ar];resizeKeep(Math.round(w/2),Math.round(h/2))}
+}
+// A clip that fills the frame with solid pixels hides every lane below it. Those clips
+// still play (their sound and decoders stay in step) but are not drawn: drawing a video
+// frame costs ~17-30 ms on a laptop GPU, so stacked full-frame clips doubled the frame time.
+function coversFrame(c,t,joins){
+ if(c.type!=='media'||!isVis(c)||media[c.src]?.kind==='aud'||c.stab)return false
+ if(c.mask||c.ck||c.bl||joins.some(j=>j.a===c||j.b===c))return false
+ const k=keyedClip(c,t),cr=k.crop||{}
+ if((k.op??1)<1||k.rot||cr.l>0||cr.r>0||cr.t>0||cr.b>0)return false
+ const A=anim(c,t)
+ if(A.a<.999||Math.abs(A.dx)>.5||Math.abs(A.dy)>.5||A.s<1||A.rot)return false
+ const b=mbox(c,t)
+ return !!b&&b.l<=.5&&b.t<=.5&&b.l+b.w>=W-.5&&b.t+b.h>=H-.5
+}
+function coveredBelow(vis,t,joins){
+ const hidden=new Set()
+ for(let i=vis.length-1;i>0;i--)if(coversFrame(vis[i],t,joins)){for(let j=0;j<i;j++)hidden.add(vis[j]);break}
+ return hidden
 }
 const layerGrades=['ev','hi','sh','whites','blacks','brilliance','vignette','sharp','clarity','fade','grain','warm','green','tint']
 // True when drawClip can paint the clip in one pass: nothing reads or reshapes its own pixels.
@@ -242,7 +260,9 @@ function render(){
  oc.fillStyle='#000';oc.fillRect(0,0,W,H)
  const zoom=Math.max(1,...act.filter(c=>c.type==='text'&&c.camera).map(c=>cameraScale(c,t-c.start)))
  if(zoom>1){oc.save();oc.translate(W/2,H/2);oc.scale(zoom,zoom);oc.translate(-W/2,-H/2)}
+ const hidden=coveredBelow(vis,t,joins)
  for(const c of vis){
+  if(hidden.has(c))continue
   const t0=(playing||perf.probe)?performance.now():0
   paintTrack(c,t,joins.find(j=>j.a===c||j.b===c))
   if(playing||perf.probe){const e=perf.clip[c.id]||(perf.clip[c.id]={ms:0,n:0});e.ms+=performance.now()-t0;e.n++}
