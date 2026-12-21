@@ -49,7 +49,7 @@ function autoRecipe(mode,s,ref){
 function validateGrades(c,range){
  for(const k of autoModes)if(k in c)range(c[k],0,1)
  if(!c.grades)return
- check(c.type==='media'&&typeof c.grades==='object'&&!Array.isArray(c.grades))
+ check((c.type==='media'||c.type==='gen')&&typeof c.grades==='object'&&!Array.isArray(c.grades))
  for(const [key,g] of Object.entries(c.grades)){
   check(autoModes.includes(key)&&typeof g?.enabled==='boolean'&&g.params&&typeof g.params==='object'&&!Array.isArray(g.params))
   if(g.ref!=null)check(typeof g.ref==='string'&&/^c\d{1,16}$/.test(g.ref))

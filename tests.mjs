@@ -1581,6 +1581,13 @@ assert.ok(!readFileSync('editor.html','utf8').includes('const tools=[sequenceToo
  assert.ok((await call('edit_timeline',{revision:saved.revision,clips:[...keep,{...gen,g:{...spec,place:'corner'}}]})).isError)
  assert.ok((await call('edit_timeline',{revision:saved.revision,clips:[...keep,{...gen,src:'m1'}]})).isError)
  assert.ok((await call('edit_timeline',{revision:saved.revision,clips:[...keep,{...gen,type:'fx',name:'Zoom'}]})).isError)
- assert.ok(!(await call('edit_timeline',{revision:saved.revision,clips:keep})).isError)
- console.log('Graphics: limits, anchors, safe area, subject avoidance, deterministic drawing and server round trip passed')
+ // A graphic takes the same clip properties as footage: keyframes, mask, colour, crop, blend.
+ const dressed={...gen,zm:1.2,x:.4,y:.55,rot:5,op:.8,crop:{l:.1},bl:'screen',flt:'film',adj:{br:.2,ev:.1},mask:'linear',my:-.2,mf:.3,invertMask:true,maskCol:'#112233',
+  wheels:{md:{x:.1,y:0,l:0}},keys:{zm:[[0,1,'smooth'],[1,1.3,'linear']],op:[[0,0,'linear'],[.2,1,'linear']]}}
+ assert.ok(!(await call('edit_timeline',{revision:saved.revision,clips:[...keep,dressed]})).isError)
+ const dressedSaved=JSON.parse((await call('read_timeline')).content[0].text)
+ assert.deepEqual(dressedSaved.project.clips.find(c=>c.id==='c900'),dressed)
+ assert.ok((await call('edit_timeline',{revision:dressedSaved.revision,clips:[...keep,{...dressed,keys:{sz:[[0,.1,'linear']]}}]})).isError)
+ assert.ok(!(await call('edit_timeline',{revision:dressedSaved.revision,clips:keep})).isError)
+ console.log('Graphics: limits, anchors, safe area, subject avoidance, deterministic drawing, server round trip and footage properties passed')
 }

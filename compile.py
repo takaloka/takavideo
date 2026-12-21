@@ -19,6 +19,8 @@ sub("const arM=$('arMenu')", """menu.insertAdjacentHTML('beforeend','<button id=
 const arM=$('arMenu')""")
 sub("if('up' in b.dataset)", "if(b.id==='project'){openProject();return}\n if('up' in b.dataset)")
 sub('const RH=44,GUT=48,FPS=30','const RH=44,GUT=48;let FPS=30')
+sub("w=img?el.naturalWidth:el.videoWidth,h=img?el.naturalHeight:el.videoHeight,k=c.crop||{}","w=m.kind==='gen'?el.width:img?el.naturalWidth:el.videoWidth,h=m.kind==='gen'?el.height:img?el.naturalHeight:el.videoHeight,k=c.crop||{}")
+sub("$('bFit').onclick=()=>{const c=S.clips.find(c=>c.id===sel);if(!c||!isVis(c))return;","$('bFit').onclick=()=>{const c=S.clips.find(c=>c.id===sel);if(!c||!(isVis(c)||c.type==='gen'))return;")
 sub('JSON.stringify(S.clips)','snapshot()')
 sub(" S.markers.push({id:'k'+Date.now()", " save();S.markers.push({id:'k'+Date.now()")
 sub('S.markers=S.markers.filter','save();S.markers=S.markers.filter')

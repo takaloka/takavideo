@@ -58,14 +58,20 @@ function available(c){
  const v=playerFor(c).el
  return !v.seeking&&v.readyState>=2
 }
-// Graphics take the clip's opacity, rotation, keyframes and in/out animation like footage.
+// A graphic is footage the AI made: its spec is drawn into a full-frame layer,
+// then drawClip treats that layer like a video frame, so transform, crop, colour,
+// mask, blend, keyframes and in/out animation all work exactly as on video.
+const genLayer=document.createElement('canvas'),genCtx=genLayer.getContext('2d')
+function genBox(c,t){
+ const k=keyedClip(c,t),s=k.zm||1,cx=W*(k.x??.5),cy=H*(k.y??.5),w=W*s,h=H*s
+ return{s,cx,cy,w,h,l:cx-w/2,t:cy-h/2,vl:Math.max(0,cx-w/2),vt:Math.max(0,cy-h/2),vr:Math.min(W,cx+w/2),vb:Math.min(H,cy+h/2)}
+}
 function paintGen(c,t){
  if(!c.g)return
- const k=keyedClip(c,t),A=anim(c,t)
- oc.save();oc.globalAlpha=clamp((k.op??1)*A.a,0,1)
- oc.translate(W*(k.x??.5)+A.dx,H*(k.y??.5)+A.dy);oc.rotate(A.rot+(k.rot||0)*Math.PI/180);oc.scale(A.s*(k.zm??1),A.s*(k.zm??1));oc.translate(-W/2,-H/2)
- paintGraphic(oc,c,t-c.start,W,H,S.ar)
- oc.restore()
+ if(genLayer.width!==W||genLayer.height!==H){genLayer.width=W;genLayer.height=H}
+ genCtx.clearRect(0,0,W,H)
+ paintGraphic(genCtx,c,t-c.start,W,H,S.ar)
+ drawClip(c,{kind:'gen',el:genLayer},genBox(c,t),t)
 }
 function paintClip(c,t){
  const local=clamp(t,c.start,c.start+c.dur-.000001)

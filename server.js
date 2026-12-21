@@ -111,11 +111,11 @@ function validate(p){
  validateKeys(c,range);validateGrades(c,range)
  for(const k of colorKeys)if(c.adj?.[k]!=null)range(c.adj[k],keySpecs[k][1],1)
  if(c.mask)check(['circle','rrect','linear','mirror','star','heart'].includes(c.mask))
- if(c.maskCol!=null)check(c.type==='media'&&typeof c.maskCol==='string'&&/^#[0-9a-f]{6}$/i.test(c.maskCol))
+ if(c.maskCol!=null)check((c.type==='media'||c.type==='gen')&&typeof c.maskCol==='string'&&/^#[0-9a-f]{6}$/i.test(c.maskCol))
  for(let k of ['mf','nr'])if(k in c)range(c[k],0,1)
  if('pan' in c){check(c.type==='media'&&p.media[c.src]?.kind!=='img');range(c.pan,-1,1)}
  if(c.wheels!=null){
-  check(c.type==='media'&&p.media[c.src]?.kind!=='aud'&&c.wheels&&typeof c.wheels==='object'&&!Array.isArray(c.wheels))
+  check((c.type==='gen'||c.type==='media'&&p.media[c.src]?.kind!=='aud')&&c.wheels&&typeof c.wheels==='object'&&!Array.isArray(c.wheels))
   check(Object.keys(c.wheels).every(k=>['sh','md','hi'].includes(k)))
   for(const band of Object.values(c.wheels)){
    check(band&&typeof band==='object'&&!Array.isArray(band)&&Object.keys(band).every(k=>['x','y','l'].includes(k)))

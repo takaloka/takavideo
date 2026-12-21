@@ -402,9 +402,9 @@ function paintProperties(){
  const transition=transitionId&&S.clips.find(x=>x.id===transitionId&&sel===x.id&&nextOf(x))
  if(!transition)transitionId=null
  const type=transition?'Transisi':!c?'Proyek':c.type==='text'?'Teks':c.type==='fx'?'Efek':c.type==='gen'?'Grafik':({vid:'Video',img:'Gambar',aud:'Audio'}[m?.kind]||'Klip')
- const names=({Video:['Video','Audio','Laju','Animasi','Warna'],Audio:['Audio','Laju'],Gambar:['Gambar','Animasi','Warna'],Teks:['Teks','Animasi'],Grafik:['Grafik','Animasi']})[type]||[type]
+ const names=({Video:['Video','Audio','Laju','Animasi','Warna'],Audio:['Audio','Laju'],Gambar:['Gambar','Animasi','Warna'],Teks:['Teks','Animasi'],Grafik:['Grafik','Animasi','Warna']})[type]||[type]
  if(type!==lastType||!names.includes(propertyKind)){propertyKind=names[0];propertySub='';lastType=type}
- const tab=propertyKind,subs=({Video:['Dasar','Latar','Masker'],Gambar:['Dasar','Latar','Masker'],Audio:['Dasar','Lanjutan'],Laju:['Standar','Kurva'],Animasi:['Masuk','Keluar'],Warna:['Dasar','Filter','Roda'],Grafik:['Dasar','Isi']})[tab]||[]
+ const tab=propertyKind,subs=({Video:['Dasar','Latar','Masker'],Gambar:['Dasar','Latar','Masker'],Grafik:['Dasar','Latar','Masker'],Audio:['Dasar','Lanjutan'],Laju:['Standar','Kurva'],Animasi:['Masuk','Keluar'],Warna:['Dasar','Filter','Roda']})[tab]||[]
  if(!subs.includes(propertySub))propertySub=subs[0]||''
  const sub=propertySub
  const key=JSON.stringify([type,tab,sub,c,tab==='Warna'&&gradeRefs(c).map(x=>[x.id,x.start,x.name]),!!media[c?.src],m?.kind==="vid"&&hasExt(c),!c&&[S.ar,total(),mediaGroups().length,S.clips.length,$('health').textContent],c&&tab==='Audio'&&[!!S.tracks[c.track]?.m,!!S.tracks[c.track]?.s,S.master??1]])
@@ -644,7 +644,7 @@ function paintProperties(){
   panelButton(p,'Pengaturan proyek',openProject)
  }else if(m&&!media[c.src]){
   const p=flatGroup('Media belum terhubung');elementAt(p,'span','',m.name);panelButton(p,'Hubungkan media asli',()=>chooseOriginals([m.from||c.src]))
- }else if(tab==='Video'||tab==='Gambar'){
+ }else if(tab==='Video'||tab==='Gambar'||tab==='Grafik'){
   if(sub==='Dasar'){
    const keys=['zm','x','y','rot'],p=flatGroup('Transformasi',keys)
    keyButtons(p.head,c,keys,'Transformasi',change)
@@ -791,7 +791,8 @@ function paintProperties(){
   }else if(sub==='Roda'){
    wheelPanel(body,c,{range})
   }else {
-   gradePanel(body,c,{keyed,dropdown,change,repaint})
+   // Auto grading samples the source file; a graphic has none, so it starts at the manual sliders.
+   if(c.type!=='gen')gradePanel(body,c,{keyed,dropdown,change,repaint})
    for(const [title,items] of [
     ['Warna',{tp:'Suhu',tint:'Rona',sa:'Saturasi'}],
     ['Cahaya',{ev:'Eksposur',br:'Kecerahan',ct:'Kontras',hi:'Sorotan',sh:'Bayangan',whites:'Putih',blacks:'Hitam',brilliance:'Cemerlang'}],
@@ -879,49 +880,6 @@ function paintProperties(){
   keyed(place,'Ukuran','sz','%',100,0,[.02,.3])
   keyed(place,'Posisi X','x','%',100,0,[0,1])
   keyed(place,'Posisi Y','y','%',100,0,[.03,1])
- }else if(tab==='Grafik'&&c.g){
-  if(sub==='Isi'){
-   // Edits the spec in place; one undo step per focused field, like the text box.
-   const field=(p,label,value,max,write,rows=1)=>{
-    // value tracks the last accepted text so a rejected keystroke is undone in the box too
-    const line=elementAt(p,'div','copyBlock'),input=elementAt(line,'textarea','copyField')
-    input.rows=rows;input.value=value;input.maxLength=max;input.setAttribute('aria-label',label)
-    input.onblur=()=>{const t=value.trim()||' ';if(t!==value&&cur()===c&&write(t)!==false){value=t;input.value=t;draw();render()}}
-    input.oninput=()=>{
-     if(cur()!==c)return
-     const next=input.value.replace(/\n+/g,' ')
-     if(input.value!==next)input.value=next
-     if(input.editingClip!==c){save();input.editingClip=c;input.addEventListener('blur',()=>delete input.editingClip,{once:true})}
-     if(write(next)===false){input.value=value;return}
-     value=next;draw();render()
-    }
-    input.onkeydown=e=>{if(['Enter','Escape'].includes(e.key)){e.preventDefault();input.blur()}}
-   }
-   field(flatGroup('Konsep'),'Konsep grafik',c.g.concept,200,v=>{c.g={...c.g,concept:v||' '}},2)
-   const texts=c.g.layers.filter(l=>['text','number'].includes(l.shape))
-   if(texts.length){
-    const p=flatGroup('Teks')
-    texts.forEach((l,i)=>field(p,'Teks grafik '+(i+1),l.text,40,v=>{
-     const value=l.shape==='number'?v.replace(/[^\d.]/g,''):v
-     const next={...c.g,layers:c.g.layers.map(x=>x.id===l.id?{...x,text:value||' '}:x)}
-     // Same limits the server enforces: word count and reading time for this clip.
-     try{validateGraphic(JSON.parse(JSON.stringify(next)),ok=>{if(!ok)throw 0},c.dur)}catch{say('Teks terlalu panjang untuk grafik ini.');return false}
-     c.g=next
-    }))
-   }
-   const style=GSTYLES[c.g.style]||GSTYLES.garis,accent=(c.g.accent||style.accent).toLowerCase()
-   const items=[{c:style.accent,n:'Aksen gaya'},...TC.filter(t=>t.c!=='#111111')]
-   swatches(textSplit('Warna aksen',[]),items,accent,k=>{c.g={...c.g,accent:k}},'Warna aksen')
-   const place=textRow('Penempatan')
-   dropdown(place,'graphicPlace','Penempatan',[['full','Penuh'],['over','Di atas footage'],['side','Samping']],c.g.place,k=>{c.g={...c.g,place:k}})
-  }else{
-   const keys=['zm','x','y','rot'],p=flatGroup('Transformasi',keys)
-   keyButtons(p.head,c,keys,'Transformasi',change)
-   keyed(p,'Skala','zm')
-   for(const k of ['x','y'])keyed(p,'Posisi '+k.toUpperCase(),k,'%',100,.5)
-   keyed(p,'Rotasi','rot','°',1)
-   keyed(flatGroup('Campuran',['op']),'Opasitas','op')
-  }
  }else if(tab==='Efek'){
   const spec=FX_TUNE[c.name]||[],p=flatGroup(c.name,c.tune?['tune']:[])
   for(const [key,label,fallback,min,max,suffix] of spec){
