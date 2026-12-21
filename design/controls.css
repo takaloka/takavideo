@@ -305,3 +305,9 @@ html[data-pointer-input] :is(button,summary,a,select,input,textarea,[role=button
 .bar input[type=range]::-webkit-slider-runnable-track,#zoom::-webkit-slider-runnable-track{height:2px;background:var(--border);border-radius:2px}
 .bar input[type=range]::-webkit-slider-thumb,#zoom::-webkit-slider-thumb{margin-top:-4px}
 .bar input[type=range]::-moz-range-track,#zoom::-moz-range-track{height:2px;background:var(--border);border:0;border-radius:2px}
+/* One-line text box (graphic labels): same field, one panel row tall. */
+#propertyView .copyBlock:has(textarea[rows="1"]){margin:0 0 var(--space-2)}
+#propertyView textarea.copyField[rows="1"]{
+ height:var(--panel-row);min-height:var(--panel-row);padding:0 var(--space-5);
+ line-height:var(--panel-row);white-space:nowrap;overflow:hidden
+}

@@ -63,7 +63,7 @@ function paintGen(c,t){
  if(!c.g)return
  const k=keyedClip(c,t),A=anim(c,t)
  oc.save();oc.globalAlpha=clamp((k.op??1)*A.a,0,1)
- oc.translate(W/2+A.dx,H/2+A.dy);oc.rotate(A.rot+(k.rot||0)*Math.PI/180);oc.scale(A.s,A.s);oc.translate(-W/2,-H/2)
+ oc.translate(W*(k.x??.5)+A.dx,H*(k.y??.5)+A.dy);oc.rotate(A.rot+(k.rot||0)*Math.PI/180);oc.scale(A.s*(k.zm??1),A.s*(k.zm??1));oc.translate(-W/2,-H/2)
  paintGraphic(oc,c,t-c.start,W,H,S.ar)
  oc.restore()
 }
