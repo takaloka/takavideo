@@ -119,5 +119,16 @@ s=s.replace("const jn=e.target.closest('.jn');","transitionId=null;const jn=e.ta
 s=s.replace("$('tin').focus();$('tin').select()", "if(hasInspector.matches){setPanel('properties',true);propertyKind='Teks';paintProperties()}const field=hasInspector.matches?propertyView.querySelector('.copyField'):$('tin');field?.focus();field?.select()")
 s=s.replace("n.vol=c.vol??1;","n.vol=c.vol??1;if(c.keys?.vol){n.keys={vol:c.keys.vol};c.keys={...c.keys};delete c.keys.vol}")
 s=s.replace('if(m.g.gain.value!==v)m.g.gain.value=v', 'if(m.lastGain!==v){m.lastGain=v;const g=m.g.gain,t=AC.currentTime;g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);g.linearRampToValueAtTime(v,t+.005)}')
+# Playback timings for browser_info (perf in playback.js).
+sub(" if(playing){S.t=stemTime(dt);"," if(!playing){perf.on=false;previewQuality(false)}\n if(playing){if(!perf.on){perf.reset();perf.on=true}previewQuality(true);S.t=stemTime(dt);")
+sub("render();upd();\n  const x=GUT+S.t*S.pps","{const r0=performance.now();render();if(perf.frames.length<3000){perf.frames.push(performance.now()-r0);perf.gaps.push(dt*1000)}}upd();\n  const x=GUT+S.t*S.pps")
+sub("sx.clearRect(0,0,W,H);sx.save();sx.translate(b.cx+A.dx,b.cy+A.dy);","const P0=performance.now();sx.clearRect(0,0,W,H);sx.save();sx.translate(b.cx+A.dx,b.cy+A.dy);")
+sub("sx.restore();\n if(L.tp){sx.save();sx.globalCompositeOperation='source-atop'","sx.restore();const P1=performance.now();\n if(L.tp){sx.save();sx.globalCompositeOperation='source-atop'")
+sub(" renderGrade(L.grade,t,c.wheels)\n"," renderGrade(L.grade,t,c.wheels);const P2=performance.now()\n")
+sub("oc.save();oc.globalAlpha*=op;if(c.bl&&BLK.includes(c.bl))oc.globalCompositeOperation=c.bl;oc.drawImage(sc,0,0);oc.restore();","const P3=performance.now();oc.save();oc.globalAlpha*=op;if(c.bl&&BLK.includes(c.bl))oc.globalCompositeOperation=c.bl;oc.drawImage(sc,0,0);oc.restore();if(playing)perfPhase(P0,P1,P2,P3,performance.now(),m,L.f);")
+# One-pass draw: a clip with nothing that needs its own layer (mask, chroma key, tint,
+# advanced grade, wheels) goes straight onto the composite with the same transform,
+# filter, opacity and blend. Skips a full-frame clear and a full-frame copy per clip.
+sub(" if(sc.width!==W||sc.height!==H){sc.width=W;sc.height=H}\n const P0=performance.now();"," if(sc.width!==W||sc.height!==H){sc.width=W;sc.height=H}\n if(directDraw(c,L)){const Q0=performance.now();oc.save();oc.globalAlpha*=op;if(c.bl&&BLK.includes(c.bl))oc.globalCompositeOperation=c.bl;oc.translate(b.cx+A.dx,b.cy+A.dy);oc.rotate(A.rot);oc.scale(A.s,A.s);oc.translate(-b.cx,-b.cy);oc.filter=L.f;if(c.flip){oc.translate(b.cx,0);oc.scale(-1,1);oc.translate(-b.cx,0)}oc.drawImage(el,w*cl,h*ct,w*(1-cl-cr),h*(1-ct-cb),b.l+b.w*cl,b.t+b.h*ct,b.w*(1-cl-cr),b.h*(1-ct-cb));oc.restore();if(playing){const Q1=performance.now();perfPhase(Q0,Q1,Q1,Q1,Q1,m,L.f)}return}\n const P0=performance.now();")
 open('editor.html' ,'w').write(s)
 open('worker/index.js','w').write('const html='+json.dumps(s)+';\nconst recognition='+json.dumps(open('recognition.js').read())+';\nconst noiseWorklet='+json.dumps(open('noise-worklet.js').read())+';\nconst noiseWorker='+json.dumps(open('noise-worker.js').read())+';\n'+server)

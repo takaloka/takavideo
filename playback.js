@@ -1,3 +1,41 @@
+// Playback timing, read by browser_info: where a frame's time goes while playing.
+const perf={frames:[],gaps:[],clip:{},hold:0,reset(){this.frames=[];this.gaps=[];this.clip={};this.hold=0;this.phase=null}}
+function perfPhase(a,b,c,d,e,m,filter){
+ const k=perf.phase||(perf.phase={draw:0,grade:0,mask:0,composite:0,n:0,filtered:0,src:''})
+ k.draw+=b-a;k.grade+=c-b;k.mask+=d-c;k.composite+=e-d;k.n++;if(filter&&filter!=='none')k.filtered++
+ if(m?.el?.videoWidth)k.src=m.el.videoWidth+'x'+m.el.videoHeight
+}
+function gpuName(){
+ if(perf.gpu!==undefined)return perf.gpu
+ try{const g=document.createElement('canvas').getContext('webgl'),x=g&&g.getExtension('WEBGL_debug_renderer_info');perf.gpu=g?(x?g.getParameter(x.UNMASKED_RENDERER_WEBGL):'webgl'):'no webgl'}catch{perf.gpu='?'}
+ return perf.gpu
+}
+function perfReport(){
+ const q=(a,p)=>a.length?+[...a].sort((x,y)=>x-y)[Math.min(a.length-1,Math.floor(a.length*p))].toFixed(1):0
+ const clips=Object.entries(perf.clip).map(([id,e])=>({id,ms:+(e.ms/e.n).toFixed(2),n:e.n})).sort((a,b)=>b.ms-a.ms).slice(0,12)
+ return {frames:perf.frames.length,renderP50:q(perf.frames,.5),renderP95:q(perf.frames,.95),gapP50:q(perf.gaps,.5),gapP95:q(perf.gaps,.95),
+  slowGaps:perf.gaps.filter(g=>g>50).length,hold:perf.hold,low:!!perf.low,clips,canvas:[W,H],gpu:gpuName(),
+  phase:perf.phase&&Object.fromEntries(Object.entries(perf.phase).map(([k,v])=>[k,typeof v==='number'&&!['n','filtered'].includes(k)?+(v/perf.phase.n).toFixed(2):v]))}
+}
+window.__perfReport=()=>perfReport()
+// Playback resolution, like an editor's "1/2 preview": when frames take longer than the
+// budget, play at half size (a quarter of the pixel work) and return to full size on pause,
+// so stills, frame checks and export stay sharp. Export sets its own size and is left alone.
+function previewQuality(on){
+ if(rec)return
+ if(!on){if(perf.low){perf.low=false;sizeCanvas(...AR[S.ar]);render()}return}
+ if(perf.low)return
+ // Once this machine has needed it, start the next playback at half size straight away.
+ if(perf.needLow){perf.low=true;const [w,h]=AR[S.ar];sizeCanvas(Math.round(w/2),Math.round(h/2));return}
+ if(perf.frames.length<12)return
+ const recent=perf.frames.slice(-12).sort((x,y)=>x-y)
+ if(recent[6]>22){perf.low=perf.needLow=true;const [w,h]=AR[S.ar];sizeCanvas(Math.round(w/2),Math.round(h/2))}
+}
+const layerGrades=['ev','hi','sh','whites','blacks','brilliance','vignette','sharp','clarity','fade','grain','warm','green','tint']
+// True when drawClip can paint the clip in one pass: nothing reads or reshapes its own pixels.
+function directDraw(c,L){
+ return !L.tp&&!layerGrades.some(k=>L.grade[k])&&!wheelActive(c.wheels)&&!(c.ck&&noKey!==c.id)&&!(c.mask&&MK[c.mask])
+}
 // A single playback clock owns both preview windows and ordinary playback.
 let previewEnd=null
 function previewRange(from,to){
@@ -150,9 +188,13 @@ function render(){
  syncPlayers(act,t)
  const vis=act.filter(c=>c.type==='gen'||isVis(c)).sort((a,b)=>b.track-a.track)
  // Hold the last complete composite while the browser decodes a seek.
- if(vis.some(c=>!available(c)))return false
+ if(vis.some(c=>!available(c))){if(playing)perf.hold++;return false}
  oc.fillStyle='#000';oc.fillRect(0,0,W,H)
  const zoom=Math.max(1,...act.filter(c=>c.type==='text'&&c.camera).map(c=>cameraScale(c,t-c.start)))
  if(zoom>1){oc.save();oc.translate(W/2,H/2);oc.scale(zoom,zoom);oc.translate(-W/2,-H/2)}
- for(const c of vis)paintTrack(c,t,joins.find(j=>j.a===c||j.b===c))
+ for(const c of vis){
+  const t0=playing?performance.now():0
+  paintTrack(c,t,joins.find(j=>j.a===c||j.b===c))
+  if(playing){const e=perf.clip[c.id]||(perf.clip[c.id]={ms:0,n:0});e.ms+=performance.now()-t0;e.n++}
+ }
  if(zoom>1)oc.restore()
