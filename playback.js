@@ -27,6 +27,31 @@ function perfBench(){
   run('alpha',g=>{g.globalAlpha=.9}),
  ])
 }
+// Export diagnosis: draw the timeline at export size every `step` seconds without recording,
+// flush the GPU after each frame, and report where each frame's time goes.
+async function exportProbe(j){
+ if(playing)setPlay(false)
+ const step=clamp(+j.step||.5,.1,5),from=S.t,[w,h]=dims(),flush=document.createElement('canvas')
+ flush.width=flush.height=1;const fg=flush.getContext('2d',{willReadFrequently:true})
+ sizeCanvas(w,h);perf.probe=true
+ const rows=[]
+ try{
+  for(let t=0;t<total()-.01;t+=step){
+   S.t=t;const limit=performance.now()+4000
+   while(render()===false){if(performance.now()>limit)break;await sleep(25)}
+   await sleep(10)
+   perf.clip={};perf.text=0;perf.fx=0;perf.phase=null
+   const t0=performance.now();render();fg.drawImage(cv,0,0,1,1);fg.getImageData(0,0,1,1);const ms=performance.now()-t0
+   const act=S.clips.filter(c=>t>=c.start&&t<c.start+c.dur&&c.type!=='media'||t>=c.start&&t<c.start+c.dur&&isVis(c))
+   rows.push({t:+t.toFixed(2),ms:+ms.toFixed(1),text:+(perf.text||0).toFixed(1),fx:+(perf.fx||0).toFixed(1),
+    clips:Object.entries(perf.clip).map(([id,e])=>{const c=S.clips.find(x=>x.id===id);return [id,+e.ms.toFixed(1),[c.type,c.mask&&'mask',c.grades&&'grade',(c.adj&&Object.keys(c.adj).length)&&'adj',c.ck&&'key',c.tr&&'tr:'+c.tr.n,c.bl&&'blend:'+c.bl,c.stab&&'stab',c.wheels&&'wheels'].filter(Boolean).join(' ')]}),
+    fxNames:act.filter(c=>c.type==='fx').map(c=>c.name),texts:act.filter(c=>c.type==='text').length,joins:joinsAt(t).map(x=>x.n)})
+  }
+ }finally{perf.probe=false;sizeCanvas(...AR[S.ar]);S.t=from;render()}
+ const ms=rows.map(r=>r.ms).sort((a,b)=>a-b)
+ return JSON.stringify({size:[w,h],fps:+$('rate').value,budgetMs:+(1000/+$('rate').value).toFixed(1),p50:ms[ms.length>>1],p95:ms[Math.floor(ms.length*.95)],max:ms.at(-1),
+  overBudget:rows.filter(r=>r.ms>1000/+$('rate').value).length,frames:rows.length,gpu:gpuName(),rows})
+}
 function perfReport(){
  const q=(a,p)=>a.length?+[...a].sort((x,y)=>x-y)[Math.min(a.length-1,Math.floor(a.length*p))].toFixed(1):0
  const clips=Object.entries(perf.clip).map(([id,e])=>({id,ms:+(e.ms/e.n).toFixed(2),n:e.n})).sort((a,b)=>b.ms-a.ms).slice(0,12)
@@ -34,7 +59,7 @@ function perfReport(){
   slowGaps:perf.gaps.filter(g=>g>50).length,hold:perf.hold,low:!!perf.low,clips,canvas:[W,H],gpu:gpuName(),bench:(()=>{try{return perfBench()}catch(e){return String(e)}})(),
   phase:perf.phase&&Object.fromEntries(Object.entries(perf.phase).map(([k,v])=>[k,typeof v==='number'&&!['n','filtered'].includes(k)?+(v/perf.phase.n).toFixed(2):v]))}
 }
-window.__perfReport=()=>perfReport()
+window.__perfReport=()=>perfReport();window.__exportProbe=j=>exportProbe(j||{})
 // Playback resolution, like an editor's "1/2 preview": when frames take longer than the
 // budget, play at half size (a quarter of the pixel work) and return to full size on pause,
 // so stills, frame checks and export stay sharp. Export sets its own size and is left alone.
@@ -218,8 +243,8 @@ function render(){
  const zoom=Math.max(1,...act.filter(c=>c.type==='text'&&c.camera).map(c=>cameraScale(c,t-c.start)))
  if(zoom>1){oc.save();oc.translate(W/2,H/2);oc.scale(zoom,zoom);oc.translate(-W/2,-H/2)}
  for(const c of vis){
-  const t0=playing?performance.now():0
+  const t0=(playing||perf.probe)?performance.now():0
   paintTrack(c,t,joins.find(j=>j.a===c||j.b===c))
-  if(playing){const e=perf.clip[c.id]||(perf.clip[c.id]={ms:0,n:0});e.ms+=performance.now()-t0;e.n++}
+  if(playing||perf.probe){const e=perf.clip[c.id]||(perf.clip[c.id]={ms:0,n:0});e.ms+=performance.now()-t0;e.n++}
  }
  if(zoom>1)oc.restore()

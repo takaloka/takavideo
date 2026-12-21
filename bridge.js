@@ -32,6 +32,7 @@ async function runStudio(j){
   return count+' sampel visual tersimpan'
  }
  if(a==='browser_info')return JSON.stringify({formats:[...$('format').options].map(o=>o.text),available:Object.keys(media).slice(0,16),total:Object.keys(media).length,active:!document.hidden,perf:perfReport()})
+ if(a==='export_probe')return exportProbe(j)
  if(a==='pause'){setPlay(false);return 'Dijeda'}
  if(a==='frame'&&j.src)return sourcePreview(j)
  if(a==='listen')return {audio:await audioSample(j.src,j.time,j.duration),detail:'Cuplikan suara sumber'}
