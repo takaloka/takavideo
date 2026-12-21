@@ -401,10 +401,10 @@ function paintProperties(){
  const c=cur(),m=c&&mInfo[c.src]
  const transition=transitionId&&S.clips.find(x=>x.id===transitionId&&sel===x.id&&nextOf(x))
  if(!transition)transitionId=null
- const type=transition?'Transisi':!c?'Proyek':c.type==='text'?'Teks':c.type==='fx'?'Efek':({vid:'Video',img:'Gambar',aud:'Audio'}[m?.kind]||'Klip')
- const names=({Video:['Video','Audio','Laju','Animasi','Warna'],Audio:['Audio','Laju'],Gambar:['Gambar','Animasi','Warna'],Teks:['Teks','Animasi']})[type]||[type]
+ const type=transition?'Transisi':!c?'Proyek':c.type==='text'?'Teks':c.type==='fx'?'Efek':c.type==='gen'?'Grafik':({vid:'Video',img:'Gambar',aud:'Audio'}[m?.kind]||'Klip')
+ const names=({Video:['Video','Audio','Laju','Animasi','Warna'],Audio:['Audio','Laju'],Gambar:['Gambar','Animasi','Warna'],Teks:['Teks','Animasi'],Grafik:['Grafik','Animasi','Warna']})[type]||[type]
  if(type!==lastType||!names.includes(propertyKind)){propertyKind=names[0];propertySub='';lastType=type}
- const tab=propertyKind,subs=({Video:['Dasar','Latar','Masker'],Gambar:['Dasar','Latar','Masker'],Audio:['Dasar','Lanjutan'],Laju:['Standar','Kurva'],Animasi:['Masuk','Keluar'],Warna:['Dasar','Filter','Roda']})[tab]||[]
+ const tab=propertyKind,subs=({Video:['Dasar','Latar','Masker'],Gambar:['Dasar','Latar','Masker'],Grafik:['Dasar','Latar','Masker'],Audio:['Dasar','Lanjutan'],Laju:['Standar','Kurva'],Animasi:['Masuk','Keluar'],Warna:['Dasar','Filter','Roda']})[tab]||[]
  if(!subs.includes(propertySub))propertySub=subs[0]||''
  const sub=propertySub
  const key=JSON.stringify([type,tab,sub,c,tab==='Warna'&&gradeRefs(c).map(x=>[x.id,x.start,x.name]),!!media[c?.src],m?.kind==="vid"&&hasExt(c),!c&&[S.ar,total(),mediaGroups().length,S.clips.length,$('health').textContent],c&&tab==='Audio'&&[!!S.tracks[c.track]?.m,!!S.tracks[c.track]?.s,S.master??1]])
@@ -644,7 +644,7 @@ function paintProperties(){
   panelButton(p,'Pengaturan proyek',openProject)
  }else if(m&&!media[c.src]){
   const p=flatGroup('Media belum terhubung');elementAt(p,'span','',m.name);panelButton(p,'Hubungkan media asli',()=>chooseOriginals([m.from||c.src]))
- }else if(tab==='Video'||tab==='Gambar'){
+ }else if(tab==='Video'||tab==='Gambar'||tab==='Grafik'){
   if(sub==='Dasar'){
    const keys=['zm','x','y','rot'],p=flatGroup('Transformasi',keys)
    keyButtons(p.head,c,keys,'Transformasi',change)
@@ -791,7 +791,8 @@ function paintProperties(){
   }else if(sub==='Roda'){
    wheelPanel(body,c,{range})
   }else {
-   gradePanel(body,c,{keyed,dropdown,change,repaint})
+   // Auto grading samples the source file; a graphic has none, so it starts at the manual sliders.
+   if(c.type!=='gen')gradePanel(body,c,{keyed,dropdown,change,repaint})
    for(const [title,items] of [
     ['Warna',{tp:'Suhu',tint:'Rona',sa:'Saturasi'}],
     ['Cahaya',{ev:'Eksposur',br:'Kecerahan',ct:'Kontras',hi:'Sorotan',sh:'Bayangan',whites:'Putih',blacks:'Hitam',brilliance:'Cemerlang'}],

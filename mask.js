@@ -29,11 +29,35 @@ function traceMask(g,c,d){
  else g.rect(-x,-y,2*x,2*y)
  g.closePath()
 }
+// Normal CDF (Abramowitz-Stegun 7.1.26), the profile a Gaussian blur gives a straight edge.
+function maskPhi(z){
+ const x=Math.abs(z)/Math.SQRT2,t=1/(1+.3275911*x)
+ const erf=1-((((1.061405429*t-1.453152027)*t+1.421413741)*t-.284496736)*t+.254829592)*t*Math.exp(-x*x)
+ return .5*(1+(z<0?-erf:erf))
+}
+// Straight-edged masks (linear, mirror) feather with a gradient that matches blur(f)
+// exactly: the same Gaussian edge, without blurring a full-frame layer every frame,
+// which made playback stutter once several clips carried a soft mask.
+function featherGradient(g,c,d){
+ const s=d.f,band=c.mask==='mirror'?d.ry/2:0,reach=band+3*s
+ const alpha=u=>c.mask==='mirror'?clamp(maskPhi((band-u)/s)-maskPhi((-band-u)/s),0,1):maskPhi(-u/s)
+ const from=c.mask==='mirror'?-reach:-3*s,grad=g.createLinearGradient(0,from,0,reach),n=24
+ for(let i=0;i<=n;i++){const u=from+(reach-from)*i/n;grad.addColorStop(i/n,'rgba(0,0,0,'+alpha(u).toFixed(4)+')')}
+ return grad
+}
 function applyMask(c,b,t){
- const d=maskGeometry(c,b,t)
+ const d=maskGeometry(c,b,t),straight=c.mask==='linear'||c.mask==='mirror'
  sx.save();sx.globalCompositeOperation=c.invertMask?'destination-out':'destination-in'
- if(d.f>.1)sx.filter='blur('+d.f+'px)'
- sx.fillStyle='#000';traceMask(sx,c,d);sx.fill();sx.restore()
+ if(d.f>.1&&!straight)sx.filter='blur('+d.f+'px)'
+ sx.fillStyle='#000'
+ traceMask(sx,c,d)
+ if(d.f>.1&&straight){
+  // The gradient lives in the mask's own turned frame; the soft edge reaches past the
+  // traced shape, so fill a frame-covering rect in that frame instead of the hard shape.
+  const far=4*(W+H+d.w+d.h+d.rx+d.ry)
+  sx.beginPath();sx.rect(-far,-far,2*far,2*far);sx.fillStyle=featherGradient(sx,c,d)
+ }
+ sx.fill();sx.restore()
 }
 const maskFill=document.createElement('canvas'),maskFillCtx=maskFill.getContext('2d')
 function captureMaskSource(){

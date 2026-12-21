@@ -4,7 +4,7 @@ L=open('base.html').readlines()
 from merge import merge
 merge(L)
 def part(i,j):return ''.join(L[i-1:j])
-server=open('server.js').read().replace('function validate(',open('speed.js').read()+'\n'+open('grading.js').read()+'\nfunction validate(').replace('const tools=[',open('ai.js').read()+'\n'+open('music.js').read()+'\n'+open('assembly.js').read()+'\n'+open('direction.js').read()+'\n'+open('sequence.js').read()+'\n'+open('review.js').read()+'\n'+open('editorial.js').read()+'\nconst tools=[').replace('export default',open('dialog.js').read()+'\nexport default')
+server=open('server.js').read().replace('function validate(',open('speed.js').read()+'\n'+open('grading.js').read()+'\n'+open('graphic.js').read()+'\nfunction validate(').replace('const tools=[',open('ai.js').read()+'\n'+open('music.js').read()+'\n'+open('assembly.js').read()+'\n'+open('direction.js').read()+'\n'+open('sequence.js').read()+'\n'+open('review.js').read()+'\n'+open('editorial.js').read()+'\nconst tools=[').replace('export default',open('dialog.js').read()+'\nexport default')
 s=Src(part(1,7)+part(9,146)+'<style>'+open('layout.css').read()+'</style>'+open('panel.html').read()+part(147,249)+part(254,274)+part(286,475)+part(478,493)+part(499,501)+part(494,498)+part(502,717)+part(718,718)+part(730,732)+part(735,742)+part(744,749)+part(751,761)+"""  offerOutput(blob,name,ext)
 """+part(767,786)+server[server.index('function check(ok){'):server.index('async function batchEdit')]+open('dialog.js').read()+open('score.js').read()+open('client.js').read()+part(872,880)+""" S.markers=[];organize();draw();setAR('16:9');requestAnimationFrame(loop);baseline=project();document.body.inert=true;sync();setInterval(sync,900)
 }
@@ -19,6 +19,8 @@ sub("const arM=$('arMenu')", """menu.insertAdjacentHTML('beforeend','<button id=
 const arM=$('arMenu')""")
 sub("if('up' in b.dataset)", "if(b.id==='project'){openProject();return}\n if('up' in b.dataset)")
 sub('const RH=44,GUT=48,FPS=30','const RH=44,GUT=48;let FPS=30')
+sub("w=img?el.naturalWidth:el.videoWidth,h=img?el.naturalHeight:el.videoHeight,k=c.crop||{}","w=m.kind==='gen'?el.width:m.kind==='frame'?el.displayWidth:img?el.naturalWidth:el.videoWidth,h=m.kind==='gen'?el.height:m.kind==='frame'?el.displayHeight:img?el.naturalHeight:el.videoHeight,k=c.crop||{}")
+sub("$('bFit').onclick=()=>{const c=S.clips.find(c=>c.id===sel);if(!c||!isVis(c))return;","$('bFit').onclick=()=>{const c=S.clips.find(c=>c.id===sel);if(!c||!(isVis(c)||c.type==='gen'))return;")
 sub('JSON.stringify(S.clips)','snapshot()')
 sub(" S.markers.push({id:'k'+Date.now()", " save();S.markers.push({id:'k'+Date.now()")
 sub('S.markers=S.markers.filter','save();S.markers=S.markers.filter')
@@ -53,6 +55,7 @@ sub("R.vs.getTracks().forEach(t=>t.stop())","R.vs.getTracks().forEach(t=>t.stop(
 sub("vs.getTracks().forEach(t=>t.stop());say","vs.getTracks().forEach(t=>t.stop());resetSize();say")
 sub("r.ondataavailable","r.onerror=()=>{stopRec(true);say('Perekaman gagal.')};r.ondataavailable")
 sub('if(rec||aiBusy)return;', 'if(rec||aiBusy||loading)return;')
+sub("const bg=c.type==='gen'?`background:${SC[c.sc].g}`","const bg=c.type==='gen'?'background-color:#2b4f5c'")
 s.require('if(!p&&rec)stopRec(false);')
 sub("if(e.target.matches('input,select'))return;","if(document.querySelector('dialog[open]')||e.target.closest('input,select,textarea,[contenteditable]:not([contenteditable=\"false\"])')||e.isComposing||loading||!ready)return;")
 sub("if(playing){S.t+=dt;if(S.t>=total()){S.t=total();setPlay(false)}","if(playing){S.t+=dt;if(S.t>=total()){S.t=Math.max(0,total()-.00001);setPlay(false)}")
@@ -116,5 +119,22 @@ s=s.replace("const jn=e.target.closest('.jn');","transitionId=null;const jn=e.ta
 s=s.replace("$('tin').focus();$('tin').select()", "if(hasInspector.matches){setPanel('properties',true);propertyKind='Teks';paintProperties()}const field=hasInspector.matches?propertyView.querySelector('.copyField'):$('tin');field?.focus();field?.select()")
 s=s.replace("n.vol=c.vol??1;","n.vol=c.vol??1;if(c.keys?.vol){n.keys={vol:c.keys.vol};c.keys={...c.keys};delete c.keys.vol}")
 s=s.replace('if(m.g.gain.value!==v)m.g.gain.value=v', 'if(m.lastGain!==v){m.lastGain=v;const g=m.g.gain,t=AC.currentTime;g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);g.linearRampToValueAtTime(v,t+.005)}')
+# Playback timings for browser_info (perf in playback.js).
+sub(" if(playing){S.t=stemTime(dt);"," if(!playing){perf.on=false;previewQuality(false)}\n if(playing){if(!perf.on){perf.reset();perf.on=true}previewQuality(true);S.t=stemTime(dt);")
+sub("render();upd();\n  const x=GUT+S.t*S.pps","{const r0=performance.now();render();if(perf.frames.length<3000){perf.frames.push(performance.now()-r0);perf.gaps.push(dt*1000)}}upd();\n  const x=GUT+S.t*S.pps")
+sub("sx.clearRect(0,0,W,H);sx.save();sx.translate(b.cx+A.dx,b.cy+A.dy);","const P0=performance.now();sx.clearRect(0,0,W,H);sx.save();sx.translate(b.cx+A.dx,b.cy+A.dy);")
+sub("sx.restore();\n if(L.tp){sx.save();sx.globalCompositeOperation='source-atop'","sx.restore();const P1=performance.now();\n if(L.tp){sx.save();sx.globalCompositeOperation='source-atop'")
+sub(" renderGrade(L.grade,t,c.wheels)\n"," renderGrade(L.grade,t,c.wheels);const P2=performance.now()\n")
+sub("oc.save();oc.globalAlpha*=op;if(c.bl&&BLK.includes(c.bl))oc.globalCompositeOperation=c.bl;oc.drawImage(sc,0,0);oc.restore();","const P3=performance.now();oc.save();oc.globalAlpha*=op;if(c.bl&&BLK.includes(c.bl))oc.globalCompositeOperation=c.bl;oc.drawImage(sc,0,0);oc.restore();if(playing)perfPhase(P0,P1,P2,P3,performance.now(),m,L.f);")
+# One-pass draw: a clip with nothing that needs its own layer (mask, chroma key, tint,
+# advanced grade, wheels) goes straight onto the composite with the same transform,
+# filter, opacity and blend. Skips a full-frame clear and a full-frame copy per clip.
+sub(" if(sc.width!==W||sc.height!==H){sc.width=W;sc.height=H}\n const P0=performance.now();"," if(sc.width!==W||sc.height!==H){sc.width=W;sc.height=H}\n if(directDraw(c,L)){const Q0=performance.now();oc.save();oc.globalAlpha*=op;if(c.bl&&BLK.includes(c.bl))oc.globalCompositeOperation=c.bl;oc.translate(b.cx+A.dx,b.cy+A.dy);oc.rotate(A.rot);oc.scale(A.s,A.s);oc.translate(-b.cx,-b.cy);oc.filter=L.f;if(c.flip){oc.translate(b.cx,0);oc.scale(-1,1);oc.translate(-b.cx,0)}oc.drawImage(el,w*cl,h*ct,w*(1-cl-cr),h*(1-ct-cb),b.l+b.w*cl,b.t+b.h*ct,b.w*(1-cl-cr),b.h*(1-ct-cb));oc.restore();if(playing){const Q1=performance.now();perfPhase(Q0,Q1,Q1,Q1,Q1,m,L.f)}return}\n const P0=performance.now();")
+sub(" for(const c of act.filter(c=>c.type==='text').sort((a,b)=>b.track-a.track)){\n  const lt=t-c.start,own=c.ain||c.aout"," const T0=performance.now()\n for(const c of act.filter(c=>c.type==='text').sort((a,b)=>b.track-a.track)){\n  const lt=t-c.start,own=c.ain||c.aout")
+sub(" // compose with effects\n"," if(perf.probe)perf.text=performance.now()-T0\n // compose with effects\n const F0=performance.now()\n")
+sub(" composeFx(ctx,cv,off,W,H,fx,S.t);\n"," composeFx(ctx,cv,off,W,H,fx,S.t);\n if(perf.probe)perf.fx=performance.now()-F0\n")
+# Frame-accurate export (export.js) with the bundled MP4 muxer; the old recorder stays as fallback.
+s=s.replace("async function exportVideo(){",open('vendor/mp4-muxer.js').read()+"\n"+open('vendor/mp4box.js').read()+"\n"+open('videoread.js').read()+"\n"+open('export.js').read()+"\nasync function exportVideo(){",1)
+sub(" showMenu(false);if(playing)setPlay(false);\n"," showMenu(false);if(playing)setPlay(false);\n if(/mp4/.test($('format').value)&&!offlineExportBlocker()&&await exportOffline())return\n")
 open('editor.html' ,'w').write(s)
 open('worker/index.js','w').write('const html='+json.dumps(s)+';\nconst recognition='+json.dumps(open('recognition.js').read())+';\nconst noiseWorklet='+json.dumps(open('noise-worklet.js').read())+';\nconst noiseWorker='+json.dumps(open('noise-worker.js').read())+';\n'+server)

@@ -31,7 +31,9 @@ async function runStudio(j){
   const count=await indexSource(j.src,f,m.kind,m.dur,m.key,false)
   return count+' sampel visual tersimpan'
  }
- if(a==='browser_info')return JSON.stringify({formats:[...$('format').options].map(o=>o.text),available:Object.keys(media).slice(0,16),total:Object.keys(media).length,active:!document.hidden})
+ if(a==='browser_info')return JSON.stringify({formats:[...$('format').options].map(o=>o.text),available:Object.keys(media).slice(0,16),total:Object.keys(media).length,active:!document.hidden,perf:perfReport()})
+ if(a==='export_probe')return exportProbe(j)
+ if(a==='export_check'){const ix=[];for(const k in mInfo){const m=mInfo[k];if(m.kind!=='vid')continue;const f=localFiles[m.key]||await fileDB(m.key);if(!f)continue;try{const x=await mp4Index(f);ix.push({src:k,codec:x.codec,size:[x.width,x.height],rotation:x.rotation,samples:x.samples.length,decodable:await videoReaderSupported(x)})}catch(e){ix.push({src:k,error:String(e.message||e)})}}return JSON.stringify({sources:ix,frames:await exportFrameCheck([0.5,2.25,4.4,8.1,12.3,19.95,24.1,30.2,35.5])})}
  if(a==='pause'){setPlay(false);return 'Dijeda'}
  if(a==='frame'&&j.src)return sourcePreview(j)
  if(a==='listen')return {audio:await audioSample(j.src,j.time,j.duration),detail:'Cuplikan suara sumber'}

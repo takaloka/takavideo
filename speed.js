@@ -95,7 +95,7 @@ function validateKeys(c,range){
  for(const k of ['ms','mx','my','mw','mh','mr','rot','radius'])if(k in c)range(c[k],keySpecs[k][1],keySpecs[k][2])
  for(const k of ['invertMask','unlockMask'])if(k in c)check(typeof c[k]==='boolean')
  if(!('keys' in c))return
- check(c.keys&&typeof c.keys==='object'&&!Array.isArray(c.keys)&&(c.type==='media'||c.type==='text'))
+ check(c.keys&&typeof c.keys==='object'&&!Array.isArray(c.keys)&&['media','text','gen'].includes(c.type))
  for(const [k,a] of Object.entries(c.keys)){
   check(Object.hasOwn(keySpecs,k)&&Array.isArray(a)&&a.length>0&&a.length<=10000)
   if(c.type==='text')check(['sz','x','y'].includes(k))

@@ -1,3 +1,109 @@
+// Playback timing, read by browser_info: where a frame's time goes while playing.
+const perf={needLow:(()=>{try{return localStorage.getItem('takavideo.previewLow')==='1'}catch{return false}})(),frames:[],gaps:[],clip:{},hold:0,reset(){this.frames=[];this.gaps=[];this.clip={};this.hold=0;this.phase=null}}
+function perfPhase(a,b,c,d,e,m,filter){
+ const k=perf.phase||(perf.phase={draw:0,grade:0,mask:0,composite:0,n:0,filtered:0,src:''})
+ k.draw+=b-a;k.grade+=c-b;k.mask+=d-c;k.composite+=e-d;k.n++;if(filter&&filter!=='none')k.filtered++
+ if(m?.el?.videoWidth)k.src=m.el.videoWidth+'x'+m.el.videoHeight
+}
+function gpuName(){
+ if(perf.gpu!==undefined)return perf.gpu
+ try{const g=document.createElement('canvas').getContext('webgl'),x=g&&g.getExtension('WEBGL_debug_renderer_info');perf.gpu=g?(x?g.getParameter(x.UNMASKED_RENDERER_WEBGL):'webgl'):'no webgl'}catch{perf.gpu='?'}
+ return perf.gpu
+}
+// Micro benchmark on this machine: the same video frame drawn several ways, flushed each time.
+function perfBench(){
+ const m=Object.values(media).find(x=>x.kind==='vid'&&x.el.readyState>=2);if(!m)return null
+ const run=(label,setup,n=12)=>{
+  const c=document.createElement('canvas');c.width=360;c.height=640;const g=c.getContext('2d')
+  g.drawImage(m.el,0,0,360,640);g.getImageData(0,0,1,1)
+  const t=performance.now();for(let i=0;i<n;i++){setup(g);g.drawImage(m.el,0,0,360,640);g.filter='none';g.getImageData(0,0,1,1)}
+  return [label,+((performance.now()-t)/n).toFixed(2)]
+ }
+ const bmp=document.createElement('canvas');bmp.width=360;bmp.height=640
+ return Object.fromEntries([
+  run('plain',g=>{}),
+  run('filter',g=>{g.filter='contrast(1.06) saturate(1.08)'}),
+  run('filterBrightness',g=>{g.filter='brightness(1.05)'}),
+  run('alpha',g=>{g.globalAlpha=.9}),
+ ])
+}
+// Export diagnosis: draw the timeline at export size every `step` seconds without recording,
+// flush the GPU after each frame, and report where each frame's time goes.
+async function exportProbe(j){
+ if(playing)setPlay(false)
+ const step=clamp(+j.step||.5,.1,5),from=S.t,[w,h]=dims(),flush=document.createElement('canvas')
+ flush.width=flush.height=1;const fg=flush.getContext('2d',{willReadFrequently:true})
+ sizeCanvas(w,h);perf.probe=true
+ const rows=[]
+ try{
+  for(let t=0;t<total()-.01;t+=step){
+   S.t=t;const limit=performance.now()+4000
+   while(render()===false){if(performance.now()>limit)break;await sleep(25)}
+   await sleep(10)
+   perf.clip={};perf.text=0;perf.fx=0;perf.phase=null
+   const t0=performance.now();render();fg.drawImage(cv,0,0,1,1);fg.getImageData(0,0,1,1);const ms=performance.now()-t0
+   const act=S.clips.filter(c=>t>=c.start&&t<c.start+c.dur&&c.type!=='media'||t>=c.start&&t<c.start+c.dur&&isVis(c))
+   rows.push({t:+t.toFixed(2),ms:+ms.toFixed(1),text:+(perf.text||0).toFixed(1),fx:+(perf.fx||0).toFixed(1),
+    clips:Object.entries(perf.clip).map(([id,e])=>{const c=S.clips.find(x=>x.id===id);return [id,+e.ms.toFixed(1),[c.type,c.mask&&'mask',c.grades&&'grade',(c.adj&&Object.keys(c.adj).length)&&'adj',c.ck&&'key',c.tr&&'tr:'+c.tr.n,c.bl&&'blend:'+c.bl,c.stab&&'stab',c.wheels&&'wheels'].filter(Boolean).join(' ')]}),
+    fxNames:act.filter(c=>c.type==='fx').map(c=>c.name),texts:act.filter(c=>c.type==='text').length,joins:joinsAt(t).map(x=>x.n)})
+  }
+ }finally{perf.probe=false;sizeCanvas(...AR[S.ar]);S.t=from;render()}
+ const ms=rows.map(r=>r.ms).sort((a,b)=>a-b)
+ return JSON.stringify({size:[w,h],fps:+$('rate').value,budgetMs:+(1000/+$('rate').value).toFixed(1),p50:ms[ms.length>>1],p95:ms[Math.floor(ms.length*.95)],max:ms.at(-1),
+  overBudget:rows.filter(r=>r.ms>1000/+$('rate').value).length,frames:rows.length,gpu:gpuName(),rows})
+}
+function perfReport(){
+ const q=(a,p)=>a.length?+[...a].sort((x,y)=>x-y)[Math.min(a.length-1,Math.floor(a.length*p))].toFixed(1):0
+ const clips=Object.entries(perf.clip).map(([id,e])=>({id,ms:+(e.ms/e.n).toFixed(2),n:e.n})).sort((a,b)=>b.ms-a.ms).slice(0,12)
+ return {frames:perf.frames.length,renderP50:q(perf.frames,.5),renderP95:q(perf.frames,.95),gapP50:q(perf.gaps,.5),gapP95:q(perf.gaps,.95),
+  slowGaps:perf.gaps.filter(g=>g>50).length,hold:perf.hold,low:!!perf.low,clips,canvas:[W,H],gpu:gpuName(),bench:(()=>{try{return perfBench()}catch(e){return String(e)}})(),
+  phase:perf.phase&&Object.fromEntries(Object.entries(perf.phase).map(([k,v])=>[k,typeof v==='number'&&!['n','filtered'].includes(k)?+(v/perf.phase.n).toFixed(2):v]))}
+}
+window.__perfReport=()=>perfReport();window.__exportProbe=j=>exportProbe(j||{})
+// Playback resolution, like an editor's "1/2 preview": when frames take longer than the
+// budget, play at half size (a quarter of the pixel work) and return to full size on pause,
+// so stills, frame checks and export stay sharp. Export sets its own size and is left alone.
+// Resizing a canvas clears it. Carry the last picture across so a frame that waits for
+// video (render holds) shows the previous image, never an empty preview.
+function resizeKeep(w,h){
+ const keep=document.createElement('canvas');keep.width=cv.width;keep.height=cv.height
+ keep.getContext('2d').drawImage(cv,0,0)
+ sizeCanvas(w,h)
+ for(const k of [cv,off])k.getContext('2d').drawImage(keep,0,0,w,h)
+}
+function previewQuality(on){
+ if(rec)return
+ if(!on){if(perf.low){perf.low=false;resizeKeep(...AR[S.ar]);render()}return}
+ if(perf.low)return
+ // Once this machine has needed it, start the next playback at half size straight away.
+ if(perf.needLow){perf.low=true;const [w,h]=AR[S.ar];resizeKeep(Math.round(w/2),Math.round(h/2));return}
+ if(perf.frames.length<12)return
+ const recent=perf.frames.slice(-12).sort((x,y)=>x-y)
+ if(recent[6]>22){perf.low=perf.needLow=true;try{localStorage.setItem('takavideo.previewLow','1')}catch{};const [w,h]=AR[S.ar];resizeKeep(Math.round(w/2),Math.round(h/2))}
+}
+// A clip that fills the frame with solid pixels hides every lane below it. Those clips
+// still play (their sound and decoders stay in step) but are not drawn: drawing a video
+// frame costs ~17-30 ms on a laptop GPU, so stacked full-frame clips doubled the frame time.
+function coversFrame(c,t,joins){
+ if(c.type!=='media'||!isVis(c)||media[c.src]?.kind==='aud'||c.stab)return false
+ if(c.mask||c.ck||c.bl||joins.some(j=>j.a===c||j.b===c))return false
+ const k=keyedClip(c,t),cr=k.crop||{}
+ if((k.op??1)<1||k.rot||cr.l>0||cr.r>0||cr.t>0||cr.b>0)return false
+ const A=anim(c,t)
+ if(A.a<.999||Math.abs(A.dx)>.5||Math.abs(A.dy)>.5||A.s<1||A.rot)return false
+ const b=mbox(c,t)
+ return !!b&&b.l<=.5&&b.t<=.5&&b.l+b.w>=W-.5&&b.t+b.h>=H-.5
+}
+function coveredBelow(vis,t,joins){
+ const hidden=new Set()
+ for(let i=vis.length-1;i>0;i--)if(coversFrame(vis[i],t,joins)){for(let j=0;j<i;j++)hidden.add(vis[j]);break}
+ return hidden
+}
+const layerGrades=['ev','hi','sh','whites','blacks','brilliance','vignette','sharp','clarity','fade','grain','warm','green','tint']
+// True when drawClip can paint the clip in one pass: nothing reads or reshapes its own pixels.
+function directDraw(c,L){
+ return !L.tp&&!layerGrades.some(k=>L.grade[k])&&!wheelActive(c.wheels)&&!(c.ck&&noKey!==c.id)&&!(c.mask&&MK[c.mask])
+}
 // A single playback clock owns both preview windows and ordinary playback.
 let previewEnd=null
 function previewRange(from,to){
@@ -58,11 +164,26 @@ function available(c){
  const v=playerFor(c).el
  return !v.seeking&&v.readyState>=2
 }
+// A graphic is footage the AI made: its spec is drawn into a full-frame layer,
+// then drawClip treats that layer like a video frame, so transform, crop, colour,
+// mask, blend, keyframes and in/out animation all work exactly as on video.
+const genLayer=document.createElement('canvas'),genCtx=genLayer.getContext('2d')
+function genBox(c,t){
+ const k=keyedClip(c,t),s=k.zm||1,cx=W*(k.x??.5),cy=H*(k.y??.5),w=W*s,h=H*s
+ return{s,cx,cy,w,h,l:cx-w/2,t:cy-h/2,vl:Math.max(0,cx-w/2),vt:Math.max(0,cy-h/2),vr:Math.min(W,cx+w/2),vb:Math.min(H,cy+h/2)}
+}
+function paintGen(c,t){
+ if(!c.g)return
+ if(genLayer.width!==W||genLayer.height!==H){genLayer.width=W;genLayer.height=H}
+ genCtx.clearRect(0,0,W,H)
+ paintGraphic(genCtx,c,t-c.start,W,H,S.ar)
+ drawClip(c,{kind:'gen',el:genLayer},genBox(c,t),t)
+}
 function paintClip(c,t){
  const local=clamp(t,c.start,c.start+c.dur-.000001)
- if(c.type==='gen'){scene(oc,c.sc,srcT(c,local));return}
+ if(c.type==='gen'){paintGen(c,local);return}
  const b=mbox(c,local)
- if(b)drawClip(c,playerFor(c),b,local)
+ if(b)drawClip(c,exportFrames?.get(c.id)||playerFor(c),b,local)
 }
 // Pure given its three painters, so the transition tiles in the library can run
 // the real thing against two stand-in shots instead of a second copy of the
@@ -132,12 +253,19 @@ function render(){
  keySync()
  const t=S.t,act=S.clips.filter(c=>t>=c.start&&t<c.start+c.dur)
  const joins=joinsAt(t)
- syncPlayers(act,t)
+ // During export, clips read by FrameReader carry their own frame; only the rest use players.
+ syncPlayers(exportFrames?act.filter(c=>!exportFrames.has(c.id)):act,t)
  const vis=act.filter(c=>c.type==='gen'||isVis(c)).sort((a,b)=>b.track-a.track)
  // Hold the last complete composite while the browser decodes a seek.
- if(vis.some(c=>!available(c)))return false
+ if(vis.some(c=>!exportFrames?.has(c.id)&&!available(c))){if(playing)perf.hold++;return false}
  oc.fillStyle='#000';oc.fillRect(0,0,W,H)
  const zoom=Math.max(1,...act.filter(c=>c.type==='text'&&c.camera).map(c=>cameraScale(c,t-c.start)))
  if(zoom>1){oc.save();oc.translate(W/2,H/2);oc.scale(zoom,zoom);oc.translate(-W/2,-H/2)}
- for(const c of vis)paintTrack(c,t,joins.find(j=>j.a===c||j.b===c))
+ const hidden=coveredBelow(vis,t,joins)
+ for(const c of vis){
+  if(hidden.has(c))continue
+  const t0=(playing||perf.probe)?performance.now():0
+  paintTrack(c,t,joins.find(j=>j.a===c||j.b===c))
+  if(playing||perf.probe){const e=perf.clip[c.id]||(perf.clip[c.id]={ms:0,n:0});e.ms+=performance.now()-t0;e.n++}
+ }
  if(zoom>1)oc.restore()

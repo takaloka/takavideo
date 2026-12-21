@@ -958,6 +958,14 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
   assert.ok(cameraScale(c,.95)>1)
   assert.equal(cameraScale(c,2),1)
  }
+ {
+  // The spoken word grows by up to 8%: even then it must keep clear of its neighbours.
+  const c={motion:'Highlight',type:'text',name:'integrated sehingga ketika',dur:2,start:0}
+  const b=kineticLayout(g,c,540,960)
+  g.font=b.lines[0].font
+  const space=g.measureText(' ').width,[a,n]=b.lines[0].runs,wa=g.measureText(a.text).width,wn=g.measureText(n.text).width
+  assert.ok(n.x-wn/2-(a.x+wa*1.08/2)>=space*.99,'Highlight leaves a full space beside the grown word')
+ }
  assert.ok(built.includes('function motionPanel(')&&built.includes('function motionTile('),'Manual and automatic motion controls')
  const phraseText='Hari ini kita mulai dengan satu langkah kecil lalu mencoba cara baru bersama teman kita'
  p.media.m1.dur=28
@@ -1200,7 +1208,7 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
  }
  const mixer=mixer=>[{op:'set',track:1,settings:{mixer}}]
  const local=(studioAction,step={})=>[{op:'set',settings:{studioAction},...step}]
- const commands={freeze:{id:'c1',time:2},stabilize:{id:'c1'},select_clip:{id:'c1'},select_left:{time:1},select_right:{time:2},import_media:{},reconnect:{src:'m1'},remove_media:{src:'m1'},restore_project:{},scan_source:{src:'m1'},review_frames:{},browser_info:{}}
+ const commands={export_check:{},export_probe:{},freeze:{id:'c1',time:2},stabilize:{id:'c1'},select_clip:{id:'c1'},select_left:{time:1},select_right:{time:2},import_media:{},reconnect:{src:'m1'},remove_media:{src:'m1'},restore_project:{},scan_source:{src:'m1'},review_frames:{},browser_info:{}}
  const schema=catalog.find(t=>t.name==='control_studio').inputSchema.properties.action.enum
  const old=['listen','transcribe','play','pause','seek','frame','fit','zoom','undo','redo','beats','backup','export']
  assert.deepEqual(schema.filter(k=>!old.includes(k)).sort(),Object.keys(commands).sort())
@@ -1503,4 +1511,83 @@ assert.ok(!readFileSync('editor.html','utf8').includes('const tools=[sequenceToo
  assert.ok((await pref({version:forgot.version,reset:true},false,final.revision)).saved)
  assert.deepEqual((await read()).styleMemory.values,{})
  console.log('Review: timed sheets, stale frames, QC repair diff, profile isolation, example learning, override, forget and reset passed')
+}
+{
+ const {readFileSync}=await import('node:fs')
+ const G=Function(readFileSync('graphic.js','utf8')+';return {GSTYLES,validateGraphic,graphicLayout,safeArea,paintGraphic,anchorTime,graphicReadSeconds}')()
+ const check=ok=>{if(!ok)throw Error('Data proyek tidak valid')}
+ const valid=(g,dur=6)=>{try{G.validateGraphic(JSON.parse(JSON.stringify(g)),check,dur);return true}catch{return false}}
+ const spec={v:1,concept:'Satu inti, dua teknologi bergabung',place:'full',layers:[
+  {id:'l1',shape:'ring',count:2,size:.6,ink:'muted',behave:[{kind:'draw',from:{s:.2},to:{s:1}}]},
+  {id:'l2',shape:'dot',size:.05,ink:'accent',behave:[{kind:'enter',from:{frac:.1}},{kind:'orbit',from:{word:4,t:1.5},to:{s:4},radius:.6,turns:.25}]},
+  {id:'l3',shape:'text',at:[0,.9],text:'Tech stack',behave:[{kind:'enter',from:{s:.4}}]}]}
+ assert.ok(valid(spec))
+ assert.ok(valid({...spec,layers:[...spec.layers,{id:'l9',shape:'dot',points:[[-.5,0],[.5,0]],behave:[{kind:'trail',from:{s:1},to:{s:2},copies:4}]}]}))
+ const bad=[
+  g=>{g.layers=Array.from({length:13},(_,i)=>({id:'l'+i,shape:'dot'}))},
+  g=>{g.layers.push({id:'l4',shape:'text',text:'a b'},{id:'l5',shape:'text',text:'c'})},
+  g=>{g.layers[2].text='satu dua tiga empat lima enam tujuh delapan sembilan'},
+  g=>{g.layers=[1,2,3,4].map(i=>({id:'l'+i,shape:'dot',ink:'accent'}))},
+  g=>{g.layers[0].shape='star'},
+  g=>{g.layers[0].text='bukan teks'},
+  g=>{delete g.layers[1].behave[1].from.t},
+  g=>{g.layers[1].behave[1].radius=9},
+  g=>{g.layers[1].behave[1].to={s:1}},
+  g=>{g.place='corner'},
+  g=>{g.accent='blue'},
+  g=>{g.concept=''},
+  g=>{g.extra=1},
+  g=>{g.avoid=[.5,.5,.6,.2]},
+  g=>{g.layers[0].count=40},
+  g=>{g.layers[1].behave=[{kind:'trail',from:{s:1}}]},
+  g=>{g.layers[0].points=[[0,0],[1,0]]}
+ ]
+ for(const [i,f] of bad.entries()){const g=JSON.parse(JSON.stringify(spec));f(g);assert.equal(valid(g),false,'bad spec '+i)}
+ assert.equal(valid(spec,1),false,'reading time')
+ assert.ok(valid({...spec,layers:[...spec.layers,{id:'l9',shape:'line',at:[0,.8],to:[0,-.2],stroke:'heavy',ink:'paper'}]}),'heavy bars and dark ink')
+ assert.ok(valid({...spec,layers:spec.layers.map(l=>l.shape==='text'?{...l,size:3}:l)}),'display text')
+ assert.equal(valid({...spec,layers:spec.layers.map(l=>l.shape==='ring'?{...l,size:3}:l)}),false,'shape size stays bounded')
+ assert.equal(G.anchorTime({word:4,t:1.5},6),1.5)
+ assert.equal(G.anchorTime({frac:.5},6),3)
+ const area=G.safeArea('9:16',1080,1920)
+ assert.deepEqual([area.x,area.y,area.w,area.h].map(Math.round),[65,250,886,902])
+ assert.ok(area.y+area.h<=area.caption.y)
+ const face=[.2,.15,.6,.3],{box,warnings}=G.graphicLayout({...spec,place:'over',avoid:face},'9:16',1080,1920)
+ const fx=[face[0]*1080,face[1]*1920,face[2]*1080,face[3]*1920]
+ assert.ok(box.x>=fx[0]+fx[2]||box.x+box.w<=fx[0]||box.y>=fx[1]+fx[3]||box.y+box.h<=fx[1],'graphic avoids the subject')
+ assert.deepEqual(warnings,[])
+ assert.ok(G.graphicLayout({...spec,place:'over',avoid:[0,0,1,.58]},'9:16',1080,1920).warnings.length)
+ // Same time, same drawing: record every canvas call twice and compare.
+ const recorder=()=>{const calls=[];return {calls,ctx:new Proxy({},{get:(o,k)=>k in o?o[k]:(...a)=>{calls.push([k,...a.map(x=>typeof x==='number'?+x.toFixed(4):x)])},set:(o,k,v)=>{calls.push(['='+String(k),v]);o[k]=v;return true}})}}
+ const clip={id:'c9',type:'gen',start:0,dur:6,g:spec}
+ const random=Math.random;Math.random=()=>{throw Error('graphics must not use Math.random')}
+ try{
+  for(const t of [0,.5,1.5,2.7,5.9]){
+   const a=recorder(),b=recorder()
+   G.paintGraphic(a.ctx,clip,t,1080,1920,'9:16');G.paintGraphic(b.ctx,clip,t,1080,1920,'9:16')
+   assert.deepEqual(a.calls,b.calls)
+  }
+  const early=recorder(),late=recorder()
+  G.paintGraphic(early.ctx,clip,0,1080,1920,'9:16');G.paintGraphic(late.ctx,clip,3,1080,1920,'9:16')
+  assert.notDeepEqual(early.calls,late.calls)
+ }finally{Math.random=random}
+ // Server round trip for a graphic clip.
+ const base=JSON.parse((await call('read_timeline')).content[0].text)
+ const gen={id:'c900',type:'gen',name:'Tech stack',start:0,dur:6,track:0,in:0,g:spec}
+ const keep=base.project.clips
+ assert.ok(!(await call('edit_timeline',{revision:base.revision,clips:[...keep,gen]})).isError)
+ const saved=JSON.parse((await call('read_timeline')).content[0].text)
+ assert.deepEqual(saved.project.clips.find(c=>c.id==='c900'),gen)
+ assert.ok((await call('edit_timeline',{revision:saved.revision,clips:[...keep,{...gen,g:{...spec,place:'corner'}}]})).isError)
+ assert.ok((await call('edit_timeline',{revision:saved.revision,clips:[...keep,{...gen,src:'m1'}]})).isError)
+ assert.ok((await call('edit_timeline',{revision:saved.revision,clips:[...keep,{...gen,type:'fx',name:'Zoom'}]})).isError)
+ // A graphic takes the same clip properties as footage: keyframes, mask, colour, crop, blend.
+ const dressed={...gen,zm:1.2,x:.4,y:.55,rot:5,op:.8,crop:{l:.1},bl:'screen',flt:'film',adj:{br:.2,ev:.1},mask:'linear',my:-.2,mf:.3,invertMask:true,maskCol:'#112233',
+  wheels:{md:{x:.1,y:0,l:0}},keys:{zm:[[0,1,'smooth'],[1,1.3,'linear']],op:[[0,0,'linear'],[.2,1,'linear']]}}
+ assert.ok(!(await call('edit_timeline',{revision:saved.revision,clips:[...keep,dressed]})).isError)
+ const dressedSaved=JSON.parse((await call('read_timeline')).content[0].text)
+ assert.deepEqual(dressedSaved.project.clips.find(c=>c.id==='c900'),dressed)
+ assert.ok((await call('edit_timeline',{revision:dressedSaved.revision,clips:[...keep,{...dressed,keys:{sz:[[0,.1,'linear']]}}]})).isError)
+ assert.ok(!(await call('edit_timeline',{revision:dressedSaved.revision,clips:keep})).isError)
+ console.log('Graphics: limits, anchors, safe area, subject avoidance, deterministic drawing, server round trip and footage properties passed')
 }
