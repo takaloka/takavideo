@@ -145,5 +145,9 @@ sub(" if(sc.width!==W||sc.height!==H){sc.width=W;sc.height=H}\n const P0=perform
 sub(" for(const c of act.filter(c=>c.type==='text').sort((a,b)=>b.track-a.track)){\n  const lt=t-c.start,own=c.ain||c.aout"," const T0=performance.now()\n for(const c of act.filter(c=>c.type==='text').sort((a,b)=>b.track-a.track)){\n  const lt=t-c.start,own=c.ain||c.aout")
 sub(" // compose with effects\n"," if(perf.probe)perf.text=performance.now()-T0\n // compose with effects\n const F0=performance.now()\n")
 sub(" composeFx(ctx,cv,off,W,H,fx,S.t);\n"," composeFx(ctx,cv,off,W,H,fx,S.t);\n if(perf.probe)perf.fx=performance.now()-F0\n")
+# Trim limit from the saved inventory when the file is not loaded on this device (no
+# element yet): Infinity let a clip be stretched past its source and the saved project
+# then failed validation on every load.
+sub(" const vd=isAV(c)?media[c.src].dur:Infinity;"," const vd=c.type==='media'&&mInfo[c.src]&&mInfo[c.src].kind!=='img'?(media[c.src]?.dur||mInfo[c.src].dur):Infinity;")
 open('editor.html' ,'w').write(s)
 open('worker/index.js','w').write('const html='+json.dumps(s)+';\nconst recognition='+json.dumps(open('recognition.js').read())+';\nconst noiseWorklet='+json.dumps(open('noise-worklet.js').read())+';\nconst noiseWorker='+json.dumps(open('noise-worker.js').read())+';\nconst proxyWorker='+json.dumps(open('proxy-worker.js').read())+';\nconst proxyModule='+json.dumps(open('vendor/mediabunny.mjs').read())+';\n'+server)

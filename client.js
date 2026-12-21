@@ -312,8 +312,30 @@ async function addFiles(files,ov=false){
  }
  return {added,relinked,failed:failed.length}
 }
+// A clip that runs past the end of its source makes validate() reject the whole project,
+// which used to leave Studio stuck on "Belum sinkron". Trim such clips to what the file
+// holds (or drop one that starts past its end) and report which ones changed.
+function repairProject(p){
+ const fixed=[]
+ p.clips=(p.clips||[]).filter(c=>{
+  if(c.type!=='media')return true
+  const m=p.media?.[c.src];if(!m||m.kind==='img'||!(m.dur>0))return true
+  const k=c.sp||1
+  if(c.curve||c.in+c.dur*k<=m.dur+.035)return true
+  if(c.in>=m.dur-.05){c.in=0}
+  const room=(m.dur-c.in)/k
+  fixed.push(c.name||c.id)
+  if(room<.05)return false
+  c.dur=+Math.min(c.dur,room).toFixed(4);return true
+ })
+ return fixed
+}
+function validOrRepaired(p){
+ try{validate(p);return []}catch(e){const fixed=repairProject(p);validate(p);return fixed}
+}
 async function receive(p,initial){
- validate(p);loading=true
+ const fixed=validOrRepaired(p);loading=true
+ if(fixed.length)setTimeout(()=>say('Klip melewati panjang file dan dirapikan: '+fixed.join(', ')),0)
  try{
  if(!initial)save()
  for(let [id,m] of Object.entries(p.media)){
@@ -335,6 +357,8 @@ async function sync(){
  try{
  let now=project()
  if(ready&&now!==baseline){
+ const proj=JSON.parse(now),fixed=validOrRepaired(proj)
+ if(fixed.length){apply(proj);draw();render();now=project();say('Klip melewati panjang file dan dirapikan: '+fixed.join(', '))}
  status('Menyimpan…');const result=await post('/project',{project:JSON.parse(now),revision});revision=result.revision;baseline=now
  }else if(!ready||(!busy()&&Date.now()>poll)){
  poll=Date.now()+3500
