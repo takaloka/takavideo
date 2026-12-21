@@ -1208,7 +1208,7 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
  }
  const mixer=mixer=>[{op:'set',track:1,settings:{mixer}}]
  const local=(studioAction,step={})=>[{op:'set',settings:{studioAction},...step}]
- const commands={export_probe:{},freeze:{id:'c1',time:2},stabilize:{id:'c1'},select_clip:{id:'c1'},select_left:{time:1},select_right:{time:2},import_media:{},reconnect:{src:'m1'},remove_media:{src:'m1'},restore_project:{},scan_source:{src:'m1'},review_frames:{},browser_info:{}}
+ const commands={export_check:{},export_probe:{},freeze:{id:'c1',time:2},stabilize:{id:'c1'},select_clip:{id:'c1'},select_left:{time:1},select_right:{time:2},import_media:{},reconnect:{src:'m1'},remove_media:{src:'m1'},restore_project:{},scan_source:{src:'m1'},review_frames:{},browser_info:{}}
  const schema=catalog.find(t=>t.name==='control_studio').inputSchema.properties.action.enum
  const old=['listen','transcribe','play','pause','seek','frame','fit','zoom','undo','redo','beats','backup','export']
  assert.deepEqual(schema.filter(k=>!old.includes(k)).sort(),Object.keys(commands).sort())
