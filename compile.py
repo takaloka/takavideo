@@ -4,9 +4,9 @@ L=open('base.html').readlines()
 from merge import merge
 merge(L)
 def part(i,j):return ''.join(L[i-1:j])
-server=open('server.js').read().replace('function validate(',open('speed.js').read()+'\n'+open('grading.js').read()+'\nfunction validate(').replace('const tools=[',open('ai.js').read()+'\n'+open('sequence.js').read()+'\n'+open('editorial.js').read()+'\nconst tools=[').replace('export default',open('dialog.js').read()+'\nexport default')
+server=open('server.js').read().replace('function validate(',open('speed.js').read()+'\n'+open('grading.js').read()+'\nfunction validate(').replace('const tools=[',open('ai.js').read()+'\n'+open('music.js').read()+'\n'+open('assembly.js').read()+'\n'+open('direction.js').read()+'\n'+open('sequence.js').read()+'\n'+open('review.js').read()+'\n'+open('editorial.js').read()+'\nconst tools=[').replace('export default',open('dialog.js').read()+'\nexport default')
 s=Src(part(1,7)+part(9,146)+'<style>'+open('layout.css').read()+'</style>'+open('panel.html').read()+part(147,249)+part(254,274)+part(286,475)+part(478,493)+part(499,501)+part(494,498)+part(502,717)+part(718,718)+part(730,732)+part(735,742)+part(744,749)+part(751,761)+"""  offerOutput(blob,name,ext)
-"""+part(767,786)+server[server.index('function check'):server.index('async function batchEdit')]+open('dialog.js').read()+open('score.js').read()+open('client.js').read()+part(872,880)+""" S.markers=[];organize();draw();setAR('16:9');requestAnimationFrame(loop);baseline=project();document.body.inert=true;sync();setInterval(sync,900)
+"""+part(767,786)+server[server.index('function check(ok){'):server.index('async function batchEdit')]+open('dialog.js').read()+open('score.js').read()+open('client.js').read()+part(872,880)+""" S.markers=[];organize();draw();setAR('16:9');requestAnimationFrame(loop);baseline=project();document.body.inert=true;sync();setInterval(sync,900)
 }
 start()
 }
@@ -81,7 +81,10 @@ sub("c.zm=+(k*con/cov).toFixed(4)", "c.zm=Math.max(.01,+(k*con/cov).toFixed(4))"
 s.require("const old=beatsOf(c);")
 sub("if(pickC){e.preventDefault()", "if(pickC&&!rec){e.preventDefault()")
 s.require("const doc={v:2")
-sub("const ch=ab.getChannelData(0),hop=", "const ch=ab.getChannelData(0);beatC[id]=detectBeats(ch,ab.sampleRate);const hop=")
+sub("return beatC[id]=detectBeats(ch,buf.sampleRate)","return beatC[id]=refinePulse(detectBeats(ch,buf.sampleRate),musicAccents(buf),buf.duration)")
+sub("const STEP=.25;let loud=[]","const STEP=.25;let accents,loud=[]")
+sub("const doc={v:2,media:id","const doc={v:2,accents,media:id")
+sub("const ch=ab.getChannelData(0),hop=", "const ch=ab.getChannelData(0);accents=musicAccents(ab);beatC[id]=refinePulse(detectBeats(ch,ab.sampleRate),accents,ab.duration);const hop=")
 sub("dn?r.height-64:r.bottom-52","dn?r.height-64:r.top-12")
 sub("Transisi dipasang di antara dua klip. Taruh playhead dekat titik potong, atau klik tombol kecil di antara klip.","Geser playhead ke sambungan klip.")
 sub("Klik warna latar yang mau dihapus di pratinjau. Esc untuk batal.","Pilih warna latar · Esc untuk batal")

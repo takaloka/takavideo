@@ -98,6 +98,102 @@ function frameMetrics(rgba,w,h,previous){
   detail:+(edges/Math.max(1,2*n-w-h)).toFixed(2),change:previous?+(change/n).toFixed(2):null}
  return {y,metrics}
 }
+// Bound memory even when hashing multi-GB originals. The identity is a digest
+// of ordered 4 MiB chunk digests, independent of file name or import order.
+const fileIdentities=new WeakMap()
+async function mediaIdentity(file){
+ if(fileIdentities.has(file))return fileIdentities.get(file)
+ const chunks=[],size=4*1024*1024
+ for(let i=0;i<file.size;i+=size)chunks.push(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.slice(i,i+size).arrayBuffer())))
+ const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',await new Blob(chunks).arrayBuffer()))
+ const id=[...digest].map(v=>v.toString(16).padStart(2,'0')).join('')
+ fileIdentities.set(file,id)
+ return id
+}
+function imageShift(a,b,w,h){
+ if(!a)return null
+ let best=Infinity,still,dx=0,dy=0
+ for(let y=-3;y<=3;y++)for(let x=-3;x<=3;x++){
+  let error=0
+  for(let j=4;j<h-4;j+=2)for(let i=4;i<w-4;i+=2)error+=Math.abs(a[j*w+i]-b[(j+y)*w+i+x])
+  if(!x&&!y)still=error
+  if(error<best){best=error;dx=x;dy=y}
+ }
+ return still&&best<still*.72?{dx,dy,improvement:+(1-best/still).toFixed(2)}:null
+}
+async function scanVisual(v,kind,dur,active){
+ const canvas=document.createElement('canvas'),w=64,h=40
+ canvas.width=w;canvas.height=h
+ const ctx=canvas.getContext('2d',{willReadFrequently:true})
+ const count=kind==='img'?1:Math.min(64,Math.max(3,Math.ceil(dur*2)))
+ let prev,failures=0
+ const scan=[]
+ for(let i=0;i<count;i++){
+  if(!active())throw Error('Sumber berubah')
+  const t=(i+.5)*dur/count
+  if(kind==='vid'){
+   await seek(v,t)
+   if(v.seeking||v.readyState<2||Math.abs(v.currentTime-t)>.05){if(++failures>=3)break;continue}
+  }
+  ctx.drawImage(v,0,0,w,h)
+  const {y,metrics}=frameMetrics(ctx.getImageData(0,0,w,h).data,w,h,prev)
+  scan.push({t,...metrics,shift:imageShift(prev,y,w,h)})
+  prev=y;failures=0
+ }
+ return scan
+}
+async function indexSource(id,f,kind,dur,key,allowCache){
+ const active=()=>mInfo[id]?.key===key&&media[id]&&localFiles[key]===f
+ if(!active())throw Error('Media tidak tersedia')
+ const identity=kind==='aud'?undefined:await mediaIdentity(f)
+ if(allowCache&&identity){
+  const cache=await post('/sample-check',{key,identity})
+  if(cache.hit&&(kind==='img'||cache.musicVersion===1)&&active()){
+   ana[id]={v:2,loud:cache.loud,hening:cache.silence,bicara:cache.estimatedSpeech}
+   beatC[id]=cache.beats;buildWave(id);draw()
+   return cache.count
+  }
+ }
+ if(!active())throw Error('Sumber berubah')
+ delete ana[id];delete beatC[id]
+ await analyze(id,f,kind)
+ if(!active())throw Error('Sumber berubah')
+ const notes=ana[id],frames=[]
+ let scan=[]
+ if(kind!=='aud'){
+  const capture=async v=>{
+   const w=v.videoWidth||v.naturalWidth,h=v.videoHeight||v.naturalHeight
+   if(!w||!h)throw Error('Frame belum siap')
+   scan=await scanVisual(v,kind,dur,active)
+   const canvas=document.createElement('canvas'),scale=Math.min(1,384/Math.max(w,h))
+   canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale))
+   const ctx=canvas.getContext('2d',{willReadFrequently:true})
+   let previous
+   // Retain one representative per time bin, favoring legible frames near changes.
+   const count=Math.min(12,scan.length)
+   for(let i=0;i<count;i++){
+    const bin=scan.slice(Math.floor(i*scan.length/count),Math.floor((i+1)*scan.length/count))
+    const score=x=>(x.detail+.12*(x.change||0))*(1-(x.darkPercent+x.brightPercent)/100)
+    const {t}=bin.sort((a,b)=>score(b)-score(a))[0]
+    if(kind==='vid'){
+     await seek(v,t)
+     if(v.seeking||v.readyState<2||Math.abs(v.currentTime-t)>.05)continue
+    }
+    ctx.drawImage(v,0,0,canvas.width,canvas.height)
+    const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data
+    const {y,metrics}=frameMetrics(rgba,canvas.width,canvas.height,previous)
+    previous=y
+    frames.push({t,metrics,color:colorStats(rgba),data:canvas.toDataURL('image/jpeg',.72).split(',')[1]})
+   }
+  }
+  if(kind==='vid')await withSourceVideo(id,capture)
+  else await capture(media[id].el)
+  if(!frames.length)throw Error('Frame belum siap')
+ }
+ if(!active())throw Error('Sumber berubah')
+ await post('/sample',{key,identity,scan,frames,musicVersion:1,accents:notes?.accents,loud:notes?.loud||[],beats:beatC[id]||[],stepSeconds:.25,silence:notes?.hening||[],estimatedSpeech:notes?.bicara||[]})
+ return scan.length
+}
 function upload(id,f,kind,dur,old=false){
  let key=old?mInfo[id].key:crypto.randomUUID()
  mInfo[id]={...(old?mInfo[id]:{}),kind,dur,name:f.name,key,size:f.size};localFiles[key]=f
@@ -105,30 +201,7 @@ function upload(id,f,kind,dur,old=false){
  pending++;queue=queue.then(async()=>{
  try{
  if(!media[id]||mInfo[id]?.key!==key)return
- await analyze(id,f,kind)
- let notes=ana[id],frames=[],v=kind==='img'?media[id].el:document.createElement('video')
- if(kind==='vid'){v.muted=true;v.src=media[id].url;await new Promise(r=>{v.onloadeddata=r;v.onerror=r;setTimeout(r,6000)})}
- if(kind!=='aud'){
- let canvas=document.createElement('canvas'),w=v.videoWidth||v.naturalWidth,h=v.videoHeight||v.naturalHeight,scale=384/Math.max(w,h)
- if(w&&h){canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale))
- let count=kind==='img'?1:Math.min(12,Math.ceil(dur/2))
- const ctx=canvas.getContext('2d',{willReadFrequently:true})
- let previous
- for(let i=0;i<count;i++){
-  const t=(i+.5)*dur/count
-  if(kind==='vid'){
-   await seek(v,t)
-   if(v.seeking||v.readyState<2||Math.abs(v.currentTime-t)>.05)continue
-  }
-  ctx.drawImage(v,0,0,canvas.width,canvas.height)
-  const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data
-  const {y,metrics}=frameMetrics(rgba,canvas.width,canvas.height,previous)
-  previous=y
-  frames.push({t:r2(t),metrics,color:colorStats(rgba),data:canvas.toDataURL('image/jpeg',.72).split(',')[1]})
- }}
- if(kind==='vid'){v.removeAttribute('src');v.load()}
- }
- if(mInfo[id]?.key===key)await post('/sample',{key,frames,loud:notes?.loud||[],beats:beatC[id]||[],stepSeconds:.25,silence:notes?.hening||[],estimatedSpeech:notes?.bicara||[]})
+ await indexSource(id,f,kind,dur,key,old)
  }catch{say('Analisis belum terkirim.')}finally{pending--}
  })
 }
@@ -140,6 +213,13 @@ function loadFile(id,f,kind){return new Promise((ok,no)=>{
 })}
 function matchesOriginal(m,file,kind){
  return !!m&&!m.from&&m.name===file.name&&m.size===file.size&&m.kind===kind
+}
+async function sameOriginal(m,f){
+ if(m.kind==='aud'||typeof f.slice!=='function')return true
+ const identity=await mediaIdentity(f)
+ if(localFiles[m.key])return identity===await mediaIdentity(localFiles[m.key])
+ const cache=await post('/sample-check',{key:m.key,identity})
+ return !cache.mismatch
 }
 async function restoreOriginals(files,targets){
  if(!ready||loading||rec||conflict)return say('Tunggu hingga editor siap.')
@@ -157,6 +237,7 @@ async function restoreOriginals(files,targets){
     if(media[id]&&!audio.length)continue
     matched=true
     try{
+     if(!await sameOriginal(m,f)){failed++;continue}
      if(!media[id])await loadFile(id,f,kind)
      upload(id,f,kind,m.dur,true)
      for(const k of audio)await loadFile(k,f,'aud')
@@ -180,7 +261,10 @@ async function addFiles(files,ov=false){
  let kind=({'image':'img','video':'vid','audio':'aud'})[f.type.split('/')[0]]
  if(!kind||ov&&kind==='aud'){failed.push(f.name);continue}
  status('Mengimpor…')
- const matches=Object.keys(mInfo).filter(id=>matchesOriginal(mInfo[id],f,kind))
+ const matches=[]
+ try{
+  for(const k of Object.keys(mInfo))if(matchesOriginal(mInfo[k],f,kind)&&await sameOriginal(mInfo[k],f))matches.push(k)
+ }catch{failed.push(f.name);continue}
  let old=matches.find(k=>media[k])||matches[0],id=old||'m'+uid++
  try{
  for(const k of matches.length?matches:[id]){
@@ -297,3 +381,83 @@ function sizeCanvas(w,h){W=w;H=h;cv.width=off.width=W;cv.height=off.height=H}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&rec){stopRec(true);say('Ekspor dibatalkan karena tab tidak aktif.')}})
 
 for(const dialog of document.querySelectorAll('dialog'))dialog.addEventListener('click',e=>{if(e.target!==dialog)return;let r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close()})
+
+// Compare short band envelopes to their decaying baselines. Keep timings and
+// relative strengths only, never the decoded waveform. Channels add in power.
+function musicAccents(buffer){
+ const rate=buffer.sampleRate,hop=Math.max(1,Math.round(rate*.02)),n=Math.ceil(buffer.length/hop)
+ const bands=Array.from({length:3},()=>new Float32Array(n))
+ const low=1-Math.exp(-2*Math.PI*160/rate),mid=1-Math.exp(-2*Math.PI*2400/rate)
+ for(let k=0;k<buffer.numberOfChannels;k++){
+  const ch=buffer.getChannelData(k)
+  let bass=0,body=0
+  for(let j=0;j<n;j++){
+   let l=0,m=0,h=0
+   const end=Math.min(ch.length,(j+1)*hop)
+   for(let i=j*hop;i<end;i+=1){
+    const x=ch[i]
+    bass+=low*(x-bass);body+=mid*(x-body)
+    l+=bass*bass;m+=(body-bass)**2;h+=(x-body)**2
+   }
+   const scale=1/(hop*buffer.numberOfChannels)
+   bands[0][j]+=l*scale;bands[1][j]+=m*scale;bands[2][j]+=h*scale
+  }
+ }
+ const base=[0,0,0],events=[]
+ for(let j=0;j<n;j++){
+  let strongest=0,band=0
+  for(let k=0;k<3;k++){
+   const v=Math.sqrt(bands[k][j])
+   const rise=Math.max(0,v-base[k]*1.18)
+   const strength=rise/(.025+v)*Math.sqrt(v)
+   if(strength>strongest){strongest=strength;band=k}
+   base[k]=Math.max(v,.8*base[k]+.2*v)
+  }
+  if(strongest<.025)continue
+  const at=+(j*hop/rate).toFixed(3),last=events.at(-1)
+  if(last&&at-last[0]<.1){
+   if(last[1]>=strongest)continue
+   events.pop()
+  }
+  events.push([at,strongest,band])
+ }
+ const sorted=events.map(e=>e[1]).sort((a,b)=>a-b),ref=sorted[Math.floor(sorted.length*.95)]||1
+ return events.map(([t,v,k])=>[t,Math.min(100,Math.round(100*v/ref)),k])
+}
+
+// Cross-check the autocorrelation grid against independent attacks. Only
+// replace a grid if a repeating phase also holds across the entire source.
+function refinePulse(original,events,duration){
+ const hits=events.filter(x=>x[1]>=20)
+ if(hits.length<6||duration<3)return original
+ const start=hits[0][0],stop=Math.min(start+30,duration)
+ const windowHits=hits.filter(x=>x[0]<stop)
+ let best=0,period,phase
+ for(let bpm=55;bpm<=190;bpm+=.25){
+  const step=60/bpm,n=Math.round(step/.02),bins=new Float32Array(n)
+  for(const [t,value] of windowHits){
+   const k=Math.round((t-start)/step*n)%n
+   bins[k]+=Math.sqrt(value/100)
+  }
+  for(let k=0;k<n;k++){
+   const support=bins[k]+.82*(bins[(k+n-1)%n]+bins[(k+1)%n])+.4*(bins[(k+n-2)%n]+bins[(k+2)%n])
+   const score=support/Math.sqrt((stop-start)/step)
+   if(score>best){best=score;period=step;phase=start+k*step/n}
+  }
+ }
+ if(!period)return original
+ const grid=[]
+ for(let t=phase;t<duration;t+=period)grid.push(+t.toFixed(3))
+ const quality=times=>{
+  let j=0,matched=0,total=0
+  for(const t of times){
+   while(j<hits.length&&hits[j][0]<t-.055)j++
+   if(j<hits.length&&hits[j][0]<=t+.055){
+    total+=Math.sqrt(hits[j][1]/100)*(1-8*Math.abs(hits[j][0]-t));matched++;j++
+   }
+  }
+  return {coverage:matched/Math.max(1,times.length),score:total/Math.sqrt(Math.max(1,times.length))}
+ }
+ const next=quality(grid)
+ return grid.length>=6&&next.coverage>=.65&&next.score>quality(original).score*1.08?grid:original
+}

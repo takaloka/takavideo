@@ -23,6 +23,14 @@ async function audioSample(src,start,duration){
 async function runStudio(j){
  const a=j.action,c=S.clips.find(x=>x.id===j.id)
  if(j.revision!==revision||baseline!==project()||loading||rec||conflict||drag||tdrag||speechJob||stabJob)throw Error('Editor berubah atau sedang digunakan')
+ if(a==='review_frames')return reviewFrames(j)
+ if(a==='scan_source'){
+  const m=mInfo[j.src],f=localFiles[m.key]||await fileDB(m.key)
+  if(!f||!media[j.src]||pending)throw Error('Tunggu impor selesai dan hubungkan media')
+  localFiles[m.key]=f
+  const count=await indexSource(j.src,f,m.kind,m.dur,m.key,false)
+  return count+' sampel visual tersimpan'
+ }
  if(a==='browser_info')return JSON.stringify({formats:[...$('format').options].map(o=>o.text),available:Object.keys(media).slice(0,16),total:Object.keys(media).length,active:!document.hidden})
  if(a==='pause'){setPlay(false);return 'Dijeda'}
  if(a==='frame'&&j.src)return sourcePreview(j)
@@ -228,4 +236,43 @@ async function requestLocalFiles(j){
  const r=await addFiles(files)
  if(!r||!(r.added+r.relinked))throw Error('File tidak dapat diimpor')
  return r.added+' ditambahkan, '+r.relinked+' terhubung, '+r.failed+' gagal'
+}
+
+// Capture the composited preview including text, FX and transition blending.
+// Restore the playhead only if the user did not move it during sampling.
+async function reviewFrames(job){
+ const {samples,page,pages}=job.schedule,prior=S.t,selection=sel
+ const sheet=document.createElement('canvas'),w=360,h=220
+ sheet.width=w*3;sheet.height=h*Math.ceil(samples.length/3)
+ const g=sheet.getContext('2d',{willReadFrequently:true}),flags=[]
+ g.fillStyle='#161616';g.fillRect(0,0,sheet.width,sheet.height)
+ let at=prior
+ function unchanged(){return revision===job.revision&&baseline===project()&&S.t===at&&!playing&&!playPending&&!drag&&!tdrag&&!loading&&!rec&&sel===null}
+ sel=null
+ try{
+  for(const [i,{time}] of samples.entries()){
+   if(!unchanged())throw Error('Pratinjau berubah')
+   S.t=at=time
+   const until=Date.now()+6000
+   if(S.clips.some(c=>c.type==='media'&&c.start<=at&&at<c.start+c.dur&&!media[c.src]))throw Error('Hubungkan media yang belum tersedia')
+   if(joinsAt(at).some(j=>!media[j.a.src]||!media[j.b.src]))throw Error('Hubungkan media transisi')
+   while(render()===false){
+    if(Date.now()>until)throw Error('Frame belum tersedia')
+    await sleep(35)
+    if(!unchanged())throw Error('Pratinjau berubah')
+   }
+   const scale=Math.min((w-4)/cv.width,(h-24)/cv.height)
+   const dw=Math.round(cv.width*scale),dh=Math.round(cv.height*scale)
+   const x=i%3*w,y=Math.floor(i/3)*h,left=x+Math.floor((w-dw)/2)
+   g.drawImage(cv,left,y,dw,dh)
+   const {metrics}=frameMetrics(g.getImageData(left,y,dw,dh).data,dw,dh)
+   if(metrics.darkPercent>96||metrics.brightPercent>96)flags.push((i+1)+(metrics.darkPercent>96?' gelap':' terang'))
+   g.fillStyle='#fafafa';g.font='13px sans-serif'
+   g.fillText((i+1)+'   '+time.toFixed(3)+' s',x+8,y+h-7)
+  }
+  if(!unchanged())throw Error('Pratinjau berubah')
+  return {detail:'Halaman '+(page+1)+'/'+pages+' · '+(flags.length?'Cek sampel '+flags.join(', '):'Tidak ada sampel hampir hitam atau putih'),image:sheet.toDataURL('image/jpeg',.85).split(',')[1]}
+ }finally{
+  if(unchanged()){S.t=prior;sel=selection;upd();draw();render()}
+ }
 }
