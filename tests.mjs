@@ -958,6 +958,14 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
   assert.ok(cameraScale(c,.95)>1)
   assert.equal(cameraScale(c,2),1)
  }
+ {
+  // The spoken word grows by up to 8%: even then it must keep clear of its neighbours.
+  const c={motion:'Highlight',type:'text',name:'integrated sehingga ketika',dur:2,start:0}
+  const b=kineticLayout(g,c,540,960)
+  g.font=b.lines[0].font
+  const space=g.measureText(' ').width,[a,n]=b.lines[0].runs,wa=g.measureText(a.text).width,wn=g.measureText(n.text).width
+  assert.ok(n.x-wn/2-(a.x+wa*1.08/2)>=space*.99,'Highlight leaves a full space beside the grown word')
+ }
  assert.ok(built.includes('function motionPanel(')&&built.includes('function motionTile('),'Manual and automatic motion controls')
  const phraseText='Hari ini kita mulai dengan satu langkah kecil lalu mencoba cara baru bersama teman kita'
  p.media.m1.dur=28
@@ -1536,6 +1544,9 @@ assert.ok(!readFileSync('editor.html','utf8').includes('const tools=[sequenceToo
  ]
  for(const [i,f] of bad.entries()){const g=JSON.parse(JSON.stringify(spec));f(g);assert.equal(valid(g),false,'bad spec '+i)}
  assert.equal(valid(spec,1),false,'reading time')
+ assert.ok(valid({...spec,layers:[...spec.layers,{id:'l9',shape:'line',at:[0,.8],to:[0,-.2],stroke:'heavy',ink:'paper'}]}),'heavy bars and dark ink')
+ assert.ok(valid({...spec,layers:spec.layers.map(l=>l.shape==='text'?{...l,size:3}:l)}),'display text')
+ assert.equal(valid({...spec,layers:spec.layers.map(l=>l.shape==='ring'?{...l,size:3}:l)}),false,'shape size stays bounded')
  assert.equal(G.anchorTime({word:4,t:1.5},6),1.5)
  assert.equal(G.anchorTime({frac:.5},6),3)
  const area=G.safeArea('9:16',1080,1920)

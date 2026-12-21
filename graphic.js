@@ -4,14 +4,14 @@
 // See docs/plans/2026-12-21-motion-graphics-design.md.
 const GSTYLES={
  garis:{paper:'#0d0d0c',ink:'#f0eee6',muted:'#6f6d66',accent:'#acdcec',
-  stroke:{hair:.0016,base:.0028,bold:.0045},
+  stroke:{hair:.0016,base:.0028,bold:.0045,heavy:.012},
   type:{face:'-apple-system,BlinkMacSystemFont,Segoe UI,system-ui,sans-serif',weight:500,size:.04,track:.06},
   motion:{enter:.45,stagger:.08}}
 }
 const G_LIMITS={layers:12,behave:3,textLayers:2,words:8,accent:3,points:16,count:24}
 const G_SHAPES=['dot','ring','arc','line','path','grid','text','number']
 const G_INKS=['ink','muted','accent','paper']
-const G_STROKES=['hair','base','bold']
+const G_STROKES=['hair','base','bold','heavy']
 const G_PLACES=['full','over','side']
 const G_EASES=['linear','in','out','smooth']
 // [min,max] per behaviour parameter.
@@ -66,7 +66,8 @@ function validateGraphic(g,check,dur){
   check(typeof l.id==='string'&&/^l\d{1,3}$/.test(l.id)&&!ids.has(l.id)&&G_SHAPES.includes(l.shape));ids.add(l.id)
   point(l.at??[0,0])
   if(l.to!=null){check(l.shape==='line');point(l.to)}
-  if(l.size!=null)num(l.size,0,2)
+  // Text sizes are multiples of the style's base size, so display type can go larger.
+  if(l.size!=null)num(l.size,0,['text','number'].includes(l.shape)?6:2)
   if(l.ink!=null)check(G_INKS.includes(l.ink))
   if(l.stroke!=null)check(G_STROKES.includes(l.stroke))
   if(l.text!=null)check(['text','number'].includes(l.shape)&&typeof l.text==='string'&&l.text.length<=40)

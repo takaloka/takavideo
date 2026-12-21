@@ -85,11 +85,14 @@ function kineticLayout(g,c,w,h,thumbnail=false){
   const px=fs*size,font=textFaceCss(c,face,px,italic)
   g.font=font
   const gap=g.measureText(' ').width
+  // Highlight scales the spoken word up to 8% from its centre; reserve that room
+  // so a long word does not run into its neighbours.
+  const grow=style==='Highlight'?.04:0
   let width=0
   const runs=[]
   for(let i=start;i<end;i++){
    const text=style==='Impact'?words[i].toUpperCase():words[i]
-   const length=g.measureText(text).width
+   const length=g.measureText(text).width*(1+2*grow)
    if(i>start)width+=gap
    runs.push({i,text,x:width+length/2})
    width+=length
