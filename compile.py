@@ -54,7 +54,7 @@ sub("vs.getTracks().forEach(t=>t.stop());say","vs.getTracks().forEach(t=>t.stop(
 sub("r.ondataavailable","r.onerror=()=>{stopRec(true);say('Perekaman gagal.')};r.ondataavailable")
 sub('if(rec||aiBusy)return;', 'if(rec||aiBusy||loading)return;')
 s.require('if(!p&&rec)stopRec(false);')
-sub("if(e.target.matches('input,select'))return;","if(document.querySelector('dialog[open]')||e.target.matches('input,select')||loading||!ready)return;")
+sub("if(e.target.matches('input,select'))return;","if(document.querySelector('dialog[open]')||e.target.closest('input,select,textarea,[contenteditable]:not([contenteditable=\"false\"])')||e.isComposing||loading||!ready)return;")
 sub("if(playing){S.t+=dt;if(S.t>=total()){S.t=total();setPlay(false)}","if(playing){S.t+=dt;if(S.t>=total()){S.t=Math.max(0,total()-.00001);setPlay(false)}")
 sub('data-id="${c.id}"','data-id="${esc(c.id)}"')
 s.require("v.onloadedmetadata=()=>{media")

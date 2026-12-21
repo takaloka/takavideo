@@ -120,7 +120,7 @@ async function runStudio(j){
 }
 let bridgeRetryAt=0,bridgeFailures=0
 function editorPaused(){
- return finishPending||writingFile||loading||rec||speechJob||stabJob||drag||tdrag||beatBusy||!!document.querySelector('dialog[open]')||!!document.activeElement?.matches('input,select')
+ return finishPending||writingFile||loading||rec||speechJob||stabJob||drag||tdrag||beatBusy||!!document.querySelector('dialog[open]')||!!document.activeElement?.closest('input,select,textarea,[contenteditable]:not([contenteditable="false"])')
 }
 async function commandTick(){
  if(!navigator.onLine||Date.now()<bridgeRetryAt||commandBusy||!ready||updating||conflict||syncError||editorPaused()||project()!==baseline)return
