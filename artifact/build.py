@@ -1,0 +1,33 @@
+"""Build the Claude artifact version of Takaloka Studio.
+
+Run from anywhere after `python3 compile.py`:
+    python3 artifact/build.py            # repo = this repo, output = artifact/dist
+    python3 artifact/build.py REPO OUT
+Writes OUT/index.html (editor.html with the artifact bridge) and the three worker files beside it.
+See artifact/README.md for publishing."""
+import shutil,pathlib,sys
+here=pathlib.Path(__file__).resolve().parent
+repo=pathlib.Path(sys.argv[1]) if len(sys.argv)>1 else here.parent
+out=pathlib.Path(sys.argv[2]) if len(sys.argv)>2 else here/'dist'
+out.mkdir(parents=True,exist_ok=True)
+s=(repo/'editor.html').read_text()
+bridge=(here/'bridge.js').read_text()
+def rep(a,b,n=1):
+    global s
+    assert s.count(a)==n,(s.count(a),a[:70]);s=s.replace(a,b)
+i=s.index('<script>');s=s[:i]+'<script>'+bridge+'</script>\n'+s[i:]
+# workers are files of the artifact, next to the page
+for a in ['noise-worklet.js','noise-worker.js','recognition.js']:
+    s=s.replace("'/"+a+"'","'"+a+"'").replace('"/'+a+'"','"'+a+'"')
+# an artifact cannot start downloads itself: hand files to the viewer through Claude's downloads
+rep("function download(blob,name){","function download(blob,name){const D=window.claude?.use?.('downloads');if(D){D.then(d=>d?d.save({filename:name,data:blob}).catch(()=>{}):0);return}")
+rep("direct.href=$('viewRender').href=outputURL;direct.download=lastOutput.name",
+    "direct.href=$('viewRender').href=outputURL;direct.download=lastOutput.name;direct.onclick=e=>{const D=window.claude?.use?.('downloads');if(!D)return;e.preventDefault();D.then(d=>d&&d.save({filename:lastOutput.name,data:lastOutput}).catch(()=>{}))}")
+if 'claude:search' not in s:
+    s=s.replace('</title>','</title>\n<meta name="claude:search" content="Takaloka Studio, editor video di browser mirip CapCut atau Premiere: timeline berlapis untuk video, teks, efek dan audio, transisi di sambungan klip, koreksi warna dengan color wheel dan kurva, mixer suara, peredam bising, teks kinetik, lalu ekspor MP4. Tampilan gelap minimalis.">',1)
+hook="start()\n}\n</script>"
+assert s.count(hook)==1
+s=s.replace(hook,"start()\nwindow.__studio={addFiles,get mInfo(){return mInfo}}\n}\n</script>")
+(out/'index.html').write_text(s)
+for f in ['noise-worker.js','noise-worklet.js','recognition.js']:shutil.copy(repo/f,out/f)
+print('built',out/'index.html',len(s))
