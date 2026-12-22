@@ -54,6 +54,9 @@ function download(blob,name){const a=document.createElement('a');a.download=name
 const cache=new Promise(resolve=>{try{let r=indexedDB.open('takaloka-media',1);r.onupgradeneeded=()=>r.result.createObjectStore('files');r.onsuccess=()=>resolve(r.result);r.onerror=()=>resolve(null)}catch{resolve(null)}})
 async function fileDB(key,file){
  if(!file&&key==='studio-lights-v1')return new File([studioLights()],'Studio Lights.wav',{type:'audio/wav'})
+ // Built-in effects are synthesised (or, for the classic three, embedded): same bytes everywhere.
+ const fx=!file&&sfxFromKey(key)
+ if(fx)return fx.cat==='Klasik'?new File([sfxClassicBytes(fx.id)],fx.name+'.m4a',{type:'audio/mp4'}):new File([sfxWav(fx.id)],fx.name+'.wav',{type:'audio/wav'})
  let db=await cache;if(!db)throw Error('Penyimpanan browser tidak tersedia');return new Promise((ok,no)=>{let tx=db.transaction('files',file?'readwrite':'readonly'),s=tx.objectStore('files'),r=file?s.put(file,key):s.get(key);tx.oncomplete=()=>ok(r.result);tx.onabort=tx.onerror=()=>no(Error('Penyimpanan lokal penuh'))})}
 // Removing a media entry has to release its cached original too, otherwise the
 // bytes outlive every reference to them.

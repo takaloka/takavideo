@@ -350,7 +350,12 @@ dialog#rendered{width:min(320px,94vw)}
 #audioSearch,#mediaSearch,.assetSearch{width:100%;min-width:0;box-sizing:border-box;height:28px;flex:none;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--ink);font:var(--text-menu-item);padding-inline:var(--space-3)}
 #audioEmpty{color:var(--ink-muted)}
 .trackAdd{display:grid;place-items:center;border-radius:50%;background:var(--border);width:22px;height:22px;font-size:16px}
+.sfxRow{grid-template-columns:minmax(0,1fr) auto auto;cursor:default}
+.sfxRow .trackAdd{border:0;padding:0;color:var(--ink);cursor:pointer;font:inherit;font-size:16px;line-height:1}
+.sfxRow .trackAdd svg{width:10px;height:10px}
 #libraryPanel.libraryRail #audioShelf,#libraryPanel.libraryRail #mediaShelf,#libraryPanel.libraryRail #binGrid{grid-column:2}
+/* A long audio list (effects, a big collection) scrolls inside its column; the panel and its header stay put. */
+#libraryPanel.libraryRail #audioShelf{grid-row:2/4;min-height:0;overflow:auto;scrollbar-width:thin}
 #libraryPanel.mediaMode #binGrid{padding:0 var(--space-3) var(--space-3)}
 #libraryPanel.audioMode #binGrid{grid-column:2;grid-template-columns:minmax(0,1fr)}
 #libraryPanel.audioMode #binGrid .binCell>button:first-child{grid-template-columns:64px minmax(0,1fr);align-items:center;padding-right:26px;text-align:left}

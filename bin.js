@@ -52,6 +52,44 @@ async function addScore(){
  openBin()
  say('Studio Lights siap di panel Media.')
 }
+// Built-in sound effects (sfx.js): put one on the timeline at the playhead. The media
+// entry is created once per effect and reused, so the Media panel does not fill up.
+async function addSfx(fxId){
+ if(!ready||loading||rec||conflict)return say('Tunggu hingga editor siap.')
+ const fx=sfxById(fxId);if(!fx)return
+ const key=sfxKey(fx.id)
+ let id=Object.keys(mInfo).find(k=>mInfo[k].key===key)
+ loading=true
+ let failed=false
+ try{
+  if(!id||!media[id]){
+   const file=await fileDB(key)
+   if(!id){id='m'+uid++;save();mInfo[id]={kind:'aud',dur:fx.dur,name:fx.name,key,size:file.size}}
+   localFiles[key]=file
+   const el=await loadFile(id,file,'aud')
+   upload(id,file,'aud',el.duration||fx.dur,true)
+   mInfo[id].name=fx.name
+  }
+ }catch{failed=true}
+ finally{loading=false}
+ if(failed){organize();draw();render();renderLibrary();sync();return say(fx.name+' gagal dimuat.')}
+ add({type:'media',src:id,name:fx.name},Math.min(fx.dur,mInfo[id].dur||fx.dur))
+ organize();renderLibrary();sync()
+ say(fx.name+' ditambahkan di playhead.')
+}
+// Listen before adding. One effect plays at a time; pressing again stops it.
+let sfxPreview=null
+async function previewSfx(fxId,button){
+ const fx=sfxById(fxId);if(!fx)return
+ const same=sfxPreview?.id===fxId
+ const idle=b=>{if(b){b.setAttribute('aria-pressed','false');b.innerHTML=I.play}}
+ if(sfxPreview){sfxPreview.audio.pause();idle(sfxPreview.button);URL.revokeObjectURL(sfxPreview.url);sfxPreview=null}
+ if(same)return
+ const file=await fileDB(sfxKey(fx.id)),url=URL.createObjectURL(file),audio=new Audio(url)
+ sfxPreview={id:fxId,audio,url,button};if(button){button.setAttribute('aria-pressed','true');button.innerHTML=I.pause}
+ audio.onended=()=>{if(sfxPreview?.audio===audio){idle(button);URL.revokeObjectURL(url);sfxPreview=null}}
+ audio.play().catch(()=>{})
+}
 let pendingRemoval=null
 // Nothing could remove an inventory entry before, so project.media only ever
 // grew and the server-side sample collector had no orphans to reclaim.

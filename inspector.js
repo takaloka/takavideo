@@ -39,7 +39,7 @@ function tabsAt(parent,labels,value,onPick,sub=false){
  }
 }
 function filterAudioRows(rows,category,query){
- if(category==='Musik')return []
+ if(category==='Musik'||category==='Efek suara')return []
  const term=query.trim().toLowerCase()
  return rows.filter(r=>(category!=='Terpakai'||r.clip)&&r.m.name.toLowerCase().includes(term))
 }
@@ -47,10 +47,12 @@ function updateAudioShelf(rows){
  const query=$('audioSearch').value.trim().toLowerCase()
  const score=$('audioShelf').querySelector('.trackRow')
  score.hidden=assetFilter!=='Musik'||!score.textContent.toLowerCase().includes(query)
+ let effects=0
+ for(const item of $('audioShelf').querySelectorAll('.sfxRow')){item.hidden=assetFilter!=='Efek suara'||!item.dataset.find.includes(query);if(!item.hidden)effects++}
  $('audioHeading').textContent=assetFilter
  for(const b of $('audioCategories').children)b.setAttribute('aria-pressed',String(b.textContent===assetFilter))
  const empty=$('audioEmpty')
- empty.hidden=!!rows.length||!score.hidden
+ empty.hidden=!!rows.length||!score.hidden||effects>0
  empty.textContent=query?'Audio tidak ditemukan.':assetFilter==='Terpakai'?'Belum ada audio di timeline.':'Impor audio untuk mengisi koleksi.'
 }
 function motionPanel(content){
@@ -214,7 +216,7 @@ function showAssets(){
   $('audioSearch').value=''
  }
  if(audio&&!categories.childElementCount){
-  for(const label of ['Milik saya','Musik','Terpakai'])panelButton(categories,label,()=>{
+  for(const label of ['Milik saya','Musik','Efek suara','Terpakai'])panelButton(categories,label,()=>{
    assetFilter=label;$('audioSearch').value='';renderLibrary()
   })
   $('audioSearch').oninput=()=>renderLibrary()
@@ -226,6 +228,21 @@ function showAssets(){
   elementAt(row,'span','trackAdd','+').setAttribute('aria-hidden','true')
   row.title='Tambahkan Studio Lights ke Media'
   row.onclick=()=>{if(!rec&&!loading&&ready)addScore()}
+  // Built-in effects: listen, or add at the playhead. Same row as Studio Lights, two equal round icon buttons.
+  for(const fx of SFX_ALL){
+   const item=elementAt(shelf,'div','trackRow sfxRow')
+   item.dataset.sfx=fx.id;item.dataset.find=(fx.name+' '+fx.cat+' '+fx.tags).toLowerCase()
+   const label=elementAt(item,'span','trackText')
+   elementAt(label,'span','trackName',fx.name)
+   elementAt(label,'span','trackMeta',fx.cat+' · '+fx.dur.toFixed(2).replace('.',',')+' dtk')
+   const listen=elementAt(item,'button','trackAdd sfxListen')
+   listen.type='button';listen.innerHTML=I.play;listen.setAttribute('aria-pressed','false')
+   listen.setAttribute('aria-label','Dengarkan '+fx.name);listen.title='Dengarkan'
+   listen.onclick=()=>{previewSfx(fx.id,listen)}
+   const put=elementAt(item,'button','trackAdd','+')
+   put.type='button';put.setAttribute('aria-label','Tambahkan '+fx.name+' di playhead');put.title='Tambahkan di playhead'
+   put.onclick=()=>{if(!rec&&!loading&&ready)addSfx(fx.id)}
+  }
  }
  if(files)return
  const split=elementAt(assetView,'div','assetSplit')

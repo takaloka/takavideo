@@ -640,6 +640,38 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
  console.log('Instrumental duration, registration, mute and readback passed')
 }
 {
+ // Built-in sound effects: every one renders, is deterministic and matches its catalog size;
+ // the AI places them with clip.sfx; unknown ids and over-long clips are refused.
+ const lib=Function(readFileSync('sfx.js','utf8')+'\n'+readFileSync('sfx-classic.js','utf8')+';return {SFX,SFX_ALL,sfxWav,sfxSize,sfxClassicBytes,sfxFromKey,SFX_RATE}')()
+ assert.ok(lib.SFX.length>=40&&new Set(lib.SFX_ALL.map(x=>x.id)).size===lib.SFX_ALL.length)
+ for(const fx of lib.SFX){
+  const a=lib.sfxWav(fx.id),b=lib.sfxWav(fx.id),v=new DataView(a.buffer)
+  assert.equal(a.length,lib.sfxSize(fx),fx.id)
+  assert.ok(a.every((x,i)=>x===b[i]),fx.id+' deterministic')
+  assert.equal(v.getUint32(24,true),48000);assert.equal(v.getUint16(22,true),2)
+  let peak=0;for(let i=44;i<a.length;i+=2)peak=Math.max(peak,Math.abs(v.getInt16(i,true)))
+  assert.ok(peak>(fx.lvl<=-20?3000:9000)&&peak<32767,fx.id+' level '+peak)
+ }
+ for(const fx of lib.SFX.filter(x=>x.cat!=='Klasik'))assert.equal(lib.sfxFromKey('sfx-'+fx.id),fx)
+ for(const id of ['klasik-whoosh','klasik-pop','klasik-shutter'])assert.equal(new TextDecoder().decode(lib.sfxClassicBytes(id).slice(4,8)),'ftyp')
+ assert.ok(readFileSync('client.js','utf8').includes('sfxFromKey(key)'))
+ const user='sfx-check'
+ const p={ar:'9:16',tracks:[{k:'video',m:false},{k:'audio',m:false}],media:{m1:{name:'demo',key:'orig',kind:'vid',dur:9}},markers:[],clips:[]}
+ await req('/project',{project:p,revision:'0'},user)
+ let {revision}=await invoke('read_timeline',{},user)
+ const base={id:'c1',type:'media',src:'m1',name:'demo',start:0,dur:8,track:0}
+ const fx=lib.SFX.find(x=>x.id==='whoosh')
+ await invoke('edit_timeline',{revision,clips:[base,{id:'c2',type:'media',name:'Whoosh',src:'m401',sfx:'whoosh',start:1,in:0,dur:fx.dur,track:1}]},user)
+ const cur=await invoke('read_timeline',{},user)
+ assert.deepEqual(cur.project.media.m401,{kind:'aud',key:'sfx-whoosh',name:'Whoosh.wav',dur:fx.dur,size:lib.sfxSize(fx)})
+ assert.equal(cur.project.clips.find(c=>c.id==='c2').sfx,undefined)
+ const tool=async args=>(await (await req('/mcp',{id:9,method:'tools/call',params:{name:'edit_timeline',arguments:args}},user)).json()).result
+ assert.ok((await tool({revision:cur.revision,clips:[base,{id:'c3',type:'media',name:'X',src:'m402',sfx:'tidak-ada',start:0,in:0,dur:.2,track:1}]})).isError)
+ assert.ok((await tool({revision:cur.revision,clips:[base,{id:'c3',type:'media',name:'X',src:'m402',sfx:'pop',start:0,in:0,dur:2,track:1}]})).isError)
+ assert.ok(catalog.find(t=>t.name==='edit_timeline').description.includes('sfx set to one of these ids (whoosh 0.7s'))
+ console.log('Sound effects: '+lib.SFX_ALL.length+' effects, deterministic WAV, sizes, classic files, AI placement and limits passed')
+}
+{
  const user='font-check'
  const clip={id:'c9',type:'text',name:'Judul',start:0,dur:2,track:0,in:0,ff:'Montserrat',col:'#12abef'}
  const project={ar:'16:9',tracks:[{k:'text',m:false}],media:{},markers:[],clips:[clip]}
