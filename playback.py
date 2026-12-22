@@ -17,7 +17,7 @@ def apply(s):
  span(' for(const c of S.clips){if(!c.tr',' composeFx(ctx,cv,off','')
  span('  const k=1-Math.abs(f.p-.5)*2;', ' ctx.save();ctx.fillStyle=', ' }\n')
  span("  if(f.n==='Flash'", "  if(f.n==='Cahaya bocor'",'')
- s=s.replace('oc.globalAlpha=op;', 'oc.globalAlpha*=op;').replace('a.start<c.start+c.dur&&c.start<a.start+a.dur','a.start<c.start+c.dur+.95&&c.start<a.start+a.dur+.95')
+ s=s.replace('oc.globalAlpha=op;', 'oc.globalAlpha*=op;')
  s=s.replace('playing=p;if(p&&','previewEnd=null;playing=p;if(p&&').replace('S.t+=dt;if(S.t>=total())','S.t+=dt;if(previewEnd!==null&&S.t>=previewEnd){S.t=previewEnd;setPlay(false)}else if(S.t>=total())')
  s=s.replace("function seekX(x){","function seekX(x){if(previewEnd!==null)setPlay(false);")
  s=s.replace('if(!playing&&st&&','if(!playing&&!rec&&st&&').replace('own?1:playing?', 'own?1:(playing||rec)?')

@@ -4,7 +4,7 @@ function voicePlan(){
  if(!clips.length||total()>480)return null
  const keys=new Map(clips.map(c=>[c.src,mInfo[c.src]?.key]))
  if([...keys.values()].some(k=>!k||!localFiles[k])||[...keys.keys()].reduce((n,k)=>n+mInfo[k].dur,0)>600)return null
- return {clips,keys,signature:JSON.stringify([total(),...keys,...clips.map(c=>[c.id,c.src,c.track,c.start,c.in,c.dur,c.joinMs,c.gainDb,c.vol,c.keys?.vol,c.fadeIn,c.fadeOut])])}
+ return {clips,keys,signature:JSON.stringify([total(),...keys,...clips.map(c=>[c.id,c.src,c.track,c.start,c.in,c.dur,!!c.rev,c.joinMs,c.gainDb,c.vol,c.keys?.vol,c.fadeIn,c.fadeOut])])}
 }
 async function prepareStem(){
  const p=voicePlan()
@@ -20,13 +20,16 @@ async function prepareStem(){
     buffers.set(src,stemCache.get(key))
    }
    if(voicePlan()?.signature!==p.signature)return
-   const plan=joinPlan(p.clips,buffers,rate)
+   // Check the timeline once after preparing the plan. Rebuilding its full
+   // signature per clip would make a long dialogue edit quadratic.
+   const plan=await prepareAudioPlan(p.clips,buffers,{check(){}})
+   if(voicePlan()?.signature!==p.signature)return
    if(plan.some(x=>x.offset+x.length>x.buffer.length+rate*.08))throw Error('Audio sumber tidak lengkap')
    const buffer=ctx.createBuffer(2,Math.ceil(total()*rate),rate)
    for(let ch=0;ch<2;ch++)mixSamples(plan,buffer.getChannelData(ch),ch)
    stem={signature:p.signature,buffer,ids:new Set(p.clips.map(c=>c.id))}
    stemFailed=''
-  }catch(e){stemFailed=p.signature;say('Audio memakai pemutaran standar.')}
+  }catch(e){if(voicePlan()?.signature!==p.signature)return;stemFailed=p.signature;say('Audio memakai pemutaran standar.')}
  })()
  try{await stemPending}finally{stemPending=null}
 }

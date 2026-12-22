@@ -33,17 +33,7 @@ sub("draw();render();upload(id,f,kind,kind==='img'?0:el.duration);if(kind!=='img
 sub("if(f.size<400*1024*1024)","if(kind!=='img'&&m.dur<=900&&f.size<128*1024*1024)")
 sub('Math.max(.2,+c.dur.toFixed(3))','Math.max(.0001,c.dur)')
 sub('else c.sp=v}', 'else c.sp=v;organize()}')
-sub('function render(){','''function playerFor(c){
- let m=media[c.src];if(!m||m.kind==='img')return m
- if(!S.clips.some(a=>a!==c&&a.src===c.src&&a.id<c.id&&a.start<c.start+c.dur&&c.start<a.start+a.dur))return m
- let key=c.id+'-'+c.src,copy=players.get(key)
- if(!copy||copy.url!==m.url){
- const el=m.el.cloneNode(false);el.muted=true;el.playsInline=true;el.onloadeddata=el.onseeked=()=>{if(!playing)render()}
- copy={kind:m.kind,url:m.url,el,dur:m.dur};players.set(key,copy);route(copy)
- }
- return copy
-}
-function render(){''')
+sub('function render(){',open('decoders.js').read()+'\nfunction render(){')
 sub("const m=media[c.src];if(m.kind==='vid'&&m.el.readyState<2)","const m=playerFor(c);if(m.kind==='vid'&&m.el.readyState<2)")
 sub("""for(const k in media){const m=media[k];if(m.kind==='img')continue;
   const c=act.find(c=>c.type==='media'&&c.src===k);""","""const assignment=new Map(act.filter(c=>c.type==='media'&&media[c.src]).map(c=>[playerFor(c),c]))
@@ -119,22 +109,41 @@ s=s.replace("const jn=e.target.closest('.jn');","transitionId=null;const jn=e.ta
 s=s.replace("$('tin').focus();$('tin').select()", "if(hasInspector.matches){setPanel('properties',true);propertyKind='Teks';paintProperties()}const field=hasInspector.matches?propertyView.querySelector('.copyField'):$('tin');field?.focus();field?.select()")
 s=s.replace("n.vol=c.vol??1;","n.vol=c.vol??1;if(c.keys?.vol){n.keys={vol:c.keys.vol};c.keys={...c.keys};delete c.keys.vol}")
 s=s.replace('if(m.g.gain.value!==v)m.g.gain.value=v', 'if(m.lastGain!==v){m.lastGain=v;const g=m.g.gain,t=AC.currentTime;g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);g.linearRampToValueAtTime(v,t+.005)}')
+s=s.replace(" const kcb=-.1687*kr", " if(keyOnGPU(kr,kg,kb,ck.t))return;\n const kcb=-.1687*kr")
+s=s.replace('function drawClip(c,m,b,t){',open('layerCache.js').read()+'\nfunction drawClip(c,m,b,t){')
+s=s.replace(' if(sc.width!==W||sc.height!==H){',""" const cacheKey=layerKey(c,m,b,t,L,A)
+ const hit=cacheKey&&cachedLayer(c.id,el,cacheKey)
+ if(hit){compositeLayer(c,op,hit);return hit}
+ if(sc.width!==W||sc.height!==H){""")
+s=s.replace(' oc.save();oc.globalAlpha*=op;if(c.bl&&BLK.includes(c.bl))oc.globalCompositeOperation=c.bl;oc.drawImage(sc,0,0);oc.restore();',""" if(cacheKey)rememberLayer(c.id,el,cacheKey)
+ compositeLayer(c,op,sc);return sc""")
+s=s.replace(' renderGrade(L.grade,t,c.wheels)',""" const fused=compositeGrade(c,b,t,L.grade)
+ if(!fused)renderGrade(L.grade,t,c.wheels)""")
+s=s.replace(' if(c.mask&&MK[c.mask]){if(c.maskCol)', ' if(!(fused&&c.mf>0)&&c.mask&&MK[c.mask]){if(c.maskCol)')
+s=s.replace("v.onloadedmetadata=()=>{media[id]={el:v,kind:'vid'", """v.onloadedmetadata=()=>{
+  if(!v.videoWidth||!v.videoHeight){v.onseeked=null;fail?.('no-picture');return}
+  media[id]={el:v,kind:'vid'""")
+# Share text readiness between fixed-clock and compatibility export.
+font_start=s.index(" await Promise.all([...new Set(S.clips.filter(c=>c.type==='text')")
+font_end=s.index(" S.t=0;const session=rec",font_start)
+fonts=s[font_start:font_end]
+s=Src(s[:font_start]+s[font_end:])
+s=s.replace('async function exportVideo(){',open('proxy.js').read()+'\n'+open('vendor/mux.js').read()+'\n'+open('exportAudio.js').read()+'\n'+open('vendor/mp4box.js').read()+'\n'+open('videoread.js').read()+'\n'+open('frameExport.js').read()+'\nasync function runExport(){')
+s=s.replace(" const type=$('format').value;FPS=",fonts+" const type=$('format').value;\n if(await fixedFrameExport(type))return;\n FPS=")
+s=s.replace('function stopRec(cancel){','function stopRec(cancel){if(rec?.offline){rec.cancel=true;return}')
+s=s.replace("document.hidden&&rec){stopRec", "document.hidden&&rec&&!rec.offline){stopRec")
 # Playback timings for browser_info (perf in playback.js).
-sub(" if(playing){S.t=stemTime(dt);"," if(!playing){perf.on=false;previewQuality(false)}\n if(playing){if(!perf.on){perf.reset();perf.on=true}previewQuality(true);S.t=stemTime(dt);")
 sub("render();upd();\n  const x=GUT+S.t*S.pps","{const r0=performance.now();render();if(perf.frames.length<3000){perf.frames.push(performance.now()-r0);perf.gaps.push(dt*1000)}}upd();\n  const x=GUT+S.t*S.pps")
 sub("sx.clearRect(0,0,W,H);sx.save();sx.translate(b.cx+A.dx,b.cy+A.dy);","const P0=performance.now();sx.clearRect(0,0,W,H);sx.save();sx.translate(b.cx+A.dx,b.cy+A.dy);")
 sub("sx.restore();\n if(L.tp){sx.save();sx.globalCompositeOperation='source-atop'","sx.restore();const P1=performance.now();\n if(L.tp){sx.save();sx.globalCompositeOperation='source-atop'")
-sub(" renderGrade(L.grade,t,c.wheels)\n"," renderGrade(L.grade,t,c.wheels);const P2=performance.now()\n")
-sub("oc.save();oc.globalAlpha*=op;if(c.bl&&BLK.includes(c.bl))oc.globalCompositeOperation=c.bl;oc.drawImage(sc,0,0);oc.restore();","const P3=performance.now();oc.save();oc.globalAlpha*=op;if(c.bl&&BLK.includes(c.bl))oc.globalCompositeOperation=c.bl;oc.drawImage(sc,0,0);oc.restore();if(playing)perfPhase(P0,P1,P2,P3,performance.now(),m,L.f);")
+sub(" if(!fused)renderGrade(L.grade,t,c.wheels)\n"," if(!fused)renderGrade(L.grade,t,c.wheels);const P2=performance.now()\n")
+sub(" compositeLayer(c,op,sc);return sc"," const P3=performance.now();compositeLayer(c,op,sc);if(playing)perfPhase(P0,P1,P2,P3,performance.now(),m,L.f);return sc")
 # One-pass draw: a clip with nothing that needs its own layer (mask, chroma key, tint,
 # advanced grade, wheels) goes straight onto the composite with the same transform,
 # filter, opacity and blend. Skips a full-frame clear and a full-frame copy per clip.
-sub(" if(sc.width!==W||sc.height!==H){sc.width=W;sc.height=H}\n const P0=performance.now();"," if(sc.width!==W||sc.height!==H){sc.width=W;sc.height=H}\n if(directDraw(c,L)){const Q0=performance.now();oc.save();oc.globalAlpha*=op;if(c.bl&&BLK.includes(c.bl))oc.globalCompositeOperation=c.bl;oc.translate(b.cx+A.dx,b.cy+A.dy);oc.rotate(A.rot);oc.scale(A.s,A.s);oc.translate(-b.cx,-b.cy);oc.filter=L.f;if(c.flip){oc.translate(b.cx,0);oc.scale(-1,1);oc.translate(-b.cx,0)}oc.drawImage(el,w*cl,h*ct,w*(1-cl-cr),h*(1-ct-cb),b.l+b.w*cl,b.t+b.h*ct,b.w*(1-cl-cr),b.h*(1-ct-cb));oc.restore();if(playing){const Q1=performance.now();perfPhase(Q0,Q1,Q1,Q1,Q1,m,L.f)}return}\n const P0=performance.now();")
+sub(" if(sc.width!==W||sc.height!==H){sc.width=W;sc.height=H}\n const P0=performance.now();"," if(sc.width!==W||sc.height!==H){sc.width=W;sc.height=H}\n if(oc.globalAlpha===1&&oc.filter==='none'&&directDraw(c,L)){const Q0=performance.now();oc.save();oc.globalAlpha*=op;if(c.bl&&BLK.includes(c.bl))oc.globalCompositeOperation=c.bl;oc.translate(b.cx+A.dx,b.cy+A.dy);oc.rotate(A.rot);oc.scale(A.s,A.s);oc.translate(-b.cx,-b.cy);oc.filter=L.f;if(c.flip){oc.translate(b.cx,0);oc.scale(-1,1);oc.translate(-b.cx,0)}oc.drawImage(el,w*cl,h*ct,w*(1-cl-cr),h*(1-ct-cb),b.l+b.w*cl,b.t+b.h*ct,b.w*(1-cl-cr),b.h*(1-ct-cb));oc.restore();if(playing){const Q1=performance.now();perfPhase(Q0,Q1,Q1,Q1,Q1,m,L.f)}return}\n const P0=performance.now();")
 sub(" for(const c of act.filter(c=>c.type==='text').sort((a,b)=>b.track-a.track)){\n  const lt=t-c.start,own=c.ain||c.aout"," const T0=performance.now()\n for(const c of act.filter(c=>c.type==='text').sort((a,b)=>b.track-a.track)){\n  const lt=t-c.start,own=c.ain||c.aout")
 sub(" // compose with effects\n"," if(perf.probe)perf.text=performance.now()-T0\n // compose with effects\n const F0=performance.now()\n")
 sub(" composeFx(ctx,cv,off,W,H,fx,S.t);\n"," composeFx(ctx,cv,off,W,H,fx,S.t);\n if(perf.probe)perf.fx=performance.now()-F0\n")
-# Frame-accurate export (export.js) with the bundled MP4 muxer; the old recorder stays as fallback.
-s=s.replace("async function exportVideo(){",open('vendor/mp4-muxer.js').read()+"\n"+open('vendor/mp4box.js').read()+"\n"+open('videoread.js').read()+"\n"+open('export.js').read()+"\nasync function exportVideo(){",1)
-sub(" showMenu(false);if(playing)setPlay(false);\n"," showMenu(false);if(playing)setPlay(false);\n if(/mp4/.test($('format').value)&&!offlineExportBlocker()&&await exportOffline())return\n")
 open('editor.html' ,'w').write(s)
-open('worker/index.js','w').write('const html='+json.dumps(s)+';\nconst recognition='+json.dumps(open('recognition.js').read())+';\nconst noiseWorklet='+json.dumps(open('noise-worklet.js').read())+';\nconst noiseWorker='+json.dumps(open('noise-worker.js').read())+';\n'+server)
+open('worker/index.js','w').write('const html='+json.dumps(s)+';\nconst recognition='+json.dumps(open('recognition.js').read())+';\nconst noiseWorklet='+json.dumps(open('noise-worklet.js').read())+';\nconst noiseWorker='+json.dumps(open('noise-worker.js').read())+';\nconst proxyWorker='+json.dumps(open('proxy-worker.js').read())+';\nconst proxyModule='+json.dumps(open('vendor/mediabunny.mjs').read())+';\n'+server)

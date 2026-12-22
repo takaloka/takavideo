@@ -334,6 +334,9 @@ function fxSecondShot(a,w,h){
  return fxShotB
 }
 function paintFxTile(canvas,phase){
+ const [width,height]=AR[S.ar]||AR['16:9']
+ const scale=Math.min(1,Math.max(160,canvas.width*2)/Math.max(width,height))
+ const W=Math.round(width*scale),H=Math.round(height*scale)
  const name=canvas.dataset.fx
  const stage=fxStageFor(W,H),s=stage.getContext('2d')
  s.setTransform(1,0,0,1,0,0);s.filter='none';s.globalAlpha=1
@@ -358,8 +361,11 @@ function runFxTile(canvas){
  if(!canvas){fxPlaying=null;cancelAnimationFrame(fxFrame);fxFrame=0;return}
  fxPlaying=canvas;fxStart=performance.now()
  if(fxFrame)return
+ let lastTile=-Infinity
  const step=now=>{
   if(!fxPlaying||!fxPlaying.isConnected){fxFrame=0;fxPlaying=null;return}
+  if(playing||rec||now-lastTile<1000/24){fxFrame=requestAnimationFrame(step);return}
+  lastTile=now
   paintFxTile(fxPlaying,(now-fxStart)%(FX_CYCLE*1000)/(FX_CYCLE*1000))
   fxFrame=requestAnimationFrame(step)
  }
@@ -486,7 +492,7 @@ function paintProperties(){
    v=clamp(v,min,max)
    if(Math.abs(current-v)>1e-9){
     if(!started){save();started=true}
-    fn(v);render()
+    fn(v);queuePreview()
    }
    syncValue(v)
   }

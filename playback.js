@@ -71,28 +71,18 @@ function resizeKeep(w,h){
  sizeCanvas(w,h)
  for(const k of [cv,off])k.getContext('2d').drawImage(keep,0,0,w,h)
 }
-function previewQuality(on){
- if(rec)return
- if(!on){if(perf.low){perf.low=false;resizeKeep(...AR[S.ar]);render()}return}
- if(perf.low)return
- // Once this machine has needed it, start the next playback at half size straight away.
- if(perf.needLow){perf.low=true;const [w,h]=AR[S.ar];resizeKeep(Math.round(w/2),Math.round(h/2));return}
- if(perf.frames.length<12)return
- const recent=perf.frames.slice(-12).sort((x,y)=>x-y)
- if(recent[6]>22){perf.low=perf.needLow=true;try{localStorage.setItem('takavideo.previewLow','1')}catch{};const [w,h]=AR[S.ar];resizeKeep(Math.round(w/2),Math.round(h/2))}
-}
-// A clip that fills the frame with solid pixels hides every lane below it. Those clips
-// still play (their sound and decoders stay in step) but are not drawn: drawing a video
-// frame costs ~17-30 ms on a laptop GPU, so stacked full-frame clips doubled the frame time.
 function coversFrame(c,t,joins){
- if(c.type!=='media'||!isVis(c)||media[c.src]?.kind==='aud'||c.stab)return false
+ if(c.type!=='media'||!isVis(c)||media[c.src]?.kind!=='vid'||c.stab)return false
  if(c.mask||c.ck||c.bl||joins.some(j=>j.a===c||j.b===c))return false
+ // Extents alone cannot prove coverage for transparent overlays.
+ const file=localFiles[mInfo[c.src]?.key]
+ if(file?.type!=='video/mp4')return false
  const k=keyedClip(c,t),cr=k.crop||{}
  if((k.op??1)<1||k.rot||cr.l>0||cr.r>0||cr.t>0||cr.b>0)return false
  const A=anim(c,t)
- if(A.a<.999||Math.abs(A.dx)>.5||Math.abs(A.dy)>.5||A.s<1||A.rot)return false
+ if(A.a<1||A.dx||A.dy||A.s<1||A.rot)return false
  const b=mbox(c,t)
- return !!b&&b.l<=.5&&b.t<=.5&&b.l+b.w>=W-.5&&b.t+b.h>=H-.5
+ return !!b&&b.l<=0&&b.t<=0&&b.l+b.w>=W&&b.t+b.h>=H
 }
 function coveredBelow(vis,t,joins){
  const hidden=new Set()
@@ -127,39 +117,52 @@ function joinsAt(t){
  }
  return joins
 }
-function syncPlayers(act,t){
+function syncPlayers(act,t,joins=[]){
+ planDecoders(S.clips)
+ // Keep both ends seekable even when scrubbing backwards into a blend.
+ const held=new Map()
+ for(const {a,b,n} of joins){
+  if(!['Cross Dissolve','Wipe','Geser','Larut kabur'].includes(n))continue
+  for(const c of [a,b])if(!exportFrames?.has(c.id)&&isAV(c)&&!act.includes(c))held.set(playerFor(c),c)
+ }
  const assigned=new Map(act.filter(isAV).map(c=>[playerFor(c),c]))
+ for(const m of assigned.keys())held.delete(m)
  // Stage the nearest incoming frame on an idle decoder.
  const warm=new Map()
  for(const c of S.clips){
-  if(c.start<=t||c.start>t+.9||!isAV(c))continue
+  if(rec?.offline||c.start<=t||c.start>t+.9||!isAV(c))continue
   const m=playerFor(c)
   if(!assigned.has(m)&&(!warm.has(m)||warm.get(m).start>c.start))warm.set(m,c)
  }
- for(const m of [...Object.values(media),...players.values()]){
+ // Retire obsolete copies, including clips removed by an edit or undo.
+ for(const [key,m] of players){
+  if(!assigned.has(m)&&!warm.has(m)&&!held.has(m))releaseCopy(key,m)
+ }
+ for(const m of [...Object.values(media),...proxies.values(),...players.values()]){
   if(m.kind==='img')continue
-  const el=m.el,c=assigned.get(m),target=c||warm.get(m)
+  const el=m.el,c=assigned.get(m),target=c||held.get(m)||warm.get(m)
   if(!playing||!c||c.rev){if(!el.paused)el.pause()}
   if(!target||el.readyState<1)continue
-  const lt=c?srcT(c,t):(target.in||0)
+  const lt=Math.min(Math.max(0,el.duration-.001),srcT(target,clamp(t,target.start,target.start+target.dur-.0001)))
   // Stabilization follows the presented frame. Seeking the decoder to the playhead every 18 ms chops the clip audio.
   // Reverse cannot free-run: browsers reject a negative playbackRate, so the decoder is seeked to the mapped source time.
-  const drift=playing&&c&&!c.rev&&!el.paused ? .24:.018
-  if(!el.seeking&&!(playing&&c&&!c.rev&&el.ended&&lt>=el.duration-.04)&&Math.abs(el.currentTime-lt)>drift)el.currentTime=Math.min(Math.max(0,(el.duration||0)-.001),lt+.001)
+  const drift=rec?.offline ? .00025 : playing&&c&&!c.rev&&!el.paused ? .24:.018
+  if(!el.seeking&&!(playing&&c&&!c.rev&&el.ended&&lt>=el.duration-.04)&&Math.abs(el.currentTime-lt)>drift)el.currentTime=Math.min(Math.max(0,(el.duration||0)-.001),rec?.offline ? lt+.00005 : held.has(m) ? lt : lt+.001)
   if(!c){stopRevAudio(m);continue}
   if(AC&&!m.g)route(m)
-  setVol(m,!trackHeard(c.track)?0:clamp(keyValue(c,"vol",(t-c.start)/c.dur),0,1)*audioEnvelope(c,t-c.start))
+  setVol(m,!trackHeard(c.track)?0:clipLevel(c,t-c.start))
   setPan(m,clamp(+c.pan||0,-1,1))
   setMaster(S.master??1)
   setNr(m,clamp(+c.nr||0,0,1))
   const rate=c.curve?curveRate(c.curve,t-c.start):sp(c)
-  if(c.rev){if(playing)syncRevAudio(m,c,t,rate);else stopRevAudio(m);continue}
+  if(c.rev){if(playing&&!stemRun?.ids.has(c.id))syncRevAudio(m,c,t,rate);else stopRevAudio(m);continue}
   stopRevAudio(m)
   if(Math.abs(el.playbackRate-rate)>.0001)el.playbackRate=rate
   if(playing&&el.paused&&!el.ended)el.play().catch(()=>{})
  }
 }
 function available(c){
+ if(exportFrames?.has(c.id))return true
  if(!isVis(c)||media[c.src].kind==='img')return true
  const v=playerFor(c).el
  return !v.seeking&&v.readyState>=2
@@ -183,7 +186,7 @@ function paintClip(c,t){
  const local=clamp(t,c.start,c.start+c.dur-.000001)
  if(c.type==='gen'){paintGen(c,local);return}
  const b=mbox(c,local)
- if(b)drawClip(c,exportFrames?.get(c.id)||playerFor(c),b,local)
+ if(b)return drawClip(c,exportFrames?.get(c.id)||playerFor(c),b,local)
 }
 // Pure given its three painters, so the transition tiles in the library can run
 // the real thing against two stand-in shots instead of a second copy of the
@@ -240,6 +243,14 @@ function composeTransition(oc,W,H,n,p,paintA,paintB,paintCurrent,tr){
  }
  oc.restore()
 }
+// A split can apply the same static grade and mask twice. Reuse its pixels
+// only within the pair, still compositing both painters for blur and alpha.
+function sameSplitLook(a,b){
+ if(!isAV(a)||!continuousCut(a,b)||playerFor(a)!==playerFor(b)||noKey)return false
+ for(const clip of [a,b])if(clip.keys||clip.ain||clip.aout||clip.stab||clip.adj?.grain||clip.grades)return false
+ const look=({id,name,start,dur,in:offset,tr,...rest})=>JSON.stringify(rest)
+ return look(a)===look(b)
+}
 function paintTrack(c,t,j){
  if(!j){paintClip(c,t);return}
  const {a,b,n,p,tr}=j
@@ -247,17 +258,59 @@ function paintTrack(c,t,j){
   if(!available(b)){paintClip(a,t);return}
   if(!available(a)){paintClip(b,t);return}
  }
- composeTransition(oc,W,H,n,p,()=>paintClip(a,t),()=>paintClip(b,t),()=>paintClip(c,t),tr)
+ let layer
+ const first=()=>{layer=paintClip(a,t)}
+ const second=()=>{
+  if(layer&&sameSplitLook(a,b))compositeLayer(b,clamp(b.op??1,0,1),layer)
+  else paintClip(b,t)
+ }
+ composeTransition(oc,W,H,n,p,first,second,()=>paintClip(c,t),tr)
 }
-function render(){
+// Resize only after decoding is ready. Recording owns its own dimensions.
+let slowPreview=0,fastPreview=0,previewStep=0
+function previewResolution(){
+ if(rec||perf.probe)return
+ const [w,h]=AR[S.ar]||AR['16:9']
+ if(!playing){perf.on=false;slowPreview=fastPreview=previewStep=0}
+ const scale=[1,.75,.5][previewStep]
+ const x=Math.round(w*scale),y=Math.round(h*scale)
+ perf.low=previewStep>0
+ if(W!==x||H!==y)resizeKeep(x,y)
+}
+function samplePreview(dt){
+ if(rec||!playing||document.hidden||dt>.25)return
+ if(!perf.on){perf.reset();perf.on=true;if(perf.needLow)previewStep=2}
+ slowPreview=dt>1/28?slowPreview+1:Math.max(0,slowPreview-1)
+ fastPreview=dt<1/45?fastPreview+1:0
+ if(slowPreview>=3||fastPreview>=120){
+  previewStep=clamp(previewStep+(slowPreview>=3?1:-1),0,2)
+  if(perf.needLow!==(previewStep===2)){
+   perf.needLow=previewStep===2
+   try{localStorage.setItem('takavideo.previewLow',perf.needLow?'1':'0')}catch{}
+  }
+  slowPreview=fastPreview=0
+ }
+}
+// Property writes stay synchronous. Coalesce only the expensive redraw.
+let pendingPaint=0
+function queuePreview(){
+ if(!pendingPaint&&!playing&&!rec)pendingPaint=requestAnimationFrame(()=>{
+  pendingPaint=0
+  if(!playing&&!rec)render()
+ })
+}
+function render(encoding=false){
+ if(rec?.offline&&encoding!==true)return false
+ if(pendingPaint){cancelAnimationFrame(pendingPaint);pendingPaint=0}
  keySync()
  const t=S.t,act=S.clips.filter(c=>t>=c.start&&t<c.start+c.dur)
  const joins=joinsAt(t)
- // During export, clips read by FrameReader carry their own frame; only the rest use players.
- syncPlayers(exportFrames?act.filter(c=>!exportFrames.has(c.id)):act,t)
+ syncPlayers(exportFrames?act.filter(c=>!exportFrames.has(c.id)):act,t,joins)
  const vis=act.filter(c=>c.type==='gen'||isVis(c)).sort((a,b)=>b.track-a.track)
  // Hold the last complete composite while the browser decodes a seek.
- if(vis.some(c=>!exportFrames?.has(c.id)&&!available(c))){if(playing)perf.hold++;return false}
+ if(vis.some(c=>!available(c))){if(playing)perf.hold++;return false}
+ if(rec?.offline&&joins.some(({a,b,n})=>['Cross Dissolve','Wipe','Geser','Larut kabur'].includes(n)&&(!available(a)||!available(b))))return false
+ previewResolution()
  oc.fillStyle='#000';oc.fillRect(0,0,W,H)
  const zoom=Math.max(1,...act.filter(c=>c.type==='text'&&c.camera).map(c=>cameraScale(c,t-c.start)))
  if(zoom>1){oc.save();oc.translate(W/2,H/2);oc.scale(zoom,zoom);oc.translate(-W/2,-H/2)}

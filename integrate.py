@@ -20,7 +20,7 @@ def integrate(s):
  s=s.replace('function start(d){',open('choices.js').read()+'\nfunction start(d){')
  s=s.replace('const fmt=t=>{const f=Math.round(t*FPS),s=Math.floor(f/FPS);return[Math.floor(s/60),s%60,f%FPS]', 'const fmt=(t,fps=FPS)=>{const f=Math.round(t*fps),s=Math.floor(f/fps);return[Math.floor(s/60),s%60,f%fps]')
  s=s.replace('function start(d){',open('result.js').read()+'\nfunction start(d){')
- s=s.replace("if(rec||aiBusy||loading)return;", "if(rec||aiBusy||loading||writingFile||finishPending)return;")
+ s=s.replace("if(rec||aiBusy||loading)return;", "if(rec||aiBusy||loading||writingFile)return;")
  s=s.replace("if(rec||loading||ready&&project()!==baseline)", "if(rec||writingFile||loading||ready&&project()!==baseline)")
  from mixpatch import audio
  s=Src(audio(s))

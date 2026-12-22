@@ -240,6 +240,12 @@ export default {async fetch(req,env,ctx){
  const path=new URL(req.url).pathname,header=req.headers.get('oai-authenticated-user-id'),b=env.BUCKET
  const user=validUser(header)?header:null
  if(path==='/'&&req.method==='GET')return new Response(html,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store',...security(env)}})
+ if((path==='/proxy-worker.js'||path==='/mediabunny.mjs')&&req.method==='GET'){
+  return new Response(path==='/proxy-worker.js'?proxyWorker:proxyModule,{headers:{
+   'content-type':'text/javascript;charset=utf-8','cache-control':'no-cache',
+   'content-security-policy':"default-src 'none'; script-src 'self'; connect-src 'none'",
+   'x-content-type-options':'nosniff','referrer-policy':'no-referrer'}})
+ }
  if(path==='/recognition.js'&&req.method==='GET')return new Response(recognition,{headers:{'content-type':'text/javascript;charset=utf-8','cache-control':'no-store','content-security-policy':RECOGNITION_CSP,'x-content-type-options':'nosniff','referrer-policy':'no-referrer'}})
  if(path==='/noise-worklet.js'&&req.method==='GET')return new Response(noiseWorklet,{headers:{'content-type':'text/javascript;charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'}})
  if(path==='/noise-worker.js'&&req.method==='GET')return new Response(noiseWorker,{headers:{'content-type':'text/javascript;charset=utf-8','cache-control':'no-store','content-security-policy':NOISE_CSP,'x-content-type-options':'nosniff','referrer-policy':'no-referrer'}})

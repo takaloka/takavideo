@@ -6,7 +6,7 @@
  * A reader jumps to the nearest keyframe only when time goes backwards or far ahead
  * (reverse, speed curves, a new clip deep into the source).
  */
-const mp4IndexCache=new Map()
+const mp4IndexCache=new WeakMap()
 async function mp4Index(file){
  if(mp4IndexCache.has(file))return mp4IndexCache.get(file)
  const parts=[]
@@ -16,7 +16,9 @@ async function mp4Index(file){
   const type=String.fromCharCode(h.getUint8(4),h.getUint8(5),h.getUint8(6),h.getUint8(7))
   if(size===1)size=Number(h.getBigUint64(8));else if(size===0)size=file.size-pos
   if(size<8)break
-  if(type==='ftyp'||type==='moov')parts.push([pos,size,type])
+  if(size>file.size-pos)throw Error('Kotak MP4 tidak lengkap')
+  // Keep box headers so MP4Box can skip mdat and reach a trailing moov.
+  parts.push([pos,type==='ftyp'||type==='moov'?size:Math.min(size,16),type])
   pos+=size
  }
  if(!parts.some(p=>p[2]==='moov'))throw Error('moov tidak ditemukan')
@@ -38,12 +40,15 @@ async function mp4Index(file){
  const timescale=trak.mdia.mdhd.timescale,shift=edit?edit.media_time:Math.min(...samples.slice(0,30).map(s=>s.cts))
  const m=track.matrix||[65536,0,0,0,65536,0,0,0,1073741824]
  const a=m[0]|0,b=m[1]|0,rotation=((Math.round(Math.atan2(b,a)*180/Math.PI)%360)+360)%360
- const index={codec:track.codec,width:track.video?.width||entry.width,height:track.video?.height||entry.height,description,timescale,shift,rotation,
+ const index={useElement:!!entry.vpcC&&entry.vpcC.matrixCoefficients!==1,codec:track.codec,width:track.video?.width||entry.width,height:track.video?.height||entry.height,description,timescale,shift,rotation,
   samples:samples.map(s=>({offset:s.offset,size:s.size,ts:Math.round((s.cts-shift)*1e6/timescale),sync:!!s.is_sync}))}
  mp4IndexCache.set(file,index)
  return index
 }
 async function videoReaderSupported(index){
+ // VP9 without an explicit BT.709 matrix can decode with different colours
+ // in VideoDecoder and <video>. Match the preview using the original player.
+ if(index.useElement)return false
  try{return (await VideoDecoder.isConfigSupported({codec:index.codec,codedWidth:index.width,codedHeight:index.height,description:index.description})).supported}catch{return false}
 }
 class FrameReader{
@@ -132,46 +137,58 @@ async function exportReaders(){
  const readers=new Map()
  for(const c of S.clips){
   if(c.type!=='media'||!isVis(c)||media[c.src]?.kind!=='vid'||c.stab)continue
-  const m=mInfo[c.src],f=localFiles[m.key]||await fileDB(m.key)
-  if(!f)return null
+  const m=mInfo[c.src];if(!m)continue
+  const f=localFiles[m.key]||await fileDB(m.key)
+  if(!f)continue
   try{
    const ix=await mp4Index(f)
-   if(!(await videoReaderSupported(ix)))return null
+   if(!(await videoReaderSupported(ix)))continue
    readers.set(c.id,new FrameReader(f,ix))
-  }catch{return null}
+  }catch{continue}
  }
- return readers
+ return readers.size?readers:null
 }
 async function exportPrepareFrame(readers,t){
- const frames=new Map()
- for(const c of S.clips){
-  if(t<c.start||t>=c.start+c.dur||!readers.has(c.id))continue
+ const frames=new Map(),active=new Set(S.clips.filter(c=>t>=c.start&&t<c.start+c.dur))
+ const aliases=[]
+ for(const {a,b} of joinsAt(t)){
+  if(continuousCut(a,b)&&readers.has(a.id)&&readers.has(b.id)){
+   aliases.push(active.has(a)?[a,b]:[b,a])
+  }else{active.add(a);active.add(b)}
+ }
+ const activeIds=new Set(Array.from(active,c=>c.id))
+ for(const [id,r] of readers)if(r.dec&&!activeIds.has(id)){
+  r.close();readers.set(id,new FrameReader(r.file,r.ix))
+ }
+ for(const c of active){
+  if(!readers.has(c.id))continue
   const d=await readers.get(c.id).frameAt(srcT(c,clamp(t,c.start,c.start+c.dur-.000001)))
   if(d)frames.set(c.id,d)
  }
+ for(const [from,to] of aliases)if(frames.has(from.id))frames.set(to.id,frames.get(from.id))
  return frames
 }
 // Self-check used by tests: the same timeline time drawn from <video> seeking and from
 // FrameReader; returns the largest per-channel difference over the frame.
 async function exportFrameCheck(times){
- const out=[],readers=await exportReaders()
+ const prior=S.t,out=[],readers=await exportReaders()
  if(!readers)return 'no readers'
  const grab=()=>{const g=document.createElement('canvas');g.width=W;g.height=H;g.getContext('2d').drawImage(cv,0,0);return g.getContext('2d').getImageData(0,0,W,H).data}
  rec={offline:true,r:{state:'inactive',stop(){}},vs:{getTracks:()=>[]},expected:total(),cancel:false}
  try{
-  for(const t of times){
+  for(const t of times.filter(t=>t<total())){
    S.t=t;exportFrames=null
    const limit=performance.now()+8000
-   while(render()===false&&performance.now()<limit)await sleep(10)
-   await sleep(50);render();const a=grab()
-   exportFrames=await exportPrepareFrame(readers,t);const used=[...exportFrames.keys()];render();const b=grab();exportFrames=null
+   while(render(true)===false){if(performance.now()>limit)throw Error("Seek timeout");await sleep(10)}
+   await sleep(50);render(true);const a=grab()
+   exportFrames=await exportPrepareFrame(readers,t);const used=[...exportFrames.keys()];if(render(true)===false)throw Error("Reader frame unavailable");const b=grab();exportFrames=null
    let max=0,sum=0
    for(let i=0;i<a.length;i+=4)for(let k=0;k<3;k++){const d=Math.abs(a[i+k]-b[i+k]);sum+=d;if(d>max)max=d}
    let moved=0;if(out.prev)for(let i=0;i<a.length;i+=4*101)if(Math.abs(a[i]-out.prev[i])>8)moved++
    out.prev=a
    out.push({t,max,mean:+(sum/(a.length/4*3)).toFixed(3),used,moved})
   }
- }finally{exportFrames=null;rec=null;for(const r of readers.values())r.close();render()}
+ }finally{exportFrames=null;rec=null;S.t=prior;for(const r of readers.values())r.close();render()}
  delete out.prev
  return out
 }

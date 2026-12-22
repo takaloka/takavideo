@@ -28,10 +28,22 @@ function apply(p,prune){
 function travel(a,b){if(a.length&&!loading){b.push(snapshot());apply(JSON.parse(a.pop()),true)}}
 // Release the runtime handles for one entry. Whether the stored original goes
 // too is the caller's call: time travel keeps it, an explicit removal reclaims it.
+function releaseCopy(key,m){
+ players.delete(key)
+ stopRevAudio(m)
+ m.el.onloadeddata=m.el.onseeked=null
+ m.el.pause();m.el.removeAttribute('src');m.el.load()
+ m.wantNr=0
+ for(const node of [m.source,m.f?.node,m.g,m.pan])node?.disconnect()
+ if(m.f)for(const [id,node] of noiseNodes)if(node===m.f.node){
+  node.port.close();noiseNodes.delete(id);noiseWorker?.postMessage({type:'close',id})
+ }
+}
 function releaseMedia(id){
+ discardProxy(id)
  const m=media[id]
  if(m){m.el?.pause?.();URL.revokeObjectURL(m.url);delete media[id]}
- for(const [k,copy] of players)if(k.endsWith('-'+id)){copy.el?.pause?.();players.delete(k)}
+ for(const [k,copy] of players)if(k.endsWith('-'+id))releaseCopy(k,copy)
  const key=mInfo[id]?.key
  delete mInfo[id]
  return key
@@ -201,13 +213,20 @@ function upload(id,f,kind,dur,old=false){
  pending++;queue=queue.then(async()=>{
  try{
  if(!media[id]||mInfo[id]?.key!==key)return
+ if(kind==='vid')scheduleProxy(id,f)
  await indexSource(id,f,kind,dur,key,old)
  }catch{say('Analisis belum terkirim.')}finally{pending--}
  })
 }
 function loadFile(id,f,kind){return new Promise((ok,no)=>{
  const url=URL.createObjectURL(f);let ended=false
- const fail=()=>{if(!ended){ended=true;clearTimeout(timer);URL.revokeObjectURL(url);delete media[id];no(Error(f.name+' tidak dapat dibaca.'))}}
+ const fail=reason=>{
+  if(ended)return
+  ended=true;clearTimeout(timer);URL.revokeObjectURL(url);delete media[id]
+  const err=Error(f.name+' tidak dapat dibaca.')
+  err.noPicture=reason==='no-picture'
+  no(err)
+ }
  const timer=setTimeout(fail,20000)
  makeMedia(id,kind,url,el=>{if(ended||kind!=='img'&&(!Number.isFinite(el.duration)||el.duration<=0||el.duration>86400)){fail();return}ended=true;clearTimeout(timer);media[id].url=url;ok(el)},fail)
 })}
@@ -256,7 +275,7 @@ async function restoreOriginals(files,targets){
 }
 async function addFiles(files,ov=false){
  if(!ready||loading||rec||conflict)return say('Tunggu hingga editor siap.')
- loading=true;setPlay(false);let first=true,failed=[],added=0,relinked=0
+ loading=true;setPlay(false);let first=true,failed=[],added=0,relinked=0,noPicture=false
  try{for(let f of Array.from(files)){
  let kind=({'image':'img','video':'vid','audio':'aud'})[f.type.split('/')[0]]
  if(!kind||ov&&kind==='aud'){failed.push(f.name);continue}
@@ -280,13 +299,14 @@ async function addFiles(files,ov=false){
  // panel's "Tambahkan" and "Semua" are for, and appending here left both of
  // them unreachable: no import could ever leave a media entry unused.
  if(ov){const el=media[id].el;addOv({type:'media',src:id,name:f.name},kind==='img'?4:el.duration,el,kind)}
- }catch{failed.push(f.name)}
+ }catch(err){failed.push(f.name);if(err.noPicture)noPicture=true}
  }}finally{
  loading=false;organize();draw();render();renderLibrary();sync()
  // Import has no visible result on the timeline any more, so show where the
  // media landed instead of leaving the click looking like it did nothing.
  if(!ov&&(added||relinked))openBin()
- if(failed.length)say(failed.length+' file gagal diimpor.')
+ if(noPicture)say('Browser tidak dapat membaca gambar video. Coba MP4 H.264.')
+ else if(failed.length)say(failed.length+' file gagal diimpor.')
  else if(!ov&&added)say(added+' media siap di panel Media.')
  else if(!ov&&relinked)say(relinked+' media terhubung kembali.')
  }
@@ -297,7 +317,7 @@ async function receive(p,initial){
  try{
  if(!initial)save()
  for(let [id,m] of Object.entries(p.media)){
- if(media[id]&&mInfo[id]?.key!==m.key){media[id].el.pause?.();URL.revokeObjectURL(media[id].url);delete media[id]}
+ if(media[id]&&mInfo[id]?.key!==m.key){discardProxy(id);media[id].el.pause?.();URL.revokeObjectURL(media[id].url);delete media[id]}
  mInfo[id]=m
  }
  apply(p)
@@ -372,9 +392,8 @@ $('bSave').onclick=()=>{
 $('go').onclick=async()=>{
  if(rec||writingFile||finishPending)return
  $('settingsOut').close()
- try{const pendingExport=exportVideo();finishPending=true;await pendingExport}
+ try{await exportVideo()}
  catch{stopRec(true);say('Ekspor gagal. Coba resolusi lebih rendah.')}
- finally{finishPending=false}
 }
 function resetSize(){FPS=30;setAR(S.ar);draw()}
 function sizeCanvas(w,h){W=w;H=h;cv.width=off.width=W;cv.height=off.height=H}

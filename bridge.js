@@ -85,6 +85,7 @@ async function runStudio(j){
   return 'Stabilkan aktif'
  }
  if(a==='export'){
+  if(finishPending||writingFile)throw Error('Ekspor sedang berlangsung')
   if(document.hidden)throw Error('Tab Studio perlu aktif untuk ekspor')
   const f=[...$('format').options].find(x=>!j.format||x.value.startsWith('video/'+j.format))
   if(!f)throw Error('Format tidak didukung')

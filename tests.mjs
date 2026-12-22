@@ -1512,6 +1512,88 @@ assert.ok(!readFileSync('editor.html','utf8').includes('const tools=[sequenceToo
  assert.deepEqual((await read()).styleMemory.values,{})
  console.log('Review: timed sheets, stale frames, QC repair diff, profile isolation, example learning, override, forget and reset passed')
 }
+
+// Preview backpressure must be reversible and must never resize a recording.
+{
+ const {runInNewContext}=await import('node:vm')
+ const sizes=[],ctx={perf:{on:true},playing:true,rec:null,S:{ar:'16:9'},AR:{'16:9':[1280,720]},
+  W:1280,H:720,document:{hidden:false},clamp:(v,a,b)=>Math.max(a,Math.min(b,v)),
+  resizeKeep(w,h){ctx.W=w;ctx.H=h;sizes.push([w,h])}}
+ runInNewContext(studioPage.slice(studioPage.indexOf('let slowPreview='),studioPage.indexOf('function queuePreview(')),ctx)
+ const frame=dt=>{ctx.samplePreview(dt);ctx.previewResolution()}
+ for(let i=0;i<6;i++)frame(.06)
+ assert.deepEqual(sizes,[[960,540],[640,360]])
+ for(let i=0;i<120;i++)frame(.016)
+ assert.equal(ctx.W,960)
+ ctx.rec={};ctx.W=1920;ctx.H=1080
+ for(let i=0;i<8;i++)frame(.08)
+ assert.equal(ctx.W,1920)
+ ctx.playing=false;ctx.rec=null;frame(.016)
+ assert.equal(ctx.W,1280)
+ console.log('Preview scales under load, recovers, respects export and restores on pause')
+}
+
+// A sped-up waveform should keep its fundamental, follow the integrated clock,
+// stay within the trim and have exactly the timeline's sample count.
+{
+ const api=Function("const sp=c=>c.sp||1,sleep=async()=>{};"+
+  ['speed.js','mix.js','exportAudio.js'].map(f=>readFileSync(f,'utf8')).join('\n')+
+  ';return {prepareAudioPlan,retimeAudio,mixSamples,forwardDelta}')()
+ const rate=48000,job={check(){}}
+ for(const speed of [{sp:.5},{sp:1.5},{sp:2},{curve:{offset:0,span:1,points:[.5,1.5,.5,1.5,.5]}}]){
+  const c={...speed,start:0,dur:1,src:'m1',in:.25,track:0,pan:-1}
+  const n=Math.round(api.forwardDelta(c,1)*rate)
+  const data=new Float32Array(n+rate/2).fill(.9)
+  for(let i=0;i<n;i++)data[i+rate/4]=.25*Math.sin(2*Math.PI*i*440/rate)
+  const buffers=new Map([['m1',{numberOfChannels:1,length:data.length,getChannelData:()=>data}]])
+  const plan=await api.prepareAudioPlan([c],buffers,job)
+  const left=new Float32Array(rate),right=new Float32Array(rate)
+  api.mixSamples(plan,left,0);api.mixSamples(plan,right,1)
+  assert.equal(plan[0].buffer.length,rate)
+  assert.ok(left.every(x=>Math.abs(x)<=.251)&&right.every(x=>Math.abs(x)<1e-7))
+  const cycles=left.reduce((n,v,i)=>n+(v>0&&left[i-1]<=0?1:0),0)
+  assert.ok(Math.abs(cycles-440)<=3,'cycles '+cycles)
+  const tone=new Float32Array(n)
+  const start=Math.round(api.forwardDelta(c,.4)*rate)
+  tone.fill(.4,start,start+rate*.08)
+  const [pulse]=await api.retimeAudio(c,[tone],job)
+  const onset=pulse.findIndex(x=>x>.1)/rate
+  assert.ok(Math.abs(onset-.4)<.04,'onset '+onset)
+ }
+ const [reverse]=await api.retimeAudio({start:0,dur:4/rate,rev:true},[Float32Array.of(1,2,3,4)],job)
+ assert.deepEqual([...reverse],[4,3,2,1])
+ console.log('Offline audio: pitch, timing, pan, trim isolation, curves and reverse passed')
+}
+
+// Test continuity independent of clip ID order, including in-place edits.
+{
+ const {runInNewContext}=await import('node:vm')
+ const d={isAV:c=>c.type==='media'}
+ runInNewContext(readFileSync('speed.js','utf8')+'\nconst srcT=(c,t)=>c.in+sourceDelta(c,t-c.start)\n'+
+  readFileSync('decoders.js','utf8')+'\nthis.slots=clips=>{planDecoders(clips);return clips.map(c=>decoderSlots.get(c))}',d)
+ const a={id:'c9',type:'media',src:'m1',in:2,start:0,dur:1,track:0}
+ const b={...a,id:'c10',in:3,start:1}
+ const c={...b,id:'c12',in:4,start:2}
+ const v=[c,a,b]
+ assert.deepEqual(d.slots(v),[0,0,0])
+ b.in+=.04
+ assert.equal(new Set(d.slots(v)).size,3)
+ b.in=3;b.rev=true
+ assert.equal(new Set(d.slots(v)).size,3)
+ b.rev=false;b.track=1
+ assert.notEqual(d.slots(v)[1],d.slots(v)[2])
+ b.track=0;b.sp=1.25
+ assert.deepEqual(d.slots(v),[1,0,0])
+ b.sp=1;b.curve={offset:0,span:1,points:[1,1,1,1,1]}
+ assert.deepEqual(d.slots(v),[0,0,0])
+ b.curve.points[2]=2
+ assert.deepEqual(d.slots(v),[1,0,0])
+ delete b.curve
+ for(let i=0;i<2;i++)assert.deepEqual(d.slots(v),[0,0,0])
+ const clone={...b}
+ assert.deepEqual(d.slots([a,clone,c]),[0,0,0])
+ console.log('Decoder reuse, trims, reverse, speed changes, layer separation and undo passed')
+}
 {
  const {readFileSync}=await import('node:fs')
  const G=Function(readFileSync('graphic.js','utf8')+';return {GSTYLES,validateGraphic,graphicLayout,safeArea,paintGraphic,anchorTime,graphicReadSeconds}')()

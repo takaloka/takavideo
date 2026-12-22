@@ -849,6 +849,29 @@ onmessage=event=>{
   return
  }
  if(!net)return
+ // Use the same model and wet/dry floor as the worklet. With 480-sample
+ // blocks there is no extra ring priming, just two frames of model latency.
+ if(msg.type==='offline'){
+  try{
+   const {channels,amount}=msg,wet=amount*(1-10**(-16/20))
+   const delay=2*FRAME
+   const states=channels.map(()=>create(net))
+   const input=new Float32Array(FRAME),output=new Float32Array(FRAME)
+   const n=channels[0].length
+   for(let i=0;i<n+delay;i+=FRAME){
+    for(let c=0;c<channels.length;c++){
+     const x=channels[c]
+     for(let j=0;j<FRAME;j++)input[j]=(x[i+j]||0)*32768
+     states[c].run(input,output)
+     const at=i-delay
+     if(at>=0)for(let j=0;j<FRAME&&at+j<n;j++)x[at+j]+=wet*(output[j]/32768-x[at+j])
+    }
+    if(i%48000===0)postMessage({type:'progress',percent:Math.min(99,Math.floor(100*i/n))})
+   }
+   postMessage({type:'done',channels},channels.map(x=>x.buffer))
+  }catch(err){postMessage({type:'fail',error:String(err)})}
+  return
+ }
  if(msg.type==='close'){streams.delete(msg.id); return}
  if(msg.type!=='chunk')return
  let stream=streams.get(msg.id)

@@ -29,35 +29,42 @@ function traceMask(g,c,d){
  else g.rect(-x,-y,2*x,2*y)
  g.closePath()
 }
-// Normal CDF (Abramowitz-Stegun 7.1.26), the profile a Gaussian blur gives a straight edge.
-function maskPhi(z){
- const x=Math.abs(z)/Math.SQRT2,t=1/(1+.3275911*x)
- const erf=1-((((1.061405429*t-1.453152027)*t+1.421413741)*t-.284496736)*t+.254829592)*t*Math.exp(-x*x)
- return .5*(1+(z<0?-erf:erf))
+// Cache alpha only. Never cache a source frame or bake in inversion or colour.
+const featherCache=new Map()
+function featherMatte(c,d){
+ const key=[W,H,c.mask,c.radius??.24,d.cx,d.cy,d.theta,d.rx,d.ry,d.f,d.w,d.h].join('|')
+ let layer=featherCache.get(key)
+ if(layer)featherCache.delete(key)
+ else{
+  // Two sides of a transition, with a 32 MiB cap on retained RGBA pixels.
+  const limit=Math.min(2,Math.floor(32*1024*1024/(4*W*H)))
+  if(!limit)return null
+  while(featherCache.size>=limit){
+   const oldest=featherCache.keys().next().value
+   layer=featherCache.get(oldest);featherCache.delete(oldest)
+  }
+  layer??=document.createElement('canvas')
+  if(layer.width!==W||layer.height!==H){layer.width=W;layer.height=H}
+  const g=layer.getContext('2d')
+  g.clearRect(0,0,W,H);g.save()
+  paintMatte(g,c,d);g.restore()
+ }
+ layer.matteKey=key
+ featherCache.set(key,layer)
+ return layer
 }
-// Straight-edged masks (linear, mirror) feather with a gradient that matches blur(f)
-// exactly: the same Gaussian edge, without blurring a full-frame layer every frame,
-// which made playback stutter once several clips carried a soft mask.
-function featherGradient(g,c,d){
- const s=d.f,band=c.mask==='mirror'?d.ry/2:0,reach=band+3*s
- const alpha=u=>c.mask==='mirror'?clamp(maskPhi((band-u)/s)-maskPhi((-band-u)/s),0,1):maskPhi(-u/s)
- const from=c.mask==='mirror'?-reach:-3*s,grad=g.createLinearGradient(0,from,0,reach),n=24
- for(let i=0;i<=n;i++){const u=from+(reach-from)*i/n;grad.addColorStop(i/n,'rgba(0,0,0,'+alpha(u).toFixed(4)+')')}
- return grad
+// Cache the actual blurred shape, including very narrow mirror edges.
+function paintMatte(g,c,d){
+ if(d.f>.1)g.filter='blur('+d.f+'px)'
+ g.fillStyle='#000';traceMask(g,c,d);g.fill()
 }
 function applyMask(c,b,t){
- const d=maskGeometry(c,b,t),straight=c.mask==='linear'||c.mask==='mirror'
+ const d=maskGeometry(c,b,t)
  sx.save();sx.globalCompositeOperation=c.invertMask?'destination-out':'destination-in'
- if(d.f>.1&&!straight)sx.filter='blur('+d.f+'px)'
- sx.fillStyle='#000'
- traceMask(sx,c,d)
- if(d.f>.1&&straight){
-  // The gradient lives in the mask's own turned frame; the soft edge reaches past the
-  // traced shape, so fill a frame-covering rect in that frame instead of the hard shape.
-  const far=4*(W+H+d.w+d.h+d.rx+d.ry)
-  sx.beginPath();sx.rect(-far,-far,2*far,2*far);sx.fillStyle=featherGradient(sx,c,d)
- }
- sx.fill();sx.restore()
+ const layer=d.f>.1&&featherMatte(c,d)
+ if(layer)sx.drawImage(layer,0,0)
+ else paintMatte(sx,c,d)
+ sx.restore()
 }
 const maskFill=document.createElement('canvas'),maskFillCtx=maskFill.getContext('2d')
 function captureMaskSource(){
@@ -101,8 +108,10 @@ function maskHudFit(){
  const s=Math.min(box.width/W,box.height/H)
  return {dpr,s,ox:(box.width-W*s)/2,oy:(box.height-H*s)/2,w:box.width,h:box.height}
 }
+let maskHudDirty=false
 function maskHudClear(){
- if(!maskHud.width)return
+ if(!maskHudDirty)return
+ maskHudDirty=false
  maskHudCtx.setTransform(1,0,0,1,0,0)
  maskHudCtx.clearRect(0,0,maskHud.width,maskHud.height)
 }
@@ -179,7 +188,7 @@ function maskPill(g,x,y,alongX,u){
 function maskOverlay(c,b,t){
  const d=maskGeometry(c,b,t),u=maskUnit(),box=maskBox(d,c),ink=getComputedStyle(document.documentElement).getPropertyValue('--ink').trim()||'#fff'
  const v=maskHudFit(),g=maskHudCtx
- maskHudClear()
+ maskHudClear();maskHudDirty=true
  g.setTransform(v.dpr,0,0,v.dpr,0,0)
  g.save()
  g.beginPath();g.rect(0,0,v.w,v.h);g.clip()
@@ -268,7 +277,7 @@ cv.addEventListener('pointerdown',e=>{
    putKey(c,k,clamp(base*Math.abs(now[axis])/from,.01,5))
   }else if(k==='radius')putKey(c,k,clamp((o.radius??.24)+(now.x-start.x)/Math.max(1,d.rx),0,1))
   else putKey(c,'ms',clamp((o.ms||1)*Math.hypot(q.x-d.cx,q.y-d.cy)/Math.max(1,Math.hypot(p.x-d.cx,p.y-d.cy)),.01,5))
-  render()
+  queuePreview()
  }
  function end(){cv.removeEventListener('pointermove',move);maskCursor('');draw();render();insp()}
  cv.addEventListener('pointermove',move)

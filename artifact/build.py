@@ -3,7 +3,7 @@
 Run from anywhere after `python3 compile.py`:
     python3 artifact/build.py            # repo = this repo, output = artifact/dist
     python3 artifact/build.py REPO OUT
-Writes OUT/index.html (editor.html with the artifact bridge) and the three worker files beside it.
+Writes OUT/index.html (editor.html with the artifact bridge) and four workers and the proxy module beside it.
 See artifact/README.md for publishing."""
 import shutil,pathlib,sys
 here=pathlib.Path(__file__).resolve().parent
@@ -17,7 +17,7 @@ def rep(a,b,n=1):
     assert s.count(a)==n,(s.count(a),a[:70]);s=s.replace(a,b)
 i=s.index('<script>');s=s[:i]+'<script>'+bridge+'</script>\n'+s[i:]
 # workers are files of the artifact, next to the page
-for a in ['noise-worklet.js','noise-worker.js','recognition.js']:
+for a in ['noise-worklet.js','noise-worker.js','recognition.js','proxy-worker.js']:
     s=s.replace("'/"+a+"'","'"+a+"'").replace('"/'+a+'"','"'+a+'"')
 # an artifact cannot start downloads itself: hand files to the viewer through Claude's downloads
 rep("function download(blob,name){","function download(blob,name){const D=window.claude?.use?.('downloads');if(D){D.then(d=>d?d.save({filename:name,data:blob}).catch(()=>{}):0);return}")
@@ -29,5 +29,6 @@ hook="start()\n}\n</script>"
 assert s.count(hook)==1
 s=s.replace(hook,"start()\nwindow.__studio={addFiles,get mInfo(){return mInfo}}\n}\n</script>")
 (out/'index.html').write_text(s)
-for f in ['noise-worker.js','noise-worklet.js','recognition.js']:shutil.copy(repo/f,out/f)
+for f in ['noise-worker.js','noise-worklet.js','recognition.js','proxy-worker.js']:shutil.copy(repo/f,out/f)
+shutil.copy(repo/'vendor'/'mediabunny.mjs',out/'mediabunny.mjs')
 print('built',out/'index.html',len(s))

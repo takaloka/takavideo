@@ -22,18 +22,31 @@ function joinPlan(clips,buffers,rate){
  }
  return plan
 }
+// Apply trim-relative automation and dB gain in both preview and export.
+function clipGain(c){return 10**((c.gainDb||0)/20)}
+function clipLevel(c,t,gain=clipGain(c)){
+ const volume=c.keys?.vol?keyValue(c,'vol',t/c.dur):c.vol??1
+ return volume*gain*((c.fadeIn||c.fadeOut)?audioEnvelope(c,t):1)
+}
 function mixSamples(plan,dst,channel){
  for(const x of plan){
   const data=x.buffer.getChannelData(Math.min(channel,x.buffer.numberOfChannels-1))
-  const gain=(x.c.keys?.vol?1:x.c.vol??1)*10**((x.c.gainDb||0)/20)
+  const gain=clipGain(x.c)
+  // StereoPanner equal-power law, with mono sources centred at -3 dB.
+  const pan=x.c.pan||0,mono=x.buffer.numberOfChannels===1
+  const other=pan&&!mono?x.buffer.getChannelData(1-channel):null
+  const angle=(mono?(pan+1)/2:Math.abs(pan))*Math.PI/2
+  const toward=channel===(pan>0?1:0)
+  const direct=!pan?1:mono?(channel?Math.sin(angle):Math.cos(angle)):toward?1:Math.cos(angle)
+  const cross=other&&toward?Math.sin(angle):0
   const count=x.pre+x.length+x.post
   for(let j=0;j<count;j++){
-   let level=x.c.keys?.vol?gain*keyValue(x.c,"vol",(j-x.pre)/(x.rate*x.c.dur)):gain
-   if(x.c.fadeIn||x.c.fadeOut)level*=audioEnvelope(x.c,(j-x.pre)/x.rate)
+   let level=clipLevel(x.c,(j-x.pre)/x.rate,gain)
    // Complementary raised cosines avoid a boost on correlated room tone.
    if(j<x.head)level*=.5-.5*Math.cos(Math.PI*j/Math.max(1,x.head-1))
    else if(j>=count-x.tail)level*=.5-.5*Math.cos(Math.PI*(count-1-j)/Math.max(1,x.tail-1))
-   dst[x.start-x.pre+j]+=(data[x.offset-x.pre+j]||0)*level
+   const index=x.offset-x.pre+j
+   dst[x.start-x.pre+j]+=((data[index]||0)*direct+(cross?(other[index]||0)*cross:0))*level
   }
  }
  // Smooth only exceptional peaks above -3 dBFS.
