@@ -1,9 +1,20 @@
 let stabJob=null,stabNote=''
 const stabButton=document.createElement('button')
-stabButton.id='bStab';stabButton.className='ic';stabButton.type='button'
+stabButton.id='bStab';stabButton.className='ev-ic ic';stabButton.type='button'
 stabButton.setAttribute('aria-label','Stabilkan');stabButton.title='Stabilkan'
 stabButton.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 14c2.2-4 4.2-4 6.4 0s4.2 4 6.4 0 4.2-4 3.2-1"/><path d="M4 9c2.2-3 4.2-3 6.4 0"/></svg>'
 $('bMask')?.before(stabButton)
+/* Layar kecil: bilah klip satu baris, sisanya di menu Lainnya */
+const moreM=document.createElement('div'),bMore=document.createElement('button')
+moreM.id='moreMenu';moreM.className='ev-pop pop';moreM.hidden=true
+moreM.setAttribute('role','menu');moreM.setAttribute('aria-label','Alat lainnya')
+bMore.id='bMore';bMore.className='ev-ic ic';bMore.type='button';bMore.title='Lainnya'
+for(const [k,v] of [['aria-label','Lainnya'],['aria-haspopup','menu'],['aria-expanded','false'],['aria-controls','moreMenu']])bMore.setAttribute(k,v)
+bMore.innerHTML='<svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>'
+for(const id of ['bFlt','bAni','bNr','bBl','bStab','bMask','bKey','bRep','bFit']){const el=$(id);if(el)moreM.append(toCommand(el))}
+dockTools.push(moreM);$('cbar').append(bMore);arrange()
+popFor(bMore,moreM,()=>{})
+moreM.addEventListener('click',e=>{if(e.target.closest('#bRep,#bFit,#bStab'))showMenu(false)})
 
 function stabLive(c){
  return !!(c?.stab?.on&&c.stab.sig===stabSig(c)&&c.stab.path?.length)

@@ -34,9 +34,9 @@
   --radius-lg: 10px; /* Bilah melayang dan toast. */
   --radius-xl: 12px; /* Popover menu. */
   --radius-full: 50%; /* Bulatan warna teks dan thumb slider. */
-  --icon: 14px; /* Semua ikon toolbar. Di dalam menu 15px, di klip 13px. */
+  --icon: 16px; /* Semua ikon di toolbar, bilah melayang dan menu. */
   --icon-button: 28px; /* Tombol ikon di toolbar utama (30px di layar di bawah 520px). */
-  --icon-button-compact: 26px; /* Tombol dan kolom di dalam bilah melayang. */
+  --icon-button-compact: 28px; /* Tombol dan kolom di dalam bilah melayang. */
   --track-height: 44px; /* Tinggi satu jalur timeline. */
   --clip-height: 36px; /* Tinggi klip di dalam jalur. */
   --menu-row: var(--icon-button); /* Tinggi minimum baris menu popover. */

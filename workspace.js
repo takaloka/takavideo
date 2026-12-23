@@ -38,6 +38,7 @@ rail.append(toggleProps)
 $('health').onclick=openProject
 const wideScreen=matchMedia('(min-width: 1100px)'),hasInspector=matchMedia('(min-width: 640px)')
 const singleView=matchMedia('(max-width: 639px)')
+let sheetOpen=false,sheetPinned=false,sheetPress=false,sheetFor
 let dockVisible=wideScreen.matches,propsVisible=true,preferredPanel='properties',binSignature=''
 function panelState(wide,inspectorAvailable,mediaWanted,propsWanted,priority){
  const props=inspectorAvailable&&propsWanted
@@ -168,7 +169,7 @@ function arrange(){
  workspace.classList.toggle('docked',dock)
  workspace.classList.toggle('noProps',!properties)
  syncDock()
- toggleProps.setAttribute('aria-expanded',String(properties))
+ toggleProps.setAttribute('aria-expanded',String(singleView.matches?sheetOpen:properties))
  $('toggleMedia').setAttribute('aria-expanded',String(dock))
  if(dock)binSignature=''
  for(const el of dockTools){
@@ -178,13 +179,46 @@ function arrange(){
  refreshPanels()
 }
 $('toggleMedia').onclick=()=>setPanel('media',!workspace.classList.contains('docked'))
-toggleProps.onclick=()=>setPanel('properties',workspace.classList.contains('noProps'))
+toggleProps.onclick=()=>singleView.matches?pinSheet(!sheetOpen):setPanel('properties',workspace.classList.contains('noProps'))
+/* Layar kecil: properti tampil sebagai panel bawah. Efek dan grafik membukanya sendiri karena tidak punya bilah klip. */
+const sheetClose=document.createElement('button')
+sheetClose.className='ev-ic';sheetClose.id='sheetClose';sheetClose.type='button';sheetClose.title='Tutup properti';sheetClose.setAttribute('aria-label','Tutup properti')
+sheetClose.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>'
+sheetClose.onclick=()=>pinSheet(false)
+inspector.append(sheetClose)
+function pinSheet(on){sheetPinned=on;showSheet(on)}
+function showSheet(on){
+ on=on&&singleView.matches
+ const changed=on!==sheetOpen
+ sheetOpen=on
+ document.body.classList.toggle('sheet',on)
+ if(singleView.matches)toggleProps.setAttribute('aria-expanded',String(on))
+ if(!changed)return
+ if(on){propertyKey='';paintProperties()}
+ sizeSheet()
+ if(on)tl.querySelector('.clip.sel')?.scrollIntoView({block:'nearest',inline:'nearest'})
+}
+function sizeSheet(){document.body.style.setProperty('--sheet',(sheetOpen?Math.ceil(inspector.getBoundingClientRect().height):0)+'px')}
+new ResizeObserver(sizeSheet).observe(inspector)
+/* Tunggu jari diangkat supaya tata letak tidak bergeser saat klip sedang ditarik */
+function syncSheet(){
+ if(!singleView.matches){if(sheetOpen)showSheet(false);sheetFor=undefined;return}
+ const c=cur(),id=c?.id||''
+ if(sheetPress||id===sheetFor)return
+ sheetFor=id
+ showSheet(sheetPinned||c?.type==='fx'||c?.type==='gen')
+}
+addEventListener('pointerdown',()=>{sheetPress=true},true)
+for(const name of ['pointerup','pointercancel'])addEventListener(name,()=>{sheetPress=false;setTimeout(syncSheet)},true)
+singleView.addEventListener('change',()=>{sheetFor=undefined;syncSheet()})
 for(const q of [wideScreen,hasInspector,singleView])q.addEventListener('change',arrange)
 const extractAudio=$('bExt')
-$('bDup').after(extractAudio)
 extractAudio.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3 10v4m4-7v10m4-14v18m4-15v8m4-6v3m0 4v6m-3-3 3 3 3-3"/></svg>'
 const beatTool=$('bBeat')
-extractAudio.after(beatTool)
+/* Alat klip berkumpul di satu menu, jadi toolbar hanya berisi yang sering dipakai */
+function toCommand(el){el.className='cmd';el.setAttribute('role','menuitem');return el}
+clipM.prepend(toCommand($('bDup')))
+clipM.append(toCommand(extractAudio),toCommand(beatTool))
 function updateBeatTool(){
  const clip=cur()
  const available=!!clip&&isAV(clip)
@@ -196,6 +230,7 @@ function updateBeatTool(){
  beatTool.setAttribute('aria-pressed',String(marked))
 }
 function refreshPanels(){
+ syncSheet()
  updateBeatTool()
  if(typeof refreshStabUi==='function')refreshStabUi()
  paintProperties()
