@@ -54,6 +54,9 @@ function download(blob,name){const a=document.createElement('a');a.download=name
 const cache=new Promise(resolve=>{try{let r=indexedDB.open('takaloka-media',1);r.onupgradeneeded=()=>r.result.createObjectStore('files');r.onsuccess=()=>resolve(r.result);r.onerror=()=>resolve(null)}catch{resolve(null)}})
 async function fileDB(key,file){
  if(!file&&key==='studio-lights-v1')return new File([studioLights()],'Studio Lights.wav',{type:'audio/wav'})
+ // Built-in effects are synthesised (or, for the classic three, embedded): same bytes everywhere.
+ const fx=!file&&sfxFromKey(key)
+ if(fx)return fx.cat==='Klasik'?new File([sfxClassicBytes(fx.id)],fx.name+'.m4a',{type:'audio/mp4'}):new File([sfxWav(fx.id)],fx.name+'.wav',{type:'audio/wav'})
  let db=await cache;if(!db)throw Error('Penyimpanan browser tidak tersedia');return new Promise((ok,no)=>{let tx=db.transaction('files',file?'readwrite':'readonly'),s=tx.objectStore('files'),r=file?s.put(file,key):s.get(key);tx.oncomplete=()=>ok(r.result);tx.onabort=tx.onerror=()=>no(Error('Penyimpanan lokal penuh'))})}
 // Removing a media entry has to release its cached original too, otherwise the
 // bytes outlive every reference to them.
@@ -312,8 +315,30 @@ async function addFiles(files,ov=false){
  }
  return {added,relinked,failed:failed.length}
 }
+// A clip that runs past the end of its source makes validate() reject the whole project,
+// which used to leave Studio stuck on "Belum sinkron". Trim such clips to what the file
+// holds (or drop one that starts past its end) and report which ones changed.
+function repairProject(p){
+ const fixed=[]
+ p.clips=(p.clips||[]).filter(c=>{
+  if(c.type!=='media')return true
+  const m=p.media?.[c.src];if(!m||m.kind==='img'||!(m.dur>0))return true
+  const k=c.sp||1
+  if(c.curve||c.in+c.dur*k<=m.dur+.035)return true
+  if(c.in>=m.dur-.05){c.in=0}
+  const room=(m.dur-c.in)/k
+  fixed.push(c.name||c.id)
+  if(room<.05)return false
+  c.dur=+Math.min(c.dur,room).toFixed(4);return true
+ })
+ return fixed
+}
+function validOrRepaired(p){
+ try{validate(p);return []}catch(e){const fixed=repairProject(p);validate(p);return fixed}
+}
 async function receive(p,initial){
- validate(p);loading=true
+ const fixed=validOrRepaired(p);loading=true
+ if(fixed.length)setTimeout(()=>say('Klip melewati panjang file dan dirapikan: '+fixed.join(', ')),0)
  try{
  if(!initial)save()
  for(let [id,m] of Object.entries(p.media)){
@@ -335,6 +360,8 @@ async function sync(){
  try{
  let now=project()
  if(ready&&now!==baseline){
+ const proj=JSON.parse(now),fixed=validOrRepaired(proj)
+ if(fixed.length){apply(proj);draw();render();now=project();say('Klip melewati panjang file dan dirapikan: '+fixed.join(', '))}
  status('Menyimpan…');const result=await post('/project',{project:JSON.parse(now),revision});revision=result.revision;baseline=now
  }else if(!ready||(!busy()&&Date.now()>poll)){
  poll=Date.now()+3500

@@ -4,9 +4,9 @@ L=open('base.html').readlines()
 from merge import merge
 merge(L)
 def part(i,j):return ''.join(L[i-1:j])
-server=open('server.js').read().replace('function validate(',open('speed.js').read()+'\n'+open('grading.js').read()+'\n'+open('graphic.js').read()+'\nfunction validate(').replace('const tools=[',open('ai.js').read()+'\n'+open('music.js').read()+'\n'+open('assembly.js').read()+'\n'+open('direction.js').read()+'\n'+open('sequence.js').read()+'\n'+open('review.js').read()+'\n'+open('editorial.js').read()+'\nconst tools=[').replace('export default',open('dialog.js').read()+'\nexport default')
+server=open('server.js').read().replace('function validate(',open('speed.js').read()+'\n'+open('grading.js').read()+'\n'+open('graphic.js').read()+'\nfunction validate(').replace('const tools=[',open('sfx.js').read()+'\n'+open('sfx-classic.js').read()+'\n'+open('ai.js').read()+'\n'+open('music.js').read()+'\n'+open('assembly.js').read()+'\n'+open('direction.js').read()+'\n'+open('sequence.js').read()+'\n'+open('review.js').read()+'\n'+open('editorial.js').read()+'\n'+open('agents.js').read()+'\nconst tools=[').replace('export default',open('dialog.js').read()+'\nexport default')
 s=Src(part(1,7)+part(9,146)+'<style>'+open('layout.css').read()+'</style>'+open('panel.html').read()+part(147,249)+part(254,274)+part(286,475)+part(478,493)+part(499,501)+part(494,498)+part(502,717)+part(718,718)+part(730,732)+part(735,742)+part(744,749)+part(751,761)+"""  offerOutput(blob,name,ext)
-"""+part(767,786)+server[server.index('function check(ok){'):server.index('async function batchEdit')]+open('dialog.js').read()+open('score.js').read()+open('client.js').read()+part(872,880)+""" S.markers=[];organize();draw();setAR('16:9');requestAnimationFrame(loop);baseline=project();document.body.inert=true;sync();setInterval(sync,900)
+"""+part(767,786)+server[server.index('function check(ok){'):server.index('async function batchEdit')]+open('dialog.js').read()+open('score.js').read()+open('sfx.js').read()+open('sfx-classic.js').read()+open('client.js').read()+part(872,880)+""" S.markers=[];organize();draw();setAR('16:9');requestAnimationFrame(loop);baseline=project();document.body.inert=true;sync();setInterval(sync,900)
 }
 start()
 }
@@ -145,5 +145,9 @@ sub(" if(sc.width!==W||sc.height!==H){sc.width=W;sc.height=H}\n const P0=perform
 sub(" for(const c of act.filter(c=>c.type==='text').sort((a,b)=>b.track-a.track)){\n  const lt=t-c.start,own=c.ain||c.aout"," const T0=performance.now()\n for(const c of act.filter(c=>c.type==='text').sort((a,b)=>b.track-a.track)){\n  const lt=t-c.start,own=c.ain||c.aout")
 sub(" // compose with effects\n"," if(perf.probe)perf.text=performance.now()-T0\n // compose with effects\n const F0=performance.now()\n")
 sub(" composeFx(ctx,cv,off,W,H,fx,S.t);\n"," composeFx(ctx,cv,off,W,H,fx,S.t);\n if(perf.probe)perf.fx=performance.now()-F0\n")
+# Trim limit from the saved inventory when the file is not loaded on this device (no
+# element yet): Infinity let a clip be stretched past its source and the saved project
+# then failed validation on every load.
+sub(" const vd=isAV(c)?media[c.src].dur:Infinity;"," const vd=c.type==='media'&&mInfo[c.src]&&mInfo[c.src].kind!=='img'?(media[c.src]?.dur||mInfo[c.src].dur):Infinity;")
 open('editor.html' ,'w').write(s)
 open('worker/index.js','w').write('const html='+json.dumps(s)+';\nconst recognition='+json.dumps(open('recognition.js').read())+';\nconst noiseWorklet='+json.dumps(open('noise-worklet.js').read())+';\nconst noiseWorker='+json.dumps(open('noise-worker.js').read())+';\nconst proxyWorker='+json.dumps(open('proxy-worker.js').read())+';\nconst proxyModule='+json.dumps(open('vendor/mediabunny.mjs').read())+';\n'+server)
