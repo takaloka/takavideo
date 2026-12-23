@@ -29,9 +29,25 @@ async function aacDelay(config){
  aacDelays.set(id,delay)
  return delay
 }
+// For a file on disk the header comes last, so only that part is rewritten.
+async function trimAudioOnDisk(handle,delay,samples){
+ const file=await handle.getFile()
+ for(let at=0;at+16<=file.size;){
+  const h=new DataView(await file.slice(at,at+16).arrayBuffer()),size=h.getUint32(0)===1?Number(h.getBigUint64(8)):h.getUint32(0)
+  if(size<8)break
+  if(h.getUint32(4)===0x6d6f6f76){
+   const data=trimAudioStart(await file.slice(at,at+size).arrayBuffer(),delay,samples,false)
+   const out=await handle.createWritable({keepExistingData:true})
+   await out.write({type:'write',position:at,data});await out.close();return
+  }
+  at+=size
+ }
+ throw Error('Kepala MP4 tidak ditemukan')
+}
 // Returns the MP4 with the sound track starting `delay` samples in and lasting
-// `samples` samples (48 kHz). Expects moov before mdat, as the exporter writes it.
-function trimAudioStart(input,delay,samples){
+// `samples` samples (48 kHz). `moves` says the media follows the header, so its
+// offsets shift with it.
+function trimAudioStart(input,delay,samples,moves=true){
  const src=new Uint8Array(input),view=new DataView(input)
  const type=at=>String.fromCharCode(...src.subarray(at+4,at+8))
  const boxes=(from,to)=>{const list=[];for(let at=from;at+8<=to;){const size=view.getUint32(at);if(size<8)break;list.push({at,end:at+size,type:type(at)});at+=size}return list}
@@ -59,7 +75,7 @@ function trimAudioStart(input,delay,samples){
  for(const t of traks){
   const stbl=inside(inside(inside(t,'mdia'),'minf'),'stbl'),wide=!!inside(stbl,'co64'),table=inside(stbl,wide?'co64':'stco')
   const step=wide?8:4,shift=table.at>=cut?extra:0
-  for(let i=0,at=table.at+16;i<view.getUint32(table.at+12);i++,at+=step){const to=get(at,wide);put(at+shift,wide,to>=cut?to+extra:to)}
+  for(let i=0,at=table.at+16;i<view.getUint32(table.at+12);i++,at+=step){const to=get(at,wide);put(at+shift,wide,moves&&to>=cut?to+extra:to)}
  }
  return out.buffer
 }

@@ -170,6 +170,22 @@ def using_the_recorder_is_explained(p):
     r = p("await load('m1','short.mp4');window.VideoEncoder=undefined;await exp([C('c1','m1',0,1)]);return [mr,msgs]")
     assert r[0] == 1 and any('Direkam langsung' in m for m in r[1]), r
 
+@check('short.mp4', 'mono.wav')
+def a_long_export_goes_to_disk_and_sounds_the_same(p):
+    for fmt in ('video/mp4', 'video/webm'):
+        r = p("""await load('m1','short.mp4');await load('m2','mono.wav');const clips=()=>[C('c1','m1',0,2.3,{joinMs:20,in:.2}),C('c2','m1',2.3,1.4,{in:1.9,joinMs:20,fadeOut:.5}),C('c3','m1',3.7,1,{sp:2,pan:-.5}),C('c4','m2',.5,3.1,{in:.7,track:1,vol:.6})];
+        longExport=600;const a=await exp(clips(),'%s');longExport=2;mixWindow=1;const written=[];const G=FileSystemFileHandle.prototype.createWritable;FileSystemFileHandle.prototype.createWritable=function(...x){written.push(this.name);return G.apply(this,x)};
+        const b=await exp(clips(),'%s');const x=await pcm(a),y=await pcm(b);let worst=0;for(let ch=0;ch<2;ch++){const u=x.getChannelData(ch),v=y.getChannelData(ch);for(let i=0;i<Math.min(u.length,v.length);i++)worst=Math.max(worst,Math.abs(u[i]-v[i]))}
+        const v=document.createElement('video');v.src=URL.createObjectURL(b);await new Promise((ok,no)=>{v.onloadeddata=ok;v.onerror=()=>no(Error('unplayable'))});return {mr,written:written.length,worst,peak:rms(x.getChannelData(0),0,48000),length:[x.length,y.length],dur:v.duration}""" % (fmt, fmt))
+        assert r['mr'] == 0 and r['written'], r
+        assert r['peak'] > .02 and r['worst'] < .02, r
+        near(r['dur'], 4.7, .05, fmt)
+
+@check('short.mp4')
+def cancelling_a_long_export_leaves_nothing(p):
+    r = p("await load('m1','short.mp4');longExport=1;setTimeout(()=>{if(rec)rec.cancel=true},700);const f=await exp([C('c1','m1',0,4),C('c2','m1',4,4),C('c3','m1',8,4)]);return [!!f,!!rec,mr]")
+    assert r == [False, False, 0], r
+
 
 if __name__ == '__main__':
     part, parts = map(int, os.getenv('SHARD', '1/1').split('/'))

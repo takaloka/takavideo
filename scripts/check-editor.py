@@ -223,6 +223,14 @@ def a_long_timeline_redraws_quickly(ctx):
     ms = p("draw();lay.offsetWidth;const t=performance.now();for(let i=0;i<10;i++){draw();lay.offsetWidth}return (performance.now()-t)/10")
     assert ms < 15, f'{ms:.0f} ms'
 
+@check
+def a_long_timeline_seen_whole_redraws_quickly(ctx):
+    p = Page(ctx, Server(project(LONG, {'m1': item()})))
+    p("S.pps=1.1;sel='c5';draw()")
+    ms = p("lay.offsetWidth;const t=performance.now();for(let i=0;i<10;i++){draw();lay.offsetWidth}return (performance.now()-t)/10")
+    equal(p("return [lay.querySelectorAll('.clip').length,lay.querySelectorAll('.clip[data-id=c5] [data-h]').length,!!lay.querySelector('.clip[data-id=c9]').getAttribute('aria-label')]"), [600, 2, True])
+    assert ms < 35, f'{ms:.0f} ms'
+
 
 if __name__ == '__main__':
     failed = 0

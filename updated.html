@@ -418,9 +418,11 @@ function draw(){
   const ic=c.type==='fx'?I.wand:c.type==='text'?I.t:m?.kind==='aud'?I.note:'';
   const lbl=c.name+(c.curve?' · '+speedCurveLabel(c.curve.name):sp(c)!==1?` · ${sp(c)}x`:'')+(c.type==='media'&&!media[c.src]?' · impor file ini lagi':'');
   const on=sel===c.id||grp.has(c.id);
-  return `<div class="clip ${c.type==='gen'||c.type==='media'?'media':c.type} ${on?'sel':''}" role="button" tabindex="${clipTab(c)}" aria-pressed="${on}" aria-label="${esc(lbl)}" data-id="${c.id}" style="left:${GUT+c.start*pps}px;width:${Math.max(18,c.dur*pps)}px;top:${c.track*RH+4}px;${bg}"><span class="h" data-h="l">‹</span><span class="lb">${ic}${esc(lbl)}</span><span class="h" data-h="r">›</span></div>${keyMarks(c)}`;
+  // Seen from far away a clip is a bar: too narrow for a label, handles or a joint.
+  const bar=c.dur*pps<14&&!on;
+  return `<div class="clip ${c.type==='gen'||c.type==='media'?'media':c.type} ${on?'sel':''}" role="button" tabindex="${clipTab(c)}" aria-pressed="${on}" aria-label="${esc(lbl)}" data-id="${c.id}" style="left:${GUT+c.start*pps}px;width:${Math.max(18,c.dur*pps)}px;top:${c.track*RH+4}px;${bg}">${bar?'':'<span class="h" data-h="l">‹</span>'}<span class="lb">${ic}${esc(lbl)}</span>${bar?'':'<span class="h" data-h="r">›</span>'}</div>${keyMarks(c)}`;
  }).join('');
- for(const c of shown){if(c.type==='fx'||c.type==='text')continue;const n=nextOf(c);if(!n)continue;const on=c.tr&&TR.includes(c.tr.n);
+ for(const c of shown){if(c.type==='fx'||c.type==='text')continue;const n=nextOf(c);if(!n||c.dur*pps<14)continue;const on=c.tr&&TR.includes(c.tr.n);
   h+=`<button class="jn ${on?'on':''}" data-a="${esc(c.id)}" style="left:${GUT+(c.start+c.dur)*pps}px;top:${c.track*RH+12}px" aria-label="${on?'Transisi '+esc(c.tr.n):'Tambah transisi'}" title="${on?esc(c.tr.n):'Tambah transisi'}">${I.tr}</button>`}
  lay.innerHTML=h;
  lay.style.height=S.tracks.length*RH+'px';
