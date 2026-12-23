@@ -20,6 +20,7 @@ trap 'rm -rf "$tmpdir"' EXIT
 node --check "$script"
 node tests.mjs
 for t in identity server agents orchestra artifact hardening; do node "local/$t.test.mjs"; done
+node artifact/bridge.test.mjs
 bash scripts/build.sh
 node scripts/validate-artifact.mjs
 

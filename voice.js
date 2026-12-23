@@ -16,15 +16,14 @@ async function prepareStem(){
    const ctx=new OfflineAudioContext(2,1,rate),buffers=new Map()
    for(const key of stemCache.keys())if(![...p.keys.values()].includes(key))stemCache.delete(key)
    for(const [src,key] of p.keys){
-    if(!stemCache.has(key))stemCache.set(key,await ctx.decodeAudioData(await localFiles[key].arrayBuffer()))
-    buffers.set(src,stemCache.get(key))
+    if(!stemCache.has(key))stemCache.set(key,await sourceAudio(ctx,localFiles[key]))
+    if(stemCache.get(key))buffers.set(src,stemCache.get(key))
    }
    if(voicePlan()?.signature!==p.signature)return
    // Check the timeline once after preparing the plan. Rebuilding its full
    // signature per clip would make a long dialogue edit quadratic.
-   const plan=await prepareAudioPlan(p.clips,buffers,{check(){}})
+   const plan=await prepareAudioPlan(p.clips.filter(c=>buffers.has(c.src)),buffers,{check(){}})
    if(voicePlan()?.signature!==p.signature)return
-   if(plan.some(x=>x.offset+x.length>x.buffer.length+rate*.08))throw Error('Audio sumber tidak lengkap')
    const buffer=ctx.createBuffer(2,Math.ceil(total()*rate),rate)
    for(let ch=0;ch<2;ch++)mixSamples(plan,buffer.getChannelData(ch),ch)
    stem={signature:p.signature,buffer,ids:new Set(p.clips.map(c=>c.id))}

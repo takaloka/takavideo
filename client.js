@@ -4,8 +4,10 @@ const status=t=>{const el=$('status');if(el.textContent!==t){el.title=el.textCon
 // The inventory belongs in the snapshot: undoing a media removal has to bring
 // the entry back with its clips, or the restored timeline references media that
 // no longer exists and the project stops being saveable.
-function snapshot(){const out={clips:S.clips,tracks:S.tracks,markers:S.markers,ar:S.ar||'16:9',media:mInfo};if(S.master!=null&&S.master!==1)out.master=S.master;return JSON.stringify(out)}
-function project(){return JSON.stringify({...JSON.parse(snapshot()),media:mInfo})}
+function snapshot(){const out={clips:S.clips,tracks:S.tracks,markers:S.markers,ar:S.ar||'16:9',media:inOrder(mInfo)};if(S.master!=null&&S.master!==1)out.master=S.master;return JSON.stringify(out)}
+// Media is listed in id order, so two tabs holding the same project agree on its text.
+function inOrder(media){return Object.fromEntries(Object.entries(media).sort((a,b)=>a[0].slice(1)-b[0].slice(1)))}
+function project(){return snapshot()}
 // prune reconciles the media inventory against p. Only time travel asks for it:
 // a remote project can legitimately lag behind a local import, so pruning there
 // would discard media the server has not stored yet.
@@ -13,11 +15,13 @@ function apply(p,prune){
  if(playing)setPlay(false)
  sel=null;grp.clear();showMenu(false)
  if(prune&&p.media){
+  // A transcript describes the file, not an edit: going back in time keeps it.
+  for(const [id,m] of Object.entries(p.media)){const now=mInfo[id];if(now?.words&&!m.words&&now.key===m.key){m.words=now.words;if(now.transcriptSource)m.transcriptSource=now.transcriptSource}}
   for(const id of Object.keys(mInfo))if(!p.media[id])releaseMedia(id)
   for(const [id,m] of Object.entries(p.media))mInfo[id]=m
-  // Undoing a removal within the session can re-attach from the file still held
-  // in memory. After a reload only the stored copy remains, and that one is gone.
-  for(const [id,m] of Object.entries(p.media))if(!media[id]&&localFiles[m.key])loadFile(id,localFiles[m.key],m.kind).then(()=>{draw();render()},()=>{})
+  // Undoing a removal re-attaches from the file still held in memory. The removal
+  // also dropped the stored copy, so put that back for the next reload.
+  for(const [id,m] of Object.entries(p.media))if(!media[id]&&localFiles[m.key])storeFile(m.key,localFiles[m.key]),loadFile(id,localFiles[m.key],m.kind).then(()=>{draw();render()},()=>{})
  }
  Object.assign(S,{clips:p.clips,tracks:p.tracks,markers:p.markers})
  if(p.master!=null&&Number.isFinite(+p.master))S.master=clamp(+p.master,0,1)
@@ -65,6 +69,13 @@ async function dropFile(key){
  if(!db)return
  return new Promise(ok=>{const tx=db.transaction('files','readwrite');tx.objectStore('files').delete(key);tx.oncomplete=tx.onabort=tx.onerror=()=>ok()})
 }
+// Files this browser failed to keep. They play until the tab closes, then need
+// reconnecting, so the status says so for as long as that is true.
+const unstored=new Set()
+function storeFile(key,file){
+ return fileDB(key,file).then(()=>{unstored.delete(key)},e=>{unstored.add(key);say(e.message+'. Simpan media asli.')})
+}
+const notStored=()=>Object.values(mInfo).some(m=>unstored.has(m.key))
 let retryAt=0, failures=0, lastPoll=0,bridgeError='',syncError=''
 async function requestJSON(path,options){
  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),20000)
@@ -76,15 +87,22 @@ async function requestJSON(path,options){
   return await r.json()
  }finally{clearTimeout(timer)}
 }
+// The last project sent without an answer. If the server turns out to hold it,
+// the reply was lost, not the save, and the next change builds on it.
+let unconfirmed=''
 async function post(path,data){
  const opts={method:'POST',headers:{'Content-Type':'application/json','X-Studio':'1'},body:JSON.stringify(data)}
- try{return await requestJSON(path,opts)}
+ try{const r=await requestJSON(path,opts);if(path==='/project')unconfirmed='';return r}
  catch(e){
   if(path!=='/project'||e.message==='Periksa login Studio')throw e
-  const remote=await requestJSON(path,{cache:'no-store'})
-  if(JSON.stringify(remote.project)===JSON.stringify(data.project))return remote
-  if(remote.revision!==data.revision)throw Error('Konflik versi')
-  throw e
+  const sent=JSON.stringify(data.project),before=unconfirmed
+  if(e.message!=='Konflik versi')unconfirmed=sent
+  const remote=await requestJSON(path,{cache:'no-store'}),held=JSON.stringify(remote.project)
+  if(held===sent){unconfirmed='';return remote}
+  if(remote.revision===data.revision)throw e
+  if(!before||held!==before)throw Error('Konflik versi')
+  const r=await requestJSON(path,{...opts,body:JSON.stringify({...data,revision:remote.revision})})
+  unconfirmed='';return r
  }
 }
 async function wakeStudio(){
@@ -212,7 +230,8 @@ async function indexSource(id,f,kind,dur,key,allowCache){
 function upload(id,f,kind,dur,old=false){
  let key=old?mInfo[id].key:crypto.randomUUID()
  mInfo[id]={...(old?mInfo[id]:{}),kind,dur,name:f.name,key,size:f.size};localFiles[key]=f
- fileDB(key,f).catch(e=>say(e.message+'. Simpan media asli.'))
+ storeFile(key,f)
+ navigator.storage?.persist?.().catch(()=>{})
  pending++;queue=queue.then(async()=>{
  try{
  if(!media[id]||mInfo[id]?.key!==key)return
@@ -318,11 +337,20 @@ async function addFiles(files,ov=false){
 // A clip that runs past the end of its source makes validate() reject the whole project,
 // which used to leave Studio stuck on "Belum sinkron". Trim such clips to what the file
 // holds (or drop one that starts past its end) and report which ones changed.
+// Settings that only make sense for another kind of source. validate() refuses
+// them, so a clip whose source changes kind has to let go of them.
+const foreign={img:['rev','pan','stab','curve'],aud:['flip','wheels','stab'],vid:[]}
+function fitKind(c,kind){
+ let changed=false
+ for(const k of foreign[kind]||[])if(c[k]!=null){delete c[k];changed=true}
+ return changed
+}
 function repairProject(p){
  const fixed=[]
  p.clips=(p.clips||[]).filter(c=>{
   if(c.type!=='media')return true
-  const m=p.media?.[c.src];if(!m||m.kind==='img'||!(m.dur>0))return true
+  const m=p.media?.[c.src];if(m&&fitKind(c,m.kind))fixed.push(c.name||c.id)
+  if(!m||m.kind==='img'||!(m.dur>0))return true
   const k=c.sp||1
   if(c.curve||c.in+c.dur*k<=m.dur+.035)return true
   if(c.in>=m.dur-.05){c.in=0}
@@ -336,45 +364,57 @@ function repairProject(p){
 function validOrRepaired(p){
  try{validate(p);return []}catch(e){const fixed=repairProject(p);validate(p);return fixed}
 }
+// Returns the project text this tab now shares with the server. It is taken
+// before the media loads: what the user edits meanwhile is a change to send.
 async function receive(p,initial){
+ const theirs=JSON.stringify({clips:p.clips,tracks:p.tracks,markers:p.markers,ar:p.ar,media:inOrder(p.media||{}),...(p.master!=null&&p.master!==1?{master:p.master}:{})})
  const fixed=validOrRepaired(p);loading=true
+ let shared=theirs
  if(fixed.length)setTimeout(()=>say('Klip melewati panjang file dan dirapikan: '+fixed.join(', ')),0)
  try{
  if(!initial)save()
+ // Media this tab had already saved and the server no longer lists was removed elsewhere.
+ if(ready&&baseline)for(const id of Object.keys(JSON.parse(baseline).media||{}))if(!p.media[id]&&mInfo[id])releaseMedia(id)
  for(let [id,m] of Object.entries(p.media)){
  if(media[id]&&mInfo[id]?.key!==m.key){discardProxy(id);media[id].el.pause?.();URL.revokeObjectURL(media[id].url);delete media[id]}
  mInfo[id]=m
  }
  apply(p)
+ if(!fixed.length)shared=JSON.stringify({...JSON.parse(snapshot()),media:inOrder(p.media)})
  for(let [id,m] of Object.entries(p.media))if(!media[id]){
  try{const f=localFiles[m.key]||await fileDB(m.key);if(f){await loadFile(id,f,m.kind);if(!m.from)upload(id,f,m.kind,m.dur,true)}}catch{}
  }
  fitClips();draw();render()
  }finally{loading=false}
+ return shared
 }
 const busy=()=>beatBusy||pickC||playing||playPending||drag||tdrag||rec||scrub||loading||document.activeElement?.closest('input,select,textarea,[contenteditable]:not([contenteditable="false"])')||document.querySelector('dialog[open]')
-let poll=0
+let poll=0,onlyHere=false
 async function sync(){
  if(!navigator.onLine||updating||conflict||loading||rec||drag||tdrag||Date.now()<retryAt)return
  updating=true
  try{
  let now=project()
  if(ready&&now!==baseline){
- const proj=JSON.parse(now),fixed=validOrRepaired(proj)
+ const proj=JSON.parse(now)
+ let fixed;try{fixed=validOrRepaired(proj)}catch{throw Error('Perubahan terakhir tidak bisa disimpan. Urungkan, atau unduh cadangan.')}
  if(fixed.length){apply(proj);draw();render();now=project();say('Klip melewati panjang file dan dirapikan: '+fixed.join(', '))}
- status('Menyimpan…');const result=await post('/project',{project:JSON.parse(now),revision});revision=result.revision;baseline=now
+ status('Menyimpan…');const result=await post('/project',{project:JSON.parse(now),revision});revision=result.revision;baseline=now;onlyHere=!!result.local
  }else if(!ready||(!busy()&&Date.now()>poll)){
  poll=Date.now()+3500
  let data=await requestJSON('/project',{headers:ready?{'If-None-Match':revision}:{},cache:'no-store'})
  if(data){
  if(ready&&(now!==project()||busy()||data.revision===revision))return
- if(data.project){await receive(data.project,!ready);if(ready)say('Timeline diperbarui.')}
- revision=data.revision;baseline=data.project?JSON.stringify({clips:data.project.clips,tracks:data.project.tracks,markers:data.project.markers,ar:data.project.ar,media:data.project.media,...(data.project.master!=null&&data.project.master!==1?{master:data.project.master}:{})}):project();ready=true;document.body.inert=false
+ onlyHere=!!data.local
+ let shared=null
+ if(data.project){shared=await receive(data.project,!ready);if(ready)say('Timeline diperbarui.')}
+ revision=data.revision;baseline=shared??project();ready=true;document.body.inert=false
  }}else return
  retryAt=failures=0;syncError=''
- status(pending?'Analisis…':S.clips.some(c=>c.type==='media'&&!media[c.src])?'Media hilang':project()===baseline?'Tersimpan':'Menyimpan…')
+ status(pending?'Analisis…':S.clips.some(c=>c.type==='media'&&!media[c.src])?'Media hilang':notStored()?'Media belum tersimpan di browser':onlyHere?'Tersimpan di browser ini saja':project()===baseline?'Tersimpan':'Menyimpan…')
  }catch(e){conflict=e.message==='Konflik versi';retryAt=Date.now()+Math.min(30000,1000*2**Math.min(5,failures++))
- syncError=conflict?'Konflik versi':e.message==='Periksa login Studio'?e.message:'Belum sinkron'
+ syncError=conflict?'Konflik versi':e.message==='Periksa login Studio'||/tidak bisa disimpan/.test(e.message)?e.message:'Belum sinkron'
+ if(syncError===e.message&&failures===1)say(syncError)
  status(syncError);if(!ready)say(syncError+' · Mencoba lagi')
  console.warn('Studio sync',syncError)}finally{updating=false}
 }
@@ -398,12 +438,13 @@ $('latest').onclick=()=>location.reload()
 $('backup').onclick=()=>download(new Blob([project()],{type:'application/json'}),'Takaloka-Studio.json')
 $('restore').onclick=()=>$('jsonFile').click()
 async function restoreBackup(f,expected){
+ if(conflict)throw Error('Muat ulang versi terbaru dulu, baru pulihkan cadangan.')
  const p=validate(JSON.parse(await f.text()))
  if(expected&&(expected!==revision||project()!==baseline))throw Error('Proyek berubah sebelum pemulihan')
  if(Object.entries(p.media).some(([k,m])=>mInfo[k]&&mInfo[k].key!==m.key))throw Error('Cadangan tidak cocok')
  $('settings').close();await receive(p,false);await sync()
 }
-$('jsonFile').onchange=async e=>{let f=e.target.files[0];e.target.value='';if(!f)return;try{await restoreBackup(f)}catch{$('syncInfo').hidden=false;$('syncInfo').textContent='Cadangan tidak cocok.'}}
+$('jsonFile').onchange=async e=>{let f=e.target.files[0];e.target.value='';if(!f)return;try{await restoreBackup(f)}catch(e){$('syncInfo').hidden=false;$('syncInfo').textContent=conflict?e.message:'Cadangan tidak cocok.'}}
 
 const types=['video/mp4;codecs="avc1.640028,mp4a.40.2"','video/mp4;codecs=avc1,mp4a','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm']
 for(let ext of ['mp4','webm']){let t=types.find(t=>t.startsWith('video/'+ext)&&window.MediaRecorder?.isTypeSupported(t));if(t)$('format').add(new Option(ext.toUpperCase(),t))}

@@ -35,13 +35,15 @@ async function mp4Index(file){
  const box=entry.avcC||entry.hvcC||entry.vpcC||entry.av1C
  let description
  if(box){const ds=new MP4BoxLib.DataStream(undefined,0,MP4BoxLib.DataStream.BIG_ENDIAN);box.write(ds);description=new Uint8Array(ds.buffer,8)}
- // The first edit says where presentation time 0 sits in the media timeline.
- const edit=trak.edts?.elst?.entries?.find(e=>e.media_time>=0)
+ // The first edit with media says where it sits in the media timeline; an empty
+ // edit before it is a late start. More edits than that are left to the player.
+ const edits=trak.edts?.elst?.entries||[],first=edits.findIndex(e=>e.media_time>=0),edit=edits[first]
+ const late=edits.slice(0,Math.max(0,first)).reduce((n,e)=>n+e.segment_duration,0)/(mp4.moov.mvhd.timescale||1)
  const timescale=trak.mdia.mdhd.timescale,shift=edit?edit.media_time:Math.min(...samples.slice(0,30).map(s=>s.cts))
  const m=track.matrix||[65536,0,0,0,65536,0,0,0,1073741824]
  const a=m[0]|0,b=m[1]|0,rotation=((Math.round(Math.atan2(b,a)*180/Math.PI)%360)+360)%360
- const index={useElement:!!entry.vpcC&&entry.vpcC.matrixCoefficients!==1,codec:track.codec,width:track.video?.width||entry.width,height:track.video?.height||entry.height,description,timescale,shift,rotation,
-  samples:samples.map(s=>({offset:s.offset,size:s.size,ts:Math.round((s.cts-shift)*1e6/timescale),sync:!!s.is_sync}))}
+ const index={useElement:!!entry.vpcC&&entry.vpcC.matrixCoefficients!==1||edits.filter(e=>e.media_time>=0).length>1,codec:track.codec,width:track.video?.width||entry.width,height:track.video?.height||entry.height,description,timescale,shift,rotation,
+  samples:samples.map(s=>({offset:s.offset,size:s.size,ts:Math.round(((s.cts-shift)/timescale+late)*1e6),sync:!!s.is_sync}))}
  mp4IndexCache.set(file,index)
  return index
 }
@@ -59,7 +61,7 @@ class FrameReader{
  reset(at){
   for(const f of this.out)f.close();this.out=[]
   if(this.dec&&this.dec.state!=='closed')this.dec.close()
-  this.dec=new VideoDecoder({output:f=>this.out.push(f),error:e=>{this.err=e}})
+  this.dec=new VideoDecoder({output:f=>{this.out.push(f);this.thin()},error:e=>{this.err=e}})
   const cfg={codec:this.ix.codec,codedWidth:this.ix.width,codedHeight:this.ix.height}
   if(this.ix.description)cfg.description=this.ix.description
   this.dec.configure(cfg);this.next=at;this.flushed=false
@@ -79,9 +81,21 @@ class FrameReader{
   }
   return this.cache.buf.subarray(s.offset-this.cache.from,s.offset-this.cache.from+s.size)
  }
+ // On the way to the target only the newest frame matters. Each open one holds
+ // megabytes, and decoders stop when too many are out.
+ thin(){while(this.out.length>1&&this.out[1].timestamp<=this.target)this.out.shift().close()}
+ // A decoder can stall for good. Give up on cancel, or after 15 seconds.
+ async drain(){
+  let timer
+  const stalled=new Promise((ok,no)=>{
+   const end=performance.now()+15000
+   timer=setInterval(()=>{if(rec?.cancel||performance.now()>end)no(Error('Pembaca video berhenti'))},100)
+  })
+  try{await Promise.race([this.dec.flush(),stalled])}finally{clearInterval(timer)}
+ }
  // The frame a <video> element would show at time t (seconds): the last one presented at or before t.
  async frameAt(t){
-  const target=Math.round(t*1e6)+50,s=this.ix.samples
+  const target=this.target=Math.round(t*1e6)+50,s=this.ix.samples
   const nextSync=()=>{for(let i=this.next;i<s.length;i++)if(s[i].sync)return s[i].ts;return Infinity}
   if(!this.dec||(this.cur&&target<this.cur.timestamp)||(!this.out.some(f=>f.timestamp<=target)&&target>nextSync()+2e6)){
    if(this.cur){this.cur.close();this.cur=null}
@@ -89,7 +103,9 @@ class FrameReader{
   }
   for(let guard=0;guard<100000;guard++){
    if(this.err)throw this.err
+   if(rec?.cancel)throw Error('Ekspor dibatalkan')
    this.out.sort((a,b)=>a.timestamp-b.timestamp)
+   this.thin()
    const done=this.flushed||this.out.some(f=>f.timestamp>target)
    if(done){
     let best=null
@@ -106,8 +122,8 @@ class FrameReader{
     const d=await this.data(this.next),x=s[this.next]
     this.dec.decode(new EncodedVideoChunk({type:x.sync?'key':'delta',timestamp:x.ts,data:d}))
     this.next++
-    if(this.dec.decodeQueueSize>3||this.out.length===0&&this.next%8===0)await new Promise(r=>setTimeout(r,0))
-   }else if(!this.flushed){await this.dec.flush();this.flushed=true}
+    if(this.dec.decodeQueueSize>3||this.out.length===0&&this.next%8===0)await nextTask()
+   }else if(!this.flushed){await this.drain();this.flushed=true}
    else return this.drawable()
   }
   throw Error('Frame tidak ditemukan')

@@ -38,8 +38,8 @@ window.stability=async()=>{
   for(let i=3;i<expected.length;i+=4)if(Math.abs(expected[i]-actual[i])>1)throw Error(mask+' edge '+mf)
  }
  const c={...a,track:0,src:'m3',vol:1}
- const sound=new AudioBuffer({numberOfChannels:1,length:48000,sampleRate:48000})
- const ch=sound.getChannelData(0);ch.fill(.1,0,24000);ch.fill(.3,24000)
+ const sound=new AudioBuffer({numberOfChannels:2,length:48000,sampleRate:48000})
+ for(const n of [0,1]){const ch=sound.getChannelData(n);ch.fill(.1,0,24000);ch.fill(.3,24000)}
  const el={readyState:4,paused:true,duration:1,currentTime:.25,playbackRate:1}
  media.m3={kind:'aud',el};mInfo.m3={kind:'aud',key:'qa',dur:1}
  localFiles.qa=new Blob();stemCache.set('qa',sound);S.clips=[c]

@@ -113,7 +113,7 @@ function removeMedia(row,expected){
   // points at it. localFiles keeps the bytes for the rest of the session so an
   // undo can re-attach; a reload is what makes the removal final.
   const live=new Set(Object.values(mInfo).map(m=>m.key))
-  for(const key of keys)if(!live.has(key))dropFile(key).catch(()=>{})
+  for(const key of keys)if(!live.has(key))for(const k of [key,'last-render:'+key])dropFile(k).catch(()=>{})
   organize();draw();render();upd();insp();renderLibrary();sync()
   say(doomed.length?'Media dan '+doomed.length+' klip dihapus.':'Media dihapus.')
  }

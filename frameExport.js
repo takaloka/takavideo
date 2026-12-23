@@ -13,22 +13,26 @@ async function exportVideoConfig(w,h,fps){
  }
  return null
 }
-// Use a fixed clock. The real-time path remains available for unsupported codecs,
-// and large decoded soundtracks.
+// Use a fixed clock. The real-time path remains available for unsupported codecs
+// and very long timelines; recorderNote tells the user why it is used.
+let recorderNote=''
 async function offlineMix(job){
  const audible=S.clips.filter(c=>isAV(c)&&trackHeard(c.track)&&(c.vol!==0||c.keys?.vol))
  if(!audible.length||S.master===0)return null
  const processed=audible.reduce((n,c)=>n+(c.nr||c.rev||c.curve||sp(c)!==1?c.dur:0),0)
  const ids=[...new Set(audible.map(c=>c.src))]
  const seconds=ids.reduce((n,k)=>n+(mInfo[k]?.dur||media[k].el.duration),0)
- if(!Number.isFinite(seconds)||seconds+job.expected+processed>720)throw Error('Audio terlalu panjang untuk memori')
+ if(!Number.isFinite(seconds))throw Error('Durasi audio belum terbaca')
+ // Long sources: decode only the stretch each clip plays.
+ if(seconds+job.expected+processed>720)return mixDown(job,...await clipAudio(audible,job))
  const ctx=new OfflineAudioContext(2,1,48000),buffers=new Map()
  for(const id of ids){
   job.check()
   const m=mInfo[id],file=localFiles[m?.key]
   if(!file)throw Error('Sumber audio lokal belum siap')
   try{
-   buffers.set(id,stemCache.get(m.key)||await ctx.decodeAudioData(await file.arrayBuffer()))
+   const buffer=stemCache.get(m.key)||await sourceAudio(ctx,file)
+   if(buffer)buffers.set(id,buffer)
   }catch(err){
    // Only skip if the video element confirms there is no audio track.
    const el=media[id].el
@@ -38,9 +42,27 @@ async function offlineMix(job){
    if(hasAudio)throw err
   }
  }
- if(!buffers.size)return null
- const plan=await prepareAudioPlan(audible.filter(c=>buffers.has(c.src)),buffers,job)
- if(plan.some(x=>x.offset+x.length>x.buffer.length+3840))throw Error('Audio sumber tidak lengkap')
+ return mixDown(job,audible.filter(c=>buffers.has(c.src)),buffers)
+}
+async function clipAudio(audible,job){
+ const spare=.1,span=c=>[Math.max(0,(c.in||0)-spare),(c.in||0)+forwardDelta(c,c.dur)+spare]
+ const used=audible.reduce((n,c)=>{const [from,to]=span(c);return n+to-from+(c.nr||c.rev||c.curve||sp(c)!==1?c.dur:0)},0)
+ if(used+job.expected>1500)throw Error('Audio terlalu panjang untuk memori')
+ const clips=[],buffers=new Map()
+ for(const c of audible){
+  job.check()
+  const file=localFiles[mInfo[c.src]?.key]
+  if(!file)throw Error('Sumber audio lokal belum siap')
+  const [from,to]=span(c),buffer=await sourceAudioRange(file,from,to,job)
+  if(!buffer)continue
+  const src=Symbol(c.id)
+  buffers.set(src,buffer);clips.push({...c,src,in:(c.in||0)-from})
+ }
+ return [clips,buffers]
+}
+async function mixDown(job,clips,buffers){
+ if(!clips.length)return null
+ const ctx=new OfflineAudioContext(2,1,48000),plan=await prepareAudioPlan(clips,buffers,job)
  const out=ctx.createBuffer(2,Math.ceil(job.expected*48000),48000)
  for(let ch=0;ch<2;ch++){
   const dst=out.getChannelData(ch)
@@ -50,7 +72,9 @@ async function offlineMix(job){
  return out
 }
 async function fixedFrameExport(type){
- if(!window.VideoEncoder||!window.VideoFrame||!type||total()>600)return false
+ if(total()>600){recorderNote='video lebih dari 10 menit';return false}
+ recorderNote='browser ini tidak mendukung ekspor per frame'
+ if(!window.VideoEncoder||!window.VideoFrame||!type)return false
  const ext=type.startsWith('video/mp4')?'mp4':'webm',mp4=ext==='mp4'
  const [width,height]=dims(),fps=+$('rate').value
  const v=mp4?await exportVideoConfig(width,height,fps):{codec:'vp8',width,height,framerate:fps,bitrate:8000000,latencyMode:'quality'}
@@ -74,6 +98,7 @@ async function fixedFrameExport(type){
     if(!(await AudioEncoder.isConfigSupported(a)).supported)return false
    }
   }
+  const delay=pcm&&a.codec==='mp4a.40.2'?await aacDelay(a):0
   job.check()
   const lib=StudioMux[ext],target=new lib.ArrayBufferTarget()
   const mux=new lib.Muxer({target,firstTimestampBehavior:'offset',
@@ -110,7 +135,7 @@ async function fixedFrameExport(type){
    while(video.encodeQueueSize>4||audio?.encodeQueueSize>12||render(true)===false){
     job.check()
     if(performance.now()>end)throw Error('Frame belum siap')
-    await sleep(5)
+    await (document.hidden?nextTask():sleep(5))
    }
    const frame=new VideoFrame(cv,{timestamp:stamp(i),duration:stamp(i+1)-stamp(i)})
    try{video.encode(frame,{keyFrame:i%(fps*2)===0})}finally{frame.close()}
@@ -123,14 +148,15 @@ async function fixedFrameExport(type){
    }
    const pct=Math.floor(100*i/count)
    if(job.pct!==pct){job.pct=pct;say('Ekspor '+pct+'% · Esc untuk batal',true);upd()}
-   if(performance.now()-lastYield>40){await sleep(0);lastYield=performance.now()}
+   if(performance.now()-lastYield>40){await nextTask();lastYield=performance.now()}
   }
   await Promise.all([video.flush(),audio?.flush()])
   job.check()
   if(frames!==count||pcm&&!samples)throw Error('Frame ekspor tidak lengkap')
   mux.finalize()
-  blob=new Blob([target.buffer],{type:'video/'+ext})
+  blob=new Blob([delay?trimAudioStart(target.buffer,delay,pcm.length):target.buffer],{type:'video/'+ext})
  }catch(e){
+  recorderNote=e.message
   if(!job.cancel)console.warn('Ekspor per frame tidak tersedia',e)
  }finally{
   exportFrames=null

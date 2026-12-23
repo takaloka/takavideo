@@ -217,7 +217,7 @@ function refreshPanels(){
 }
 function updateHealth(){
  const health=$('health')
- const msg=!navigator.onLine?'Offline':syncError||bridgeError||(!ready?'Memuat…':loading?'Memuat media…':rec?'Ekspor…':commandBusy?'Memproses…':project()!==baseline?'Menyimpan…':S.clips.some(c=>c.type==='media'&&!media[c.src])?'Media hilang':pending?'Analisis…':editorPaused()?'Tersimpan':!lastPoll?'Menghubungkan…':Date.now()-lastPoll>16000?'Menunggu editor':'Tersimpan')
+ const msg=!navigator.onLine?'Offline':syncError||bridgeError||(!ready?'Memuat…':loading?'Memuat media…':rec?'Ekspor…':commandBusy?'Memproses…':project()!==baseline?'Menyimpan…':S.clips.some(c=>c.type==='media'&&!media[c.src])?'Media hilang':notStored()?'Media belum tersimpan di browser':onlyHere?'Tersimpan di browser ini saja':pending?'Analisis…':editorPaused()?'Tersimpan':!lastPoll?'Menghubungkan…':Date.now()-lastPoll>16000?'Menunggu editor':'Tersimpan')
  health.textContent=msg
  health.title='Proyek · '+msg+(lastPoll?' · Respons editor '+Math.floor((Date.now()-lastPoll)/1000)+' dtk lalu':'')
  health.classList.toggle('warn',!!(syncError||bridgeError||!navigator.onLine))

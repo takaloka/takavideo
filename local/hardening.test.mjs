@@ -4,13 +4,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {execFile,spawn} from 'node:child_process'
 import {promisify} from 'node:util'
-import {cp,mkdir,mkdtemp,rm,symlink,utimes,writeFile} from 'node:fs/promises'
+import {cp,mkdir,mkdtemp,readFile,readdir,rm,symlink,utimes,writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {dirname,join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import app from '../worker/index.js'
 import {memoryBucket,fileBucket} from './bucket.mjs'
-import {importArtifact} from './artifact.mjs'
+import {exportArtifact,importArtifact} from './artifact.mjs'
 import {options,refuse,rpc,serve} from './server.mjs'
 import {orchestra,runAgent,toolCaller} from './orchestra.mjs'
 import {anthropic,openai} from './providers.mjs'
@@ -256,4 +256,20 @@ test('an artifact import refuses a broken project and a lost race',()=>scratch(a
  await write(empty())
  const put=s.bucket.put;s.bucket.put=async(k,...x)=>k===s.key?null:put(k,...x)
  await assert.rejects(importArtifact(s.bucket,'saya',dir),/Konflik/)
+}))
+test('an artifact project stored in parts goes in and out whole',()=>scratch(async dir=>{
+ const s=studio('saya'),words=Array.from({length:20000},(_,i)=>[i,i+.5,'kata é '+i])
+ const project=withClip(undefined,{m1:media(1,{dur:30000,words})}),text=JSON.stringify(project),half=text.length>>1
+ await writeFile(join(dir,'proyek.json'),JSON.stringify({revision:'r1',project:null,parts:2}))
+ await assert.rejects(importArtifact(s.bucket,'saya',dir),/bagian/)
+ await mkdir(join(dir,'bagian'))
+ for(const [i,t] of [text.slice(0,half),text.slice(half)].entries())await writeFile(join(dir,'bagian',i+'.json'),JSON.stringify({text:t}))
+ await importArtifact(s.bucket,'saya',dir)
+ assert.deepEqual((await s.call('read_timeline')).project,project)
+ const out=join(dir,'keluar');await exportArtifact(s.bucket,'saya',out)
+ const main=JSON.parse(await readFile(join(out,'proyek-baru.json'),'utf8')),names=await readdir(join(out,'bagian-baru'))
+ assert.equal(main.project,null);assert.equal(main.parts,names.length)
+ const parts=await Promise.all(names.map((_,i)=>readFile(join(out,'bagian-baru',i+'.json'),'utf8')))
+ assert.ok(parts.every(p=>Buffer.byteLength(p)<=262144))
+ assert.deepEqual(JSON.parse(parts.map(p=>JSON.parse(p).text).join('')),project)
 }))

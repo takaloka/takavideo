@@ -51,9 +51,9 @@ function stabSource(el){
 }
 function stabShown(c,t,m){
  const el=m?.el
- if(el&&Number.isFinite(el.currentTime)&&typeof elapsedFor==='function'){
+ if(el&&Number.isFinite(el.currentTime)&&typeof beatOffset==='function'){
   if(!el.paused)stabWatch(el)
-  const local=elapsedFor(c,stabSource(el)-(c.in||0))
+  const local=beatOffset(c,stabSource(el)-(c.in||0))
   if(Number.isFinite(local))return Math.max(0,Math.min(c.dur,local))
  }
  return t-c.start

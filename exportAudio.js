@@ -7,12 +7,16 @@ function offlineLength(c){
 function audioSlice(c,buffer){
  const start=Math.round((c.in||0)*mixRate)
  const n=Math.round(forwardDelta(c,c.dur)*mixRate)
- if(n<1||start<0||start+n>buffer.length+3840)throw Error('Audio sumber tidak lengkap')
+ if(n<1||start<0)throw Error('Audio sumber tidak lengkap')
  return Array.from({length:Math.min(2,buffer.numberOfChannels)},(_,i)=>{
   const data=new Float32Array(n)
   data.set(buffer.getChannelData(i).subarray(start,start+n))
   return data
  })
+}
+// Let the browser work without a timer: hidden tabs hold timers for a second.
+function nextTask(){
+ return new Promise(ok=>{const {port1,port2}=new MessageChannel();port1.onmessage=()=>{port1.close();ok()};port2.postMessage(0)})
 }
 // Overlap-add with a shared alignment for both channels. Search near the
 // integrated time rather than accumulating rounded hops on variable curves.
@@ -32,7 +36,7 @@ async function retimeAudio(c,src,job){
  const dst=src.map(()=>new Float32Array(length))
  const hop=Math.max(1,Math.min(720,Math.floor((last+1)/2)))
  for(let i=0;i<length;i+=hop){
-  if(i%(hop*64)===0){await sleep(0);job.check()}
+  if(i%(hop*64)===0){await nextTask();job.check()}
   const size=Math.min(2*hop,length-i),overlap=Math.min(hop,size)
   const target=Math.max(0,Math.min(last+1-size,Math.round(forwardDelta(c,i/mixRate)*mixRate)))
   let best=target,score=-Infinity

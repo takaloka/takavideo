@@ -37,7 +37,7 @@ function mixSamples(plan,dst,channel){
   const other=pan&&!mono?x.buffer.getChannelData(1-channel):null
   const angle=(mono?(pan+1)/2:Math.abs(pan))*Math.PI/2
   const toward=channel===(pan>0?1:0)
-  const direct=!pan?1:mono?(channel?Math.sin(angle):Math.cos(angle)):toward?1:Math.cos(angle)
+  const direct=!pan&&!mono?1:mono?(channel?Math.sin(angle):Math.cos(angle)):toward?1:Math.cos(angle)
   const cross=other&&toward?Math.sin(angle):0
   const count=x.pre+x.length+x.post
   for(let j=0;j<count;j++){
