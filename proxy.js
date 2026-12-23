@@ -23,7 +23,7 @@ function scheduleProxy(id,file){
  if(!proxyRunning)void processProxies()
 }
 function proxyBusy(){
- return playing||rec||loading||pending||document.hidden||drag||tdrag||scrub||stabJob||speechJob
+ return playing||rec||loading||pending||document.hidden||drag||tdrag||scrub||stabJob||speechJob||personNow
 }
 async function processProxies(){
  proxyRunning=true

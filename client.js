@@ -67,7 +67,7 @@ async function fileDB(key,file){
 async function dropFile(key){
  const db=await cache
  if(!db)return
- return new Promise(ok=>{const tx=db.transaction('files','readwrite');tx.objectStore('files').delete(key);tx.oncomplete=tx.onabort=tx.onerror=()=>ok()})
+ return new Promise(ok=>{const tx=db.transaction('files','readwrite');for(const k of [key,'orang-v1:'+key])tx.objectStore('files').delete(k);tx.oncomplete=tx.onabort=tx.onerror=()=>ok()})
 }
 // Files this browser failed to keep. They play until the tab closes, then need
 // reconnecting, so the status says so for as long as that is true.
@@ -339,7 +339,7 @@ async function addFiles(files,ov=false){
 // holds (or drop one that starts past its end) and report which ones changed.
 // Settings that only make sense for another kind of source. validate() refuses
 // them, so a clip whose source changes kind has to let go of them.
-const foreign={img:['rev','pan','stab','curve'],aud:['flip','wheels','stab'],vid:[]}
+const foreign={img:['rev','pan','stab','curve'],aud:['flip','wheels','stab','person'],vid:[]}
 function fitKind(c,kind){
  let changed=false
  for(const k of foreign[kind]||[])if(c[k]!=null){delete c[k];changed=true}

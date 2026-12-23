@@ -686,6 +686,7 @@ function paintProperties(){
    if(mixReset)mix.head.append(mixReset)
    keyed(mix,'Opasitas','op')
   }else if(sub==='Latar'){
+   if(c.type==='media')paintPersonPanel(c,flatGroup)
    const p=flatGroup('Chroma key',['ck'])
    dropdown(p.head,'chromaColor','Chroma key',[['','Mati'],...KEYC],c.ck?.c||'',k=>{if(k)c.ck={c:k,t:c.ck?.t??.4};else delete c.ck})
    p.head.classList.add('keyAlign')

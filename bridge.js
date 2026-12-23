@@ -23,6 +23,11 @@ async function audioSample(src,start,duration){
 async function runStudio(j){
  const a=j.action,c=S.clips.find(x=>x.id===j.id)
  if(j.revision!==revision||baseline!==project()||loading||rec||conflict||drag||tdrag||speechJob||stabJob)throw Error('Editor berubah atau sedang digunakan')
+ if(a==='review_frames'||a==='frame'&&!j.src){
+  if(playing)setPlay(false)
+  await personReady(personAround(a==='frame'?[j.time]:j.schedule.samples.map(s=>s.time)),()=>j.revision!==revision||rec)
+  if(j.revision!==revision||baseline!==project()||loading||rec||drag||tdrag)throw Error('Editor berubah atau sedang digunakan')
+ }
  if(a==='review_frames')return reviewFrames(j)
  if(a==='scan_source'){
   const m=mInfo[j.src],f=localFiles[m.key]||await fileDB(m.key)
@@ -141,7 +146,7 @@ async function commandTick(){
      await sleep(600*2**attempt)}
    }
   })
-  let sending=false;interval=setInterval(()=>{if(sending)return;sending=true;report('running',{detail:['import_media','reconnect'].includes(job.action)?(loading?'Memuat file':'Pilih file di panel Media'):rec?'Ekspor '+rec.pct+'%':speechJob?speechNote.textContent:stabJob?'Stabilkan '+(stabNote||''):'Memproses'}).catch(()=>console.warn('Studio heartbeat failed')).finally(()=>sending=false)},18000)
+  let sending=false;interval=setInterval(()=>{if(sending)return;sending=true;report('running',{detail:['import_media','reconnect'].includes(job.action)?(loading?'Memuat file':'Pilih file di panel Media'):rec?'Ekspor '+rec.pct+'%':speechJob?speechNote.textContent:stabJob?'Stabilkan '+(stabNote||''):personNote||'Memproses'}).catch(()=>console.warn('Studio heartbeat failed')).finally(()=>sending=false)},18000)
   let result
   try{
    result=await runStudio(job)

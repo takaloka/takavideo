@@ -41,7 +41,7 @@ function critiqueHow(p,c,speakers){
  const parts=[c.type==='media'?speakers.has(c.src)?'speaker copy':'picture':{text:'text',fx:'effect '+c.name,gen:'graphic'}[c.type]]
  if(c.type==='media'||c.type==='gen')parts.push('size '+(mid('zm')<.35?'small':mid('zm')<.85?'medium':'full'))
  if(c.type!=='fx')parts.push('x '+third(mid('x')),'y '+third(mid('y')))
- for(const [k,name] of [['mask','mask'],['bl','blend'],['ain','enters'],['aout','leaves'],['motion','motion']])if(c[k])parts.push(name+' '+c[k])
+ for(const [k,name] of [['person','cut out'],['mask','mask'],['bl','blend'],['ain','enters'],['aout','leaves'],['motion','motion']])if(c[k])parts.push(name+' '+c[k])
  const moving=Object.keys(c.keys||{}).filter(critiqueMoves).sort()
  if(moving.length)parts.push('moves '+moving.join('+'))
  return parts.join(', ')

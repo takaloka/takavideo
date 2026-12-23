@@ -73,7 +73,7 @@ function resizeKeep(w,h){
 }
 function coversFrame(c,t,joins){
  if(c.type!=='media'||!isVis(c)||media[c.src]?.kind!=='vid'||c.stab)return false
- if(c.mask||c.ck||c.bl||joins.some(j=>j.a===c||j.b===c))return false
+ if(c.person||c.mask||c.ck||c.bl||joins.some(j=>j.a===c||j.b===c))return false
  // Extents alone cannot prove coverage for transparent overlays.
  const file=localFiles[mInfo[c.src]?.key]
  if(file?.type!=='video/mp4')return false
@@ -92,7 +92,7 @@ function coveredBelow(vis,t,joins){
 const layerGrades=['ev','hi','sh','whites','blacks','brilliance','vignette','sharp','clarity','fade','grain','warm','green','tint']
 // True when drawClip can paint the clip in one pass: nothing reads or reshapes its own pixels.
 function directDraw(c,L){
- return !L.tp&&!layerGrades.some(k=>L.grade[k])&&!wheelActive(c.wheels)&&!(c.ck&&noKey!==c.id)&&!(c.mask&&MK[c.mask])
+ return !c.person&&!L.tp&&!layerGrades.some(k=>L.grade[k])&&!wheelActive(c.wheels)&&!(c.ck&&noKey!==c.id)&&!(c.mask&&MK[c.mask])
 }
 // A single playback clock owns both preview windows and ordinary playback.
 let previewEnd=null
@@ -247,7 +247,7 @@ function composeTransition(oc,W,H,n,p,paintA,paintB,paintCurrent,tr){
 // only within the pair, still compositing both painters for blur and alpha.
 function sameSplitLook(a,b){
  if(!isAV(a)||!continuousCut(a,b)||playerFor(a)!==playerFor(b)||noKey)return false
- for(const clip of [a,b])if(clip.keys||clip.ain||clip.aout||clip.stab||clip.adj?.grain||clip.grades)return false
+ for(const clip of [a,b])if(clip.person||clip.keys||clip.ain||clip.aout||clip.stab||clip.adj?.grain||clip.grades)return false
  const look=({id,name,start,dur,in:offset,tr,...rest})=>JSON.stringify(rest)
  return look(a)===look(b)
 }

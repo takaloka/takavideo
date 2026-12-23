@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "bash scripts/build.sh",
-    "test": "node tests.mjs && node local/identity.test.mjs && node local/server.test.mjs && node local/agents.test.mjs && node local/orchestra.test.mjs && node local/artifact.test.mjs && node local/hardening.test.mjs && node local/compose.test.mjs && node local/story.test.mjs && node local/critique.test.mjs && node artifact/bridge.test.mjs",
+    "test": "node tests.mjs && node local/identity.test.mjs && node local/server.test.mjs && node local/agents.test.mjs && node local/orchestra.test.mjs && node local/artifact.test.mjs && node local/hardening.test.mjs && node local/compose.test.mjs && node local/story.test.mjs && node local/critique.test.mjs && node local/person.test.mjs && node artifact/bridge.test.mjs",
     "check": "bash check.sh",
     "check:browser": "python3 compile.py && python3 scripts/check-editor.py && python3 scripts/check-local.py && python3 scripts/check-compose.py && python3 scripts/check-render.py && python3 scripts/check-export.py && CHECK_MP4=1 python3 scripts/check-export.py",
     "validate": "node scripts/validate-artifact.mjs",

@@ -4,7 +4,7 @@ const renderedLayers=new Map()
 function layerKey(c,m,b,t,look,animation){
  if(typeof WeakRef==="undefined"||rec||noKey||(!c.mask&&!c.ck&&!c.wheels&&!c.adj&&!c.grades&&!c.flt))return null
  if(m.kind!=='img'&&(!m.el.paused||m.el.seeking||m.el.readyState<2))return null
- if(c.stab||c.keys||look.grade.grain)return null
+ if(c.person||c.stab||c.keys||look.grade.grain)return null
  const {tr,op,bl,...visual}=c
  return JSON.stringify([playing,W,H,visual,b,look,animation,m.kind==='img'?null:m.el.currentTime])
 }

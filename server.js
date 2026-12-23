@@ -56,6 +56,8 @@ const RECOGNITION_CSP=[
 ].join('; ')
 // RNNoise compiles its own WebAssembly SIMD. That stays off the document policy.
 const NOISE_CSP=["default-src 'none'","script-src 'self' 'wasm-unsafe-eval'"].join('; ')
+// The model runs in its own worker, so the page itself never gets these sources.
+const PERSON_CSP=["default-src 'none'","script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' https://cdn.jsdelivr.net","connect-src 'self' https://cdn.jsdelivr.net https://storage.googleapis.com"].join('; ')
 const security=env=>({'content-security-policy':CSP+'; frame-ancestors '+ancestorsOf(env),'x-content-type-options':'nosniff','referrer-policy':'no-referrer'})
 const json=(v,status=200)=>Response.json(v,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'}})
 function check(ok,why){if(!ok)throw Error(why||'Data proyek tidak valid')}
@@ -125,6 +127,7 @@ function validate(p){
    check(Math.hypot(band.x||0,band.y||0)<=1.001)
   }
  }
+ if(c.person!=null)check(typeof c.person==='boolean'&&c.type==='media'&&p.media[c.src]?.kind!=='aud','person hanya true atau false pada video atau gambar')
  if(c.ck){check(typeof c.ck.c==='string'&&/^#[0-9a-f]{6}$/i.test(c.ck.c));range(c.ck.t,0,1)}
  if(c.tr){
   check(['Cross Dissolve','Dip hitam','Wipe','Whip','Zoom punch','Flash','Geser','Larut kabur','Lewat putih','Cahaya hangat'].includes(c.tr.n));range(c.tr.d,.2,1,'durasi transisi')
@@ -293,6 +296,7 @@ export default {async fetch(req,env,ctx){
    'content-security-policy':"default-src 'none'; script-src 'self'; connect-src 'none'",
    'x-content-type-options':'nosniff','referrer-policy':'no-referrer'}})
  }
+ if(path==='/person-worker.js'&&req.method==='GET')return new Response(personWorker,{headers:{'content-type':'text/javascript;charset=utf-8','cache-control':'no-store','content-security-policy':PERSON_CSP,'x-content-type-options':'nosniff','referrer-policy':'no-referrer'}})
  if(path==='/recognition.js'&&req.method==='GET')return new Response(recognition,{headers:{'content-type':'text/javascript;charset=utf-8','cache-control':'no-store','content-security-policy':RECOGNITION_CSP,'x-content-type-options':'nosniff','referrer-policy':'no-referrer'}})
  if(path==='/noise-worklet.js'&&req.method==='GET')return new Response(noiseWorklet,{headers:{'content-type':'text/javascript;charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'}})
  if(path==='/noise-worker.js'&&req.method==='GET')return new Response(noiseWorker,{headers:{'content-type':'text/javascript;charset=utf-8','cache-control':'no-store','content-security-policy':NOISE_CSP,'x-content-type-options':'nosniff','referrer-policy':'no-referrer'}})
