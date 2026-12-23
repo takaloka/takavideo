@@ -110,6 +110,8 @@ with sync_playwright() as pw:
         run("delete S.clips[2].rot;S.clips[2].crop={l:.3};return 1"); same('cropped, the cut stays in place', dots(1, [L, (.4, .5), R]), ['white', 'red', 'white'])
         run("delete S.clips[2].crop;S.clips[2].adj={ev:.01};S.clips[2].mask='rrect';S.clips[2].ms=2;return 1"); same('graded and masked, it is still cut out', dots(1, [L, R]), ['red', 'white'])
         run("delete S.clips[2].adj;delete S.clips[2].mask;delete S.clips[2].ms;return 1")
+        run("S.clips[0].person='hide';S.held=S.clips;S.clips=[S.clips[0]];return 1"); same('the room without its people is filled from around them', dots(1, [(.05, .5), (.3, .5), (.48, .5), R]), ['green'] * 4)
+        run("S.clips=S.held;delete S.held;delete S.clips[0].person;return 1")
         run("$('format').value=[...$('format').options].find(o=>o.value.startsWith('video/mp4')).value;await exportVideo();for(let i=0;i<20&&!lastOutput;i++)await sleep(100);return 1")
         data = run("const b=new Uint8Array(await lastOutput.arrayBuffer());let s='';for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(s)")
         (M / 'out.mp4').write_bytes(base64.b64decode(data))

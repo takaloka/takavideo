@@ -162,20 +162,62 @@ function matteFor(c,m,t){
  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h
  canvas.getContext('2d').putImageData(image,0,0)
  while(matteViews.size>7)matteViews.delete(matteViews.keys().next().value)
+ canvas.roomKey=id
  matteViews.set(id,canvas)
  return canvas
 }
+// The room where the people stood, filled from the pixels around them: shrink
+// the picture with a hole in it again and again, and lay each step underneath.
+// The fill is soft by nature, so a small canvas is enough and keeps playback smooth.
+const roomParts=[]
+function roomPart(i,w,h){
+ const p=roomParts[i]??=(()=>{const canvas=document.createElement('canvas');return {canvas,g:canvas.getContext('2d')}})()
+ if(p.canvas.width!==w||p.canvas.height!==h){p.canvas.width=w;p.canvas.height=h}
+ else{p.g.globalCompositeOperation='source-over';p.g.filter='none';p.g.clearRect(0,0,w,h)}
+ p.g.imageSmoothingQuality='high'
+ return p
+}
+function roomPatch(el,matte){
+ const key='ruang|'+matte.roomKey,hit=matteViews.get(key)
+ if(hit)return hit
+ const s=Math.min(1,160/Math.max(matte.width,matte.height)),w=Math.max(1,Math.round(matte.width*s)),h=Math.max(1,Math.round(matte.height*s))
+ // A little wider than the people, so no outline of them is left.
+ const hole=roomPart(0,w,h)
+ hole.g.filter='blur('+Math.max(1,w*.014)+'px)';for(let i=0;i<6;i++)hole.g.drawImage(matte,0,0,w,h)
+ const room=document.createElement('canvas');room.width=w;room.height=h
+ const g=room.getContext('2d');g.imageSmoothingQuality='high'
+ g.drawImage(el,0,0,w,h);g.globalCompositeOperation='destination-out';g.drawImage(hole.canvas,0,0)
+ const steps=[]
+ let from=room
+ for(let n=2;;n*=2){
+  const a=Math.max(1,Math.round(w/n)),b=Math.max(1,Math.round(h/n)),p=roomPart(steps.length+1,a,b)
+  p.g.drawImage(from,0,0,a,b);steps.push(p.canvas);from=p.canvas
+  if(a===1&&b===1)break
+ }
+ g.globalCompositeOperation='destination-over'
+ // The last step is one average of everything, for a hole as large as half the frame.
+ for(const s of steps)for(let i=0;i<(s===from?12:3);i++)g.drawImage(s,0,0,w,h)
+ g.globalCompositeOperation='destination-in';g.drawImage(hole.canvas,0,0)
+ while(matteViews.size>7)matteViews.delete(matteViews.keys().next().value)
+ matteViews.set(key,room)
+ return room
+}
 function paintPersonPanel(c,section){
  const p=section('Hanya orangnya',['person'])
- const b=panelButton(p.head,'',()=>{
-  save()
-  if(c.person)delete c.person
-  else{c.person=true;matteFail.delete(mInfo[c.src]?.key)}
-  draw();render();refreshPanels();personRun()
- })
- b.classList.remove('studioAction')
- b.setAttribute('role','switch');b.setAttribute('aria-label','Hanya orangnya');b.setAttribute('aria-checked',String(!!c.person))
- b.disabled=!!rec||loading||!ready
+ const toggle=(host,text,label,value)=>{
+  const b=panelButton(host,text,()=>{
+   save()
+   if(c.person===value)delete c.person
+   else{c.person=value;matteFail.delete(mInfo[c.src]?.key)}
+   draw();render();refreshPanels();personRun()
+  })
+  b.classList.remove('studioAction')
+  b.setAttribute('role','switch');b.setAttribute('aria-label',label);b.setAttribute('aria-checked',String(c.person===value))
+  b.disabled=!!rec||loading||!ready
+ }
+ toggle(p.head,'','Hanya orangnya',true)
+ p.classList.add('switchFields')
+ toggle(p,'Tanpa orangnya','Tanpa orangnya','hide')
  const note=elementAt(p,'span','stabNote',c.person?personNote:'')
  note.dataset.personStatus='';note.hidden=!note.textContent;note.setAttribute('aria-live','polite')
 }

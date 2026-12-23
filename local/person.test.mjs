@@ -61,11 +61,19 @@ test('the AI can put something between the speaker and the room',async()=>{
  assert.ok(!(await edit([{op:'set',id:who[0].id,settings:{person:false}}])).isError)
  assert.equal((await read()).project.clips.find(c=>c.id===who[0].id).person,undefined)
 })
+test('the room can be kept without its people, from the same mattes',async()=>{
+ const {edit,read}=await studio()
+ const r=await edit([{op:'set',id:'c1',settings:{person:'hide'}},{op:'compose',layers:[{copy:'c1',time:1,end:4,settings:{person:true}}]}])
+ assert.ok(!r.isError,r.content[0].text)
+ assert.deepEqual((await read()).project.clips.filter(c=>c.src==='m1').map(c=>c.person).sort(),['hide',true])
+ const media={m1:{key:'a',kind:'vid',dur:20}},c=person=>({type:'media',src:'m1',in:0,dur:5,person})
+ assert.equal(M.personRanges([c(true),c('hide')],media,c=>c.dur).length,1)
+})
 test('person is refused where there is no picture of one',async()=>{
  const {edit}=await studio()
  for(const [step,why] of [
   [{op:'set',id:'c2',settings:{person:true}},/video atau gambar/],
-  [{op:'set',id:'c1',settings:{person:'ya'}},/true atau false/],
+  [{op:'set',id:'c1',settings:{person:'ya'}},/true, false atau hide/],
   [{op:'compose',layers:[{text:'a',time:1,end:2,settings:{person:true}}]},/video atau gambar/]
  ]){const r=await edit([step]);assert.ok(r.isError);assert.match(r.content[0].text,why)}
 })

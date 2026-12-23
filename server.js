@@ -75,7 +75,7 @@ const validUser=u=>typeof u==='string'&&u.trim().length>0&&u.length<=190&&!/[\u0
 // merely large. Its own message says what happened, since the generic one would
 // leave a user stuck with no way to act.
 const MAX={clips:3000,tracks:3000,markers:2000,media:5000,key:80,name:2000,label:300}
-function effectNames(){return ['Retro Shake','Diamond','Play Day','Glitch','Zoom','Fade','Cahaya bocor','Kilau','Hentakan','Denyut','Kilat','Belah warna','Dorong pelan','Bingkai film','Kabut','Cahaya hangat']}
+function effectNames(){return ['Retro Shake','Diamond','Play Day','Glitch','Zoom','Fade','Cahaya bocor','Kilau','Hentakan','Denyut','Kilat','Belah warna','Dorong pelan','Bingkai film','Kabut','Cahaya hangat','Kamera']}
 function audioSettings(c){
  return Object.fromEntries(['pan','rev','gainDb','joinMs'].filter(k=>c[k]!=null).map(k=>[k,c[k]]))
 }
@@ -127,7 +127,8 @@ function validate(p){
    check(Math.hypot(band.x||0,band.y||0)<=1.001)
   }
  }
- if(c.person!=null)check(typeof c.person==='boolean'&&c.type==='media'&&p.media[c.src]?.kind!=='aud','person hanya true atau false pada video atau gambar')
+ for(const k of ['rx','ry','z'])if(c[k]!=null)check(c.type==='text'||c.type==='gen'||isCamera(c)||c.type==='media'&&p.media[c.src]?.kind!=='aud',k+' hanya untuk video, gambar, grafik, teks, atau efek Kamera')
+ if(c.person!=null)check((typeof c.person==='boolean'||c.person==='hide')&&c.type==='media'&&p.media[c.src]?.kind!=='aud','person hanya true, false atau hide pada video atau gambar')
  if(c.ck){check(typeof c.ck.c==='string'&&/^#[0-9a-f]{6}$/i.test(c.ck.c));range(c.ck.t,0,1)}
  if(c.tr){
   check(['Cross Dissolve','Dip hitam','Wipe','Whip','Zoom punch','Flash','Geser','Larut kabur','Lewat putih','Cahaya hangat'].includes(c.tr.n));range(c.tr.d,.2,1,'durasi transisi')

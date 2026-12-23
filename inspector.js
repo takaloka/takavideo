@@ -559,6 +559,10 @@ function paintProperties(){
   const nav=row.lastElementChild,update=nav.updateKey
   nav.updateKey=()=>{update();if(!document.activeElement?.matches('input')||!row.contains(document.activeElement))sync(get())}
  }
+ function spaceFields(p){
+  keyed(p,'Kedalaman','z')
+  keyed(p,'Miring depan belakang','rx','°',1,0,[-85,85]);keyed(p,'Miring kiri kanan','ry','°',1,0,[-85,85])
+ }
  function choices(p,items,value,fn){
   const box=elementAt(p,'div','choices')
   for(const [k,label] of items){const b=panelButton(box,label,()=>{if(value!==k)change(()=>fn(k))});b.setAttribute('aria-pressed',String(k===value))}
@@ -676,6 +680,7 @@ function paintProperties(){
    keyed(p,'Rotasi','rot','°',1)
    if(c.zm!=null||c.x!=null||c.y!=null)action(p,'Pas layar','bFit')
    if(tab==='Video')paintStabPanel(c,flatGroup)
+   spaceFields(flatGroup('Ruang 3D',['z','rx','ry']))
    const crop=flatGroup('Pangkas',['crop'])
    for(const [k,n] of Object.entries({l:'Kiri',r:'Kanan',t:'Atas',b:'Bawah'}))range(crop,n,(c.crop?.[k]||0)*100,0,45,v=>c.crop={...c.crop,[k]:v/100})
    const mix=flatGroup('Campuran',['bl','op'])
@@ -904,8 +909,13 @@ function paintProperties(){
   keyed(place,'Ukuran','sz','%',100,0,[.02,.3])
   keyed(place,'Posisi X','x','%',100,0,[0,1])
   keyed(place,'Posisi Y','y','%',100,0,[.03,1])
+  spaceFields(flatGroup('Ruang 3D',['z','rx','ry']))
  }else if(tab==='Efek'){
   const spec=FX_TUNE[c.name]||[],p=flatGroup(c.name,c.tune?['tune']:[])
+  if(isCamera(c)){
+   keyed(p,'Geser X','x','%',100,.5);keyed(p,'Geser Y','y','%',100,.5);keyed(p,'Mendekat','z','%',100,0,[-1,.8])
+   keyed(p,'Ayun atas bawah','rx','°',1,0,[-80,80]);keyed(p,'Ayun kiri kanan','ry','°',1,0,[-80,80])
+  }
   for(const [key,label,fallback,min,max,suffix] of spec){
    range(p,label,c.tune?.[key]??fallback,min,max,v=>{c.tune={...c.tune,[key]:key==='count'||key==='bits'?Math.round(v):v}},suffix,1)
   }

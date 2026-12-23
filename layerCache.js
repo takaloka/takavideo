@@ -4,7 +4,7 @@ const renderedLayers=new Map()
 function layerKey(c,m,b,t,look,animation){
  if(typeof WeakRef==="undefined"||rec||noKey||(!c.mask&&!c.ck&&!c.wheels&&!c.adj&&!c.grades&&!c.flt))return null
  if(m.kind!=='img'&&(!m.el.paused||m.el.seeking||m.el.readyState<2))return null
- if(c.person||c.stab||c.keys||look.grade.grain)return null
+ if(spaceRoom||c.person||c.stab||c.keys||look.grade.grain)return null
  const {tr,op,bl,...visual}=c
  return JSON.stringify([playing,W,H,visual,b,look,animation,m.kind==='img'?null:m.el.currentTime])
 }
@@ -37,5 +37,7 @@ function rememberLayer(id,el,key){
 function compositeLayer(c,op,layer){
  oc.save();oc.globalAlpha*=op
  if(c.bl&&BLK.includes(c.bl))oc.globalCompositeOperation=c.bl
- oc.drawImage(layer,0,0);oc.restore()
+ const r=spaceRoom,v=r?spaceView(layer,r.space,r.cx,r.cy,r.W,r.H):layer
+ // Without WebGL the layer comes back flat, still with its extra margin.
+ oc.drawImage(v,r?(r.W-v.width)/2:0,r?(r.H-v.height)/2:0);oc.restore()
 }
