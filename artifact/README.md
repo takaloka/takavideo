@@ -59,6 +59,10 @@ Perintah hanya dijalankan oleh tab Studio yang sedang terbuka dan aktif.
 - Ekspor MP4 dibuat frame demi frame (`export.js`, `videoread.js`). Perekam real time hanya cadangan untuk WEBM, redam bising, dan browser tanpa WebCodecs.
 - Transkripsi Whisper tidak bisa berjalan di dalam artefak (CSP), jadi dijalankan di ruang kerja Claude lalu hasilnya ditulis ke proyek.
 
+## AI director dan papan agen
+
+Alat director (footage_index, plan_sequence, rakit, QC) dan papan agen bisa dipakai untuk proyek artefak lewat `local/artifact.mjs`: impor `studio/proyek`, jalankan alat secara lokal, lalu tulis kembali dengan `ifVersion`. Lihat `local/README.md`.
+
 ## Alur kerja
 
 Kerjakan di branch lokal, uji dulu (tes, Playwright, lalu perintah `frame`, `browser_info` atau `export_check` di tab pengguna), baru buka PR setelah pengguna setuju. Merge adalah keputusan pengguna.

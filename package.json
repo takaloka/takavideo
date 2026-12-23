@@ -4,8 +4,11 @@
   "type": "module",
   "scripts": {
     "build": "bash scripts/build.sh",
-    "test": "node tests.mjs",
+    "test": "node tests.mjs && node local/identity.test.mjs && node local/server.test.mjs && node local/agents.test.mjs && node local/orchestra.test.mjs && node local/artifact.test.mjs",
     "check": "bash check.sh",
-    "validate": "node scripts/validate-artifact.mjs"
+    "validate": "node scripts/validate-artifact.mjs",
+    "local": "node local/server.mjs http",
+    "mcp": "node local/server.mjs stdio",
+    "orchestra": "node local/orchestra.mjs"
   }
 }
