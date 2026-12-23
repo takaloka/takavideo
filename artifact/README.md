@@ -7,7 +7,7 @@ Folder ini berisi semua yang dibutuhkan untuk membangun dan memperbarui Studio y
 
 | File | Isi |
 |---|---|
-| `build.py` | Mengubah `editor.html` hasil `compile.py` menjadi halaman artefak: menyisipkan jembatan, menyesuaikan jalur worker dan unduhan, dan membuka `window.__studio`. |
+| `build.py` | Mengubah `editor.html` hasil `compile.py` menjadi halaman artefak: menyisipkan jembatan, menyesuaikan jalur worker dan unduhan, dan membuka `window.__studio`. Berhenti bila `editor.html` lebih lama dari sumbernya. |
 | `bridge.js` | Jembatan di dalam halaman. Menjawab `/project`, `/sample`, `/sample-check` dan `/browser` dari database dan aset artefak, karena artefak tidak punya server. |
 | `dist/` | Hasil build. Tidak masuk git. |
 
@@ -16,21 +16,23 @@ Folder ini berisi semua yang dibutuhkan untuk membangun dan memperbarui Studio y
 ```bash
 python3 compile.py           # editor.html, dist/ worker, tes sintaks
 node tests.mjs               # atau: bash check.sh
-python3 artifact/build.py    # artifact/dist/index.html + noise-worker.js, noise-worklet.js, recognition.js
+python3 artifact/build.py    # artifact/dist/index.html + noise-worker.js, noise-worklet.js, recognition.js, proxy-worker.js, mediabunny.mjs
 ```
 
 ## Memperbarui artefak
 
 1. Ambil versi live dengan `list_files` atau `get_artifact` (slug di atas).
 2. Kirim `artifact/dist/index.html` sebagai `index.html` dengan `publish_files`, memakai `base_version` dari langkah 1.
-3. Kirim ketiga worker juga, tapi hanya kalau isinya berubah. Biasanya cukup `index.html`.
+3. Kirim juga empat worker dan `mediabunny.mjs`, tapi hanya kalau isinya berubah atau belum ada di artefak. Biasanya cukup `index.html`.
 4. Tab Studio yang sedang terbuka butuh sekitar 80–120 detik untuk memuat versi baru sebelum menjalankan perintah lagi.
 
 ## Data di database artefak
 
 | Dokumen | Isi |
 |---|---|
-| `studio/proyek` | `{revision, project, by, updated}`: timeline lengkap (clips, tracks, markers, ar, media, master). |
+| `studio/proyek` | `{revision, project, by, updated}`: timeline lengkap (clips, tracks, markers, ar, media, master). Bila proyeknya melewati 230 KB, `project` berisi `null` dan `parts` berisi jumlah bagian. |
+| `studio/proyek/<revision>/<i>` | `{text}`: potongan ke-`i` dari teks JSON proyek. Gabungkan semua bagian berurutan, lalu parse. |
+| `studio/kunci-simpan`, `studio/kunci-perintah` | Kunci sementara (`acquire`) supaya hanya satu tab yang menyimpan atau menjalankan perintah. Jangan diisi manual. |
 | `studio/perintah` | `{jobs:[{action, id, ...}]}`: antrean perintah dari Claude ke tab Studio yang terbuka. |
 | `hasil/<id>` | Hasil satu perintah: `state`, `detail`, dan `image` (aset JPEG) atau `audio` (WAV 16 kHz base64). |
 | `analisis/<key>` | Sampel visual per sumber dari `scan_source`. |
@@ -39,6 +41,8 @@ Aturan menulis proyek:
 - Selalu baca `studio/proyek` terbaru dulu, lalu tulis dengan `ifVersion`.
 - Pertahankan suntingan dan penghapusan yang dibuat pengguna.
 - Ganti `revision` dan isi `by: "claude"`.
+- Satu dokumen maksimal 256 KiB. Untuk proyek besar, tulis semua bagian di bawah `revision` baru dulu, baru dokumen utamanya. `local/artifact.mjs` menyiapkan berkasnya.
+- Alat database Claude tidak ikut memakai kunci tab. Kalau tab Studio sedang menyimpan pada saat yang persis sama, baca ulang setelah menulis dan pastikan `revision` masih milikmu.
 
 ## Perintah ke Studio (`studio/perintah`)
 
@@ -56,7 +60,7 @@ Perintah hanya dijalankan oleh tab Studio yang sedang terbuka dan aktif.
 ## Yang perlu diingat
 
 - **File media disimpan di browser** tempat file itu diimpor (IndexedDB), bukan di artefak. Di perangkat atau browser lain, proyeknya terbuka tapi footage-nya harus dihubungkan ulang.
-- Ekspor MP4 dibuat frame demi frame (`export.js`, `videoread.js`). Perekam real time hanya cadangan untuk WEBM, redam bising, dan browser tanpa WebCodecs.
+- Ekspor MP4 dibuat frame demi frame (`frameExport.js`, `exportAudio.js`, `videoread.js`), termasuk WEBM dan redam bising. Perekam real time hanya cadangan, dan Studio menyebut alasannya saat memakainya.
 - Transkripsi Whisper tidak bisa berjalan di dalam artefak (CSP), jadi dijalankan di ruang kerja Claude lalu hasilnya ditulis ke proyek.
 
 ## AI director dan papan agen

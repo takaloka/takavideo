@@ -19,14 +19,26 @@ export function plainSchema(s){
  return out
 }
 const textOf=r=>r.content.filter(c=>c.type==='text').map(c=>c.text).join('\n')
-async function post(url,headers,body,fetcher){
- const res=await fetcher(url,{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(body)})
- const data=await res.json().catch(()=>({}))
- if(!res.ok)throw Error(`Model menolak (${res.status}): ${JSON.stringify(data.error||data).slice(0,300)}`)
- return data
+const sleep=ms=>new Promise(ok=>setTimeout(ok,ms))
+// Busy, rate-limited and unreachable servers get three more tries, spaced out
+// or as long as retry-after asks (at most a minute). Other refusals are final.
+async function post(url,headers,body,fetcher,wait=sleep){
+ for(let tries=0;;tries++){
+  let res,error
+  try{res=await fetcher(url,{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(body)})}
+  catch(e){error=e}
+  if(res?.ok)return res.json().catch(()=>({}))
+  if(res){
+   const data=await res.json().catch(()=>({}))
+   error=Error(`Model menolak (${res.status}): ${JSON.stringify(data.error||data).slice(0,300)}`)
+  }
+  if(tries===3||res&&res.status!==429&&res.status<500)throw error
+  const asked=+res?.headers.get('retry-after')
+  await wait(asked>0?Math.min(60,asked)*1000:1000*2**tries)
+ }
 }
 
-export function anthropic({model,key=process.env.ANTHROPIC_API_KEY,fetcher=fetch,maxTokens=4096}){
+export function anthropic({model,key=process.env.ANTHROPIC_API_KEY,fetcher=fetch,wait,maxTokens=4096}){
  if(!key)throw Error('ANTHROPIC_API_KEY belum diisi')
  return {name:'anthropic:'+model,start(system,tools){
   const messages=[]
@@ -35,7 +47,7 @@ export function anthropic({model,key=process.env.ANTHROPIC_API_KEY,fetcher=fetch
    if(typeof input==='string')messages.push({role:'user',content:input})
    else messages.push({role:'user',content:input.map(r=>({type:'tool_result',tool_use_id:r.id,is_error:r.isError||undefined,
     content:[{type:'text',text:textOf(r)||'(kosong)'},...r.content.filter(c=>c.type==='image').map(c=>({type:'image',source:{type:'base64',media_type:c.mimeType,data:c.data}}))]}))})
-   const out=await post('https://api.anthropic.com/v1/messages',{'x-api-key':key,'anthropic-version':'2023-06-01'},{model,max_tokens:maxTokens,system,tools:spec,messages},fetcher)
+   const out=await post('https://api.anthropic.com/v1/messages',{'x-api-key':key,'anthropic-version':'2023-06-01'},{model,max_tokens:maxTokens,system,tools:spec,messages},fetcher,wait)
    messages.push({role:'assistant',content:out.content})
    return {text:out.content.filter(c=>c.type==='text').map(c=>c.text).join('\n'),calls:out.content.filter(c=>c.type==='tool_use').map(c=>({id:c.id,name:c.name,args:c.input||{}})),stop:out.stop_reason}
   }}
@@ -43,7 +55,7 @@ export function anthropic({model,key=process.env.ANTHROPIC_API_KEY,fetcher=fetch
 }
 
 // OpenAI chat completions; also any compatible server (OpenRouter, Ollama, vLLM, LM Studio).
-export function openai({model,key=process.env.OPENAI_API_KEY,base=process.env.OPENAI_BASE_URL||'https://api.openai.com/v1',fetcher=fetch,maxTokens=4096}){
+export function openai({model,key=process.env.OPENAI_API_KEY,base=process.env.OPENAI_BASE_URL||'https://api.openai.com/v1',fetcher=fetch,wait,maxTokens=4096}){
  if(!key&&base.startsWith('https://api.openai.com'))throw Error('OPENAI_API_KEY belum diisi')
  return {name:'openai:'+model,start(system,tools){
   const messages=[{role:'system',content:system}]
@@ -51,15 +63,15 @@ export function openai({model,key=process.env.OPENAI_API_KEY,base=process.env.OP
   return {async send(input){
    if(typeof input==='string')messages.push({role:'user',content:input})
    else for(const r of input)messages.push({role:'tool',tool_call_id:r.id,content:(r.isError?'GALAT: ':'')+(textOf(r)||'(kosong)')+(r.content.some(c=>c.type==='image')?'\n(Gambar tidak diteruskan ke model ini.)':'')})
-   const out=await post(base.replace(/\/$/,'')+'/chat/completions',key?{authorization:'Bearer '+key}:{},{model,max_completion_tokens:maxTokens,messages,tools:spec},fetcher)
+   const out=await post(base.replace(/\/$/,'')+'/chat/completions',key?{authorization:'Bearer '+key}:{},{model,max_completion_tokens:maxTokens,messages,tools:spec},fetcher,wait)
    const m=out.choices?.[0]?.message||{}
    messages.push(m)
-   return {text:m.content||'',calls:(m.tool_calls||[]).map(c=>{let args={};try{args=JSON.parse(c.function.arguments||'{}')}catch{};return {id:c.id,name:c.function.name,args}}),stop:out.choices?.[0]?.finish_reason}
+   return {text:m.content||'',calls:(m.tool_calls||[]).map(c=>{const call={id:c.id,name:c.function.name,args:{}};try{call.args=JSON.parse(c.function.arguments||'{}')}catch{call.unreadable=true};return call}),stop:out.choices?.[0]?.finish_reason}
   }}
  }}
 }
 
-export function gemini({model,key=process.env.GEMINI_API_KEY||process.env.GOOGLE_API_KEY,fetcher=fetch,maxTokens=4096}){
+export function gemini({model,key=process.env.GEMINI_API_KEY||process.env.GOOGLE_API_KEY,fetcher=fetch,wait,maxTokens=4096}){
  if(!key)throw Error('GEMINI_API_KEY belum diisi')
  return {name:'gemini:'+model,start(system,tools){
   const contents=[]
@@ -69,7 +81,7 @@ export function gemini({model,key=process.env.GEMINI_API_KEY||process.env.GOOGLE
    if(typeof input==='string')contents.push({role:'user',parts:[{text:input}]})
    else contents.push({role:'user',parts:input.map(r=>({functionResponse:{name:pending.find(p=>p.id===r.id)?.name||r.name,response:{result:(r.isError?'GALAT: ':'')+(textOf(r)||'(kosong)')}}}))})
    const out=await post(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{'x-goog-api-key':key},
-    {systemInstruction:{parts:[{text:system}]},contents,tools:spec,generationConfig:{maxOutputTokens:maxTokens}},fetcher)
+    {systemInstruction:{parts:[{text:system}]},contents,tools:spec,generationConfig:{maxOutputTokens:maxTokens}},fetcher,wait)
    const c=out.candidates?.[0]?.content||{role:'model',parts:[]}
    contents.push({role:'model',parts:c.parts||[]})
    pending=(c.parts||[]).filter(p=>p.functionCall).map((p,i)=>({id:'g'+contents.length+'-'+i,name:p.functionCall.name,args:p.functionCall.args||{}}))

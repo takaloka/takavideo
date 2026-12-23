@@ -28,8 +28,11 @@ function clipLevel(c,t,gain=clipGain(c)){
  const volume=c.keys?.vol?keyValue(c,'vol',t/c.dur):c.vol??1
  return volume*gain*((c.fadeIn||c.fadeOut)?audioEnvelope(c,t):1)
 }
-function mixSamples(plan,dst,channel){
+// dst covers the timeline from sample `from`. A buffer may hold only part of its
+// source, starting at sample `base`.
+function mixSamples(plan,dst,channel,from=0){
  for(const x of plan){
+  const base=x.buffer.base||0,lead=x.start-x.pre-from
   const data=x.buffer.getChannelData(Math.min(channel,x.buffer.numberOfChannels-1))
   const gain=clipGain(x.c)
   // StereoPanner equal-power law, with mono sources centred at -3 dB.
@@ -37,16 +40,16 @@ function mixSamples(plan,dst,channel){
   const other=pan&&!mono?x.buffer.getChannelData(1-channel):null
   const angle=(mono?(pan+1)/2:Math.abs(pan))*Math.PI/2
   const toward=channel===(pan>0?1:0)
-  const direct=!pan?1:mono?(channel?Math.sin(angle):Math.cos(angle)):toward?1:Math.cos(angle)
+  const direct=!pan&&!mono?1:mono?(channel?Math.sin(angle):Math.cos(angle)):toward?1:Math.cos(angle)
   const cross=other&&toward?Math.sin(angle):0
   const count=x.pre+x.length+x.post
-  for(let j=0;j<count;j++){
+  for(let j=Math.max(0,-lead),stop=Math.min(count,dst.length-lead);j<stop;j++){
    let level=clipLevel(x.c,(j-x.pre)/x.rate,gain)
    // Complementary raised cosines avoid a boost on correlated room tone.
    if(j<x.head)level*=.5-.5*Math.cos(Math.PI*j/Math.max(1,x.head-1))
    else if(j>=count-x.tail)level*=.5-.5*Math.cos(Math.PI*(count-1-j)/Math.max(1,x.tail-1))
-   const index=x.offset-x.pre+j
-   dst[x.start-x.pre+j]+=((data[index]||0)*direct+(cross?(other[index]||0)*cross:0))*level
+   const index=x.offset-x.pre+j-base
+   dst[lead+j]+=((data[index]||0)*direct+(cross?(other[index]||0)*cross:0))*level
   }
  }
  // Smooth only exceptional peaks above -3 dBFS.

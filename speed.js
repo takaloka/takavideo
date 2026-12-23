@@ -88,6 +88,8 @@ function keyedClip(c,t){
  return d
 }
 function cutKeys(c,target,from,length){
+ // Caption word times count from the start of the clip, so they move with it.
+ if(c.wordTimes)target.wordTimes=c.wordTimes.map(t=>Math.max(0,+(t-from).toFixed(6)))
  if(!c.keys)return
  target.keys=Object.fromEntries(Object.entries(c.keys).map(([k,a])=>[k,a.map(([t,v,e])=>[(t*c.dur-from)/length,v,e])]))
 }

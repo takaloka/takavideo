@@ -32,7 +32,9 @@ function setPlay(p){
  s=s.replace('setVol(m,!trackHeard(c.track)?0:', 'setVol(m,stemRun?.ids.has(c.id)||!trackHeard(c.track)?0:')
  s=s.replace("const type=$('format').value;FPS=", """if(voicePlan()){
   await prepareStem()
-  if(voicePlan()?.signature!==stem?.signature)return say('Audio belum siap. Coba ekspor lagi.')
+  // Without a stem the clips play their own sound, so only a changed plan stops here.
+  const plan=voicePlan()?.signature
+  if(plan!==stem?.signature&&plan!==stemFailed)return say('Audio belum siap. Coba ekspor lagi.')
  }
  const type=$('format').value;FPS=""")
  s=s.replace('rec.stopping=true;rec.cancel=cancel;', 'stopStem();rec.stopping=true;rec.cancel=cancel;')

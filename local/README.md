@@ -12,6 +12,8 @@ Alat AI director Takaloka Studio (footage_index, inspect_source, plan_sequence, 
 
 Deployment tanpa `STUDIO_TOKENS` dan `STUDIO_LOCAL_USER` berperilaku persis seperti sebelumnya.
 
+Begitu `STUDIO_TOKENS` diisi, header `oai-authenticated-user-id` diabaikan, karena siapa pun bisa mengirimnya. Kalau satu deployment melayani ChatGPT dan klien bertoken sekaligus, dan hanya bisa dicapai lewat hosting aplikasi ChatGPT, setel `TRUST_OAI_HEADER=1`.
+
 ## Server lokal
 
 ```bash
@@ -21,7 +23,7 @@ node local/server.mjs stdio --user saya                   # MCP lewat stdin/stdo
 
 Data proyek disimpan di `~/.takavideo` (ubah dengan `--data`). Buka editornya di browser agar perintah seperti frame, listen, transkripsi dan ekspor bisa berjalan, sama seperti tab Studio di ChatGPT.
 
-Server http hanya mendengar 127.0.0.1, menolak permintaan dari situs lain (Origin dan Host diperiksa), dan bisa diberi `--token` agar `/mcp` butuh `Authorization: Bearer <token>`.
+Server http hanya mendengar 127.0.0.1, menolak permintaan dari situs lain (Origin dan Host diperiksa), dan bisa diberi `--token` agar `/mcp` butuh `Authorization: Bearer <token>`. Membukanya ke jaringan (`--host 0.0.0.0`) wajib memakai `--token`, dan token itu berlaku untuk semua halaman: browser akan meminta login, isi kata sandinya dengan token. Sambungannya HTTP biasa, jadi pakai hanya di jaringan yang kamu percaya.
 
 Contoh menyambung (format umum tiap klien, sesuaikan jalurnya):
 
@@ -75,7 +77,7 @@ semua tugas lulus → tugas "final" (QC menilai seluruh tujuan, orkestrator meni
 
 Aturan yang dijaga server:
 - `agent_board` selalu menyebut langkah berikutnya (`next`), jadi loop tidak putus.
-- Tugas hanya selesai setelah `agent_review` oleh peran lain; penilai tidak boleh menilai pekerjaannya sendiri; lulus tidak bisa dipakai bila ada kriteria yang gagal.
+- Tugas hanya selesai setelah `agent_review` oleh peran lain; penilai tidak boleh menilai pekerjaannya sendiri (diperiksa bila klien mengisi `agent`); lulus tidak bisa dipakai bila ada kriteria yang gagal.
 - `agent_handoff` membuat sub-tugas untuk peran lain; tugas asal menunggu dan kembali ke antrean dengan jawabannya.
 - `revise` bisa menambah tugas susulan untuk peran lain yang harus selesai dulu.
 - Setelah `maxRounds` revisi, tugas dieskalasi ke orkestrator (retry, accept atau cancel).

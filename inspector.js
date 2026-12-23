@@ -692,7 +692,7 @@ function paintProperties(){
    iconAction(p.head,'Ambil dari pratinjau','eyedrop',()=>{fillKey();keyM.querySelector('[data-k2="pick"]').click()})
    const keyReset=p.head.querySelector(':scope > button:not(.iconAction)')
    if(keyReset)p.head.append(keyReset)
-   if(c.ck)range(p,'Kekuatan',c.ck.t*100,0,100,v=>c.ck.t=v/100)
+   if(c.ck)range(p,'Kekuatan',c.ck.t*100,0,100,v=>c.ck={...c.ck,t:v/100})
   }else{
    const p=flatGroup('Bentuk',['mask',...maskKeys])
    dropdown(p.head,'maskShape','Bentuk masker',[['','Tanpa masker'],...Object.entries(MK)],c.mask||'',k=>{

@@ -82,8 +82,8 @@ function validateGraphic(g,check,dur){
   if(l.span!=null)num(l.span,0,360)
   check(l.behave==null||Array.isArray(l.behave)&&l.behave.length<=G_LIMITS.behave)
   for(const b of l.behave||[]){
-   const spec=G_BEHAVE[b?.kind]
-   check(!!spec)
+   check(b&&Object.hasOwn(G_BEHAVE,b.kind))
+   const spec=G_BEHAVE[b.kind]
    keys(b,['kind','from','to','ease',...Object.keys(spec)])
    anchor(b.from)
    if(b.to!=null){anchor(b.to);check(anchorTime(b.to,dur)>=anchorTime(b.from,dur))}

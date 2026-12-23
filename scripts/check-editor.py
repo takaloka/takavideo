@@ -1,0 +1,248 @@
+"""Editing and saving in a real browser against a stand-in project server.
+Prerequisites: python3 compile.py, Playwright and Chromium.
+Usage: python3 scripts/check-editor.py [part of a check name]
+SHARD=1/3 runs every third check, so several can run side by side."""
+import json, os, sys
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+HTML = Path('editor.html').read_text()
+END = '\nstart()\n}'
+assert HTML.count(END) == 1
+HTML = HTML.replace(END, "\nwindow.run=async code=>eval('(async()=>{'+code+'})()')\nstart()\n}")
+WAV = """const wav=(sec=5)=>{const n=8000*sec,b=new ArrayBuffer(44+n*2),v=new DataView(b),t=(i,s)=>[...s].forEach((c,j)=>v.setUint8(i+j,c.charCodeAt(0)));t(0,'RIFF');v.setUint32(4,36+n*2,true);t(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,16000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);t(36,'data');v.setUint32(40,n*2,true);for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.sin(i/9)*9000,true);return new File([b],'suara.wav',{type:'audio/wav'})};"""
+
+
+class Server:
+    def __init__(self, project):
+        self.project, self.rev, self.saves, self.lose = project, 1, 0, 0
+
+    def put(self, project):
+        self.project, self.rev = project, self.rev + 1
+
+    def __call__(self, route):
+        req = route.request
+        path = req.url.split('studio.test')[-1].split('?')[0]
+        reply = lambda body, status=200: route.fulfill(status=status, content_type='application/json', body=json.dumps(body))
+        if 'studio.test' not in req.url: return route.abort()
+        if path == '/': return route.fulfill(status=200, content_type='text/html', body=HTML)
+        if path == '/sample-check': return reply({'hit': False})
+        if path != '/project': return reply({})
+        if req.method == 'GET':
+            if self.lose: self.lose -= 1; return route.abort()
+            if req.headers.get('if-none-match') == str(self.rev): return route.fulfill(status=304)
+            return reply({'revision': str(self.rev), 'project': self.project})
+        data = json.loads(req.post_data)
+        if data['revision'] != str(self.rev): return reply({}, 409)
+        self.put(data['project']); self.saves += 1
+        if self.lose: self.lose -= 1; return route.abort()
+        reply({'revision': str(self.rev)})
+
+
+def project(clips=(), media=None): return {'ar': '16:9', 'tracks': [{'k': 'text', 'm': False}, {'k': 'video', 'm': False}], 'markers': [], 'clips': list(clips), 'media': media or {}}
+def video(**k): return {'type': 'media', 'name': 'v', 'id': 'c1', 'src': 'm1', 'start': 0, 'in': 0, 'dur': 3, 'track': 1, **k}
+def text(id='c2', **k): return {'type': 'text', 'name': 'halo', 'id': id, 'start': 0, 'in': 0, 'dur': 3, 'track': 0, **k}
+def item(n=1, **k): return {'kind': 'vid', 'dur': 5, 'name': f'v{n}.mp4', 'key': f'k{n}', 'size': 10, **k}
+
+
+class Page:
+    def __init__(self, ctx, server):
+        self.server, self.p = server, ctx.new_page()
+        self.errors = []; self.p.on('pageerror', lambda e: self.errors.append(str(e)))
+        self.p.route('**/*', server); self.open()
+
+    def open(self):
+        self.p.goto('https://studio.test/'); self.p.wait_for_function("()=>window.run&&run('return ready')", timeout=15000)
+
+    def __call__(self, code): return self.p.evaluate('c=>run(c)', code)
+    def wait(self, ms): self.p.wait_for_timeout(ms)
+    def until(self, test, ms=9000):
+        for _ in range(ms // 100):
+            if test(): return True
+            self.wait(100)
+        return False
+
+
+CHECKS = []
+def check(f): CHECKS.append(f); return f
+def equal(a, b, note=''): assert a == b, f'{note} {a!r} != {b!r}'
+
+def swap(p, kind):
+    p("""sel='c1';let f;if(%r==='img'){const c=document.createElement('canvas');c.width=c.height=20;f=new File([await new Promise(r=>c.toBlob(r,'image/png'))],'a.png',{type:'image/png'})}else{%s;f=wav()}
+    const d=new DataTransfer();d.items.add(f);$('rfile').files=d.files;$('rfile').dispatchEvent(new Event('change'));const old=S.clips.find(c=>c.id==='c1').src;for(let i=0;i<60&&S.clips.find(c=>c.id==='c1').src===old;i++)await sleep(50);document.activeElement?.blur()""" % (kind, WAV))
+
+STAB = {'on': True, 'sig': 'x', 'aw': 100, 'ah': 100, 'path': [[0, 0, 0, 0], [1, 0, 0, 0]]}
+
+@check
+def replacing_media_keeps_the_project_saveable(ctx):
+    for kind, extra in [('img', {'rev': True, 'pan': .5, 'stab': STAB}), ('aud', {'flip': True, 'stab': STAB, 'wheels': {'sh': {'x': .1, 'y': 0, 'l': 0}}})]:
+        s = Server(project([video(**extra), text()], {'m1': item()})); p = Page(ctx, s); swap(p, kind)
+        p("S.clips.find(c=>c.type==='text').name='SESUDAH'")
+        assert p.until(lambda: any(c['name'] == 'SESUDAH' for c in s.project['clips'])), f'{kind}: edit never saved'
+        p.p.close()
+
+@check
+def an_unsaveable_project_says_so(ctx):
+    s = Server(project([text()])); p = Page(ctx, s)
+    p("S.clips[0].op=9"); p.until(lambda: p('return syncError'), 5000)
+    assert 'tidak bisa disimpan' in p('return syncError'), p('return syncError')
+    p("S.clips[0].op=1"); assert p.until(lambda: s.saves == 1, 12000), 'recovers once the edit is valid'
+
+@check
+def an_edit_during_a_remote_update_is_saved(ctx):
+    s = Server(project([text()])); p = Page(ctx, s)
+    p(WAV + "await fileDB('k9',wav());const L=loadFile;loadFile=async(...a)=>{await sleep(1200);return L(...a)};document.activeElement?.blur()")
+    s.put(project([text()], {'m9': item(9, kind='aud', name='suara.wav', size=80044)}))
+    assert p.until(lambda: p('return loading')), 'update arrived'
+    p("S.clips[0].start=5")
+    assert p.until(lambda: s.project['clips'][0]['start'] == 5), 'edit never sent'
+    assert 'm9' in s.project['media']
+
+@check
+def media_deleted_in_one_tab_stays_deleted(ctx):
+    s = Server(project([text()], {'m2': item(2), 'm1': item(1)})); a, b = Page(ctx, s), Page(ctx, s)
+    a.wait(1500)
+    a("const r=mediaGroups().find(r=>r.id==='m2');removeMedia(r)")
+    assert a.until(lambda: 'm2' not in s.project['media'])
+    assert b.until(lambda: not b("return 'm2' in mInfo")), 'other tab drops it'
+    saves = s.saves; a.wait(6000)
+    equal(s.saves, saves, 'idle tabs saved'); assert 'm2' not in s.project['media']
+
+@check
+def undoing_a_media_removal_restores_the_file(ctx):
+    s = Server(project([text()])); p = Page(ctx, s)
+    p(WAV + "await addFiles([wav()]);document.querySelectorAll('dialog[open]').forEach(d=>d.close())")
+    p("await sleep(300);const r=mediaGroups()[0];await removeMedia(r);await sleep(300);doUndo();await sleep(600)")
+    assert p.until(lambda: len(s.project['media']) == 1)
+    p.open(); assert p("await sleep(500);const k=Object.keys(mInfo)[0];return !!media[k]"), 'file is gone after a reload'
+
+@check
+def undo_keeps_a_transcript(ctx):
+    s = Server(project([text()], {'m1': item()})); p = Page(ctx, s)
+    p("sel='c2';dup();mInfo.m1.words=[[0,1,'halo']];doUndo()")
+    equal(p('return [S.clips.length,mInfo.m1.words]'), [1, [[0, 1, 'halo']]])
+
+@check
+def a_reversed_clip_trims_into_the_right_end(ctx):
+    for start_in, edge, want in [(2, 'l', [4, 2, 3]), (0, 'l', [2, 0, 5]), (0, 'r', [4, 0, 3]), (2, 'r', [4, 0, 5])]:
+        p = Page(ctx, Server(project([video(**{'in': start_in, 'start': 4, 'rev': True})], {'m1': item()})))
+        got = p("""S.pps=40;draw();const h=lay.querySelector('.clip [data-h=%s]'),r=h.getBoundingClientRect(),d=%d;
+        h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,clientX:r.x,clientY:r.y,button:0}));
+        dispatchEvent(new PointerEvent('pointermove',{clientX:r.x+d*40,clientY:r.y}));dispatchEvent(new PointerEvent('pointerup',{}));
+        validate(JSON.parse(project()));const c=S.clips[0];return [c.start,c.in,c.dur].map(v=>+v.toFixed(2))""" % (edge, -2 if edge == 'l' else 2))
+        equal(got, want, f'in={start_in} edge={edge}'); p.p.close()
+
+@check
+def a_lost_reply_is_not_a_conflict(ctx):
+    s = Server(project([text()])); p = Page(ctx, s); s.lose = 2
+    p("S.clips[0].start=1"); assert p.until(lambda: s.saves == 1)
+    p("S.clips[0].start=2"); assert p.until(lambda: s.project['clips'][0]['start'] == 2, 12000), p('return syncError')
+    equal(p('return conflict'), False)
+
+@check
+def a_real_conflict_still_stops(ctx):
+    s = Server(project([text()])); p = Page(ctx, s)
+    p("S.clips[0].start=1"); s.put(project([text(start=7)]))
+    assert p.until(lambda: p('return conflict')); equal(s.project['clips'][0]['start'], 7)
+
+@check
+def restoring_during_a_conflict_is_refused(ctx):
+    s = Server(project([text()])); p = Page(ctx, s)
+    got = p("conflict=true;const f=new File([JSON.stringify({ar:'16:9',tracks:[],markers:[],clips:[],media:{}})],'a.json');const d=new DataTransfer();d.items.add(f);openProject();$('jsonFile').files=d.files;$('jsonFile').dispatchEvent(new Event('change'));await sleep(400);return [S.clips.length,$('settings').open,$('syncInfo').textContent]")
+    equal(got[:2], [1, True]); assert 'uat ulang' in got[2], got[2]
+
+@check
+def chroma_strength_belongs_to_one_clip(ctx):
+    p = Page(ctx, Server(project([video(ck={'c': '#00b140', 't': .4})], {'m1': item()})))
+    p.p.set_viewport_size({'width': 1500, 'height': 900})
+    got = p("""sel='c1';S.t=1.5;split();sel='c1';setPanel('properties',true);media.m1={kind:'vid',el:document.createElement('video')};refreshPanels();
+    const tab=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Latar'&&b.offsetParent);tab?.click();
+    const r=[...document.querySelectorAll('input[type=range]')].find(i=>/Kekuatan/.test(i.closest('label,div')?.textContent||'')&&i.offsetParent);
+    if(!r)return 'no slider';r.value=80;r.dispatchEvent(new Event('input',{bubbles:true}));return S.clips.map(c=>c.ck.t)""")
+    equal(sorted(got), [.4, .8])
+
+@check
+def media_that_could_not_be_stored_stays_visible(ctx):
+    s = Server(project([text()])); p = Page(ctx, s)
+    p(WAV + "const F=fileDB;fileDB=(k,f)=>f?Promise.reject(Error('Penuh')):F(k);await addFiles([wav()]);document.querySelectorAll('dialog[open]').forEach(d=>d.close())")
+    assert p.until(lambda: s.saves > 0); p.wait(1500)
+    assert 'belum tersimpan' in p("updateHealth();return $('health').textContent"), p("return $('health').textContent")
+
+@check
+def saving_only_in_this_browser_is_announced(ctx):
+    s = Server(project([text()])); p = Page(ctx, s)
+    p("const F=requestJSON;requestJSON=async(...a)=>{const r=await F(...a);return r&&{...r,local:true}};S.clips[0].start=1")
+    assert p.until(lambda: s.saves == 1); p.wait(300)
+    assert 'browser ini' in p("updateHealth();return $('health').textContent"), p("return $('health').textContent")
+
+
+@check
+def markers_work_from_the_keyboard(ctx):
+    p = Page(ctx, Server({**project([text(dur=8)]), 'markers': [{'id': 'k1', 't': 2, 'label': 'Bait'}, {'id': 'k2', 't': 4, 'label': 'Reff'}]}))
+    key = "document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'%s',bubbles:true,cancelable:true}));"
+    equal(p("const m=ruler.querySelector('.mk[data-k=k2]');m.focus();" + key % 'Enter' + "return [S.t,document.activeElement===m,m.getAttribute('role'),/Reff/.test(m.getAttribute('aria-label'))]"), [4, True, 'button', True])
+    equal(p(key % 'Delete' + "return [S.markers.map(m=>m.id),S.clips.length]"), [['k1'], 1])
+
+@check
+def every_file_input_has_a_name(ctx):
+    p = Page(ctx, Server(project([text()])))
+    equal(p("return [...document.querySelectorAll('input[type=file]')].filter(i=>!i.getAttribute('aria-label')).map(i=>i.id)"), [])
+
+@check
+def removing_media_drops_its_saved_render(ctx):
+    p = Page(ctx, Server(project([text()], {'m1': item(1)})))
+    equal(p("await fileDB('last-render:k1',new File(['x'],'a.mp4'));await removeMedia(mediaGroups()[0]);await sleep(300);return !!(await fileDB('last-render:k1').catch(()=>null))"), False)
+
+LONG = [video(id=f'c{i + 1}', start=i * 2, dur=2) for i in range(600)]
+
+@check
+def dragging_redraws_once_per_frame(ctx):
+    p = Page(ctx, Server(project([video(), text()], {'m1': item()})))
+    got = p("""S.pps=40;draw();const h=lay.querySelector('.clip[data-id=c2]'),r=h.getBoundingClientRect();
+    h.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,clientX:r.x+30,clientY:r.y+5,button:0}));
+    let n=0;const seen=new MutationObserver(l=>n+=l.length);seen.observe(lay,{childList:true});
+    for(let i=1;i<=40;i++)dispatchEvent(new PointerEvent('pointermove',{clientX:r.x+30+i*4,clientY:r.y+5}));
+    await new Promise(requestAnimationFrame);await sleep(30);const during=n,left=parseFloat(lay.querySelector('.clip[data-id=c2]').style.left);
+    dispatchEvent(new PointerEvent('pointerup',{}));return [during,left-GUT,S.clips[1].start*40]""")
+    assert got[0] <= 2, f'{got[0]} redraws'; assert abs(got[1] - got[2]) < 1 and got[2] > 100, got
+
+@check
+def a_long_timeline_draws_what_is_in_view(ctx):
+    p = Page(ctx, Server(project(LONG, {'m1': item()}))); p("S.pps=40;draw()")
+    shown = "return [...lay.querySelectorAll('.clip')].map(e=>e.dataset.id)"
+    got = p(shown); assert 'c1' in got and len(got) < 200, len(got)
+    p("tl.scrollLeft=GUT+800*S.pps;await sleep(150)")
+    got = p(shown); assert 'c401' in got and len(got) < 200, got[:3]
+    equal(p("return [...lay.querySelectorAll('.clip')].filter(e=>e.tabIndex===0).length"), 1, 'tab stops')
+    p("sel='c5';grp.clear();draw();lay.querySelector('.clip[data-id=c5]').focus();for(let i=0;i<3;i++)document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}))")
+    equal(p("return [sel,document.activeElement.dataset.id]"), ['c8', 'c8'])
+
+@check
+def a_long_timeline_redraws_quickly(ctx):
+    p = Page(ctx, Server(project(LONG, {'m1': item()}))); p("S.pps=40;draw()")
+    ms = p("draw();lay.offsetWidth;const t=performance.now();for(let i=0;i<10;i++){draw();lay.offsetWidth}return (performance.now()-t)/10")
+    assert ms < 15, f'{ms:.0f} ms'
+
+@check
+def a_long_timeline_seen_whole_redraws_quickly(ctx):
+    p = Page(ctx, Server(project(LONG, {'m1': item()})))
+    p("S.pps=1.1;sel='c5';draw()")
+    ms = p("lay.offsetWidth;const t=performance.now();for(let i=0;i<10;i++){draw();lay.offsetWidth}return (performance.now()-t)/10")
+    equal(p("return [lay.querySelectorAll('.clip').length,lay.querySelectorAll('.clip[data-id=c5] [data-h]').length,!!lay.querySelector('.clip[data-id=c9]').getAttribute('aria-label')]"), [600, 2, True])
+    assert ms < 35, f'{ms:.0f} ms'
+
+
+if __name__ == '__main__':
+    failed = 0
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM'))
+        part, parts = map(int, os.getenv('SHARD', '1/1').split('/'))
+        for f in CHECKS[part - 1::parts]:
+            name = f.__name__.replace('_', ' ')
+            if len(sys.argv) > 1 and sys.argv[1] not in name: continue
+            ctx = browser.new_context(viewport={'width': 1400, 'height': 900})
+            try: f(ctx); print('ok  ', name, flush=True)
+            except Exception as e: failed += 1; print('FAIL', name, '::', str(e).split('\n')[0][:220], flush=True)
+            ctx.close()
+        browser.close()
+    sys.exit(bool(failed))

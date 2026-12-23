@@ -10,11 +10,15 @@
 // editor in a browser so commands like frame, listen and export can run there.
 // stdio speaks MCP on stdin/stdout for clients that launch the server themselves.
 import http from 'node:http'
+import {createHash,timingSafeEqual} from 'node:crypto'
 import {homedir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {createInterface} from 'node:readline'
 import app from '../worker/index.js'
 import {fileBucket} from './bucket.mjs'
+import {isMain} from './main.mjs'
+
+const loopback=h=>['127.0.0.1','localhost','::1'].includes(h)
 
 export function options(argv){
  const o={mode:argv[0]||'http',port:8787,host:'127.0.0.1',data:join(homedir(),'.takavideo'),user:'saya',token:null}
@@ -25,6 +29,8 @@ export function options(argv){
  }
  if(!['http','stdio'].includes(o.mode))throw Error('Mode harus http atau stdio')
  if(o.token!=null&&o.token.length<16)throw Error('--token minimal 16 karakter')
+ o.open=!loopback(o.host)
+ if(o.mode==='http'&&o.open&&!o.token)throw Error('--host '+o.host+' membuka proyek ke jaringan. Tambahkan --token (minimal 16 karakter)')
  o.data=resolve(o.data)
  return o
 }
@@ -48,25 +54,37 @@ export async function rpc(env,message){
 const local=h=>/^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(h||'')
 // Browsers send Origin on cross-site requests. A page from another site must not
 // drive the editor or the tools through this port, and a DNS-rebinding page
-// shows up as a foreign Host header.
+// shows up as a foreign Host header. A sandboxed frame sends Origin: null, which
+// only the editor's own page may do. With --token, /mcp needs it; a server open
+// to the network (o.open) needs it for everything, as Bearer or as the password
+// of a browser sign-in.
 export function refuse(req,o){
- if(o.host==='127.0.0.1'&&!local(req.headers.host))return 'host'
+ if(!o.open&&!local(req.headers.host))return 'host'
  const origin=req.headers.origin
- if(origin&&origin!=='null'){
+ if(origin==='null'){if(req.headers['sec-fetch-site']!=='same-origin')return 'origin'}
+ else if(origin){
   let host
   try{host=new URL(origin).host}catch{return 'origin'}
   if(host!==req.headers.host)return 'origin'
  }
- if(o.token&&req.url.startsWith('/mcp')&&req.headers.authorization!=='Bearer '+o.token)return 'token'
+ if(o.token&&(o.open||pathOf(req)==='/mcp')&&!signedIn(req.headers.authorization||'',o.token))return 'token'
  return null
+}
+// The path as the studio server will read it, so both judge the same request.
+const pathOf=req=>{try{return new URL('http://127.0.0.1'+req.url).pathname}catch{return ''}}
+const digest=s=>createHash('sha256').update(s).digest()
+function signedIn(header,token){
+ const [kind,value='']=header.split(' ')
+ const given=kind==='Bearer'?value:kind==='Basic'?Buffer.from(value,'base64').toString().split(':').slice(1).join(':'):''
+ return timingSafeEqual(digest(given),digest(token))
 }
 
 export function serve(o,env=environment(o)){
  const server=http.createServer(async(req,res)=>{
   try{
    const why=refuse(req,o)
-   if(why){res.writeHead(why==='token'?401:403,{'content-type':'text/plain'});res.end('Ditolak: '+why);return}
-   if(req.url.startsWith('/mcp')&&req.method!=='POST'){res.writeHead(405,{allow:'POST'});res.end();return}
+   if(why){res.writeHead(why==='token'?401:403,{'content-type':'text/plain',...(why==='token'&&o.open?{'www-authenticate':'Basic realm="Takaloka Studio"'}:{})});res.end('Ditolak: '+why);return}
+   if(pathOf(req)==='/mcp'&&req.method!=='POST'){res.writeHead(405,{allow:'POST'});res.end();return}
    const chunks=[];for await(const c of req)chunks.push(c)
    const body=chunks.length?Buffer.concat(chunks):undefined
    const headers=new Headers()
@@ -90,7 +108,7 @@ export async function stdio(o,env=environment(o),input=process.stdin,output=proc
  }
 }
 
-if(import.meta.url===`file://${process.argv[1]}`){
+if(isMain(import.meta.url)){
  const o=options(process.argv.slice(2))
  if(o.mode==='stdio')await stdio(o)
  else{

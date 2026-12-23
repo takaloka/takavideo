@@ -12,28 +12,85 @@
  const assets=()=>assetsP||=cap('assets')
  const reply=(body,status=200)=>new Response(status===304?null:JSON.stringify(body),{status,headers:{'content-type':'application/json'}})
  const newRev=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8)
- async function load(){
-  const d=await db()
-  if(d){const s=await d.doc(DOC).get();return s.exists?{revision:s.data().revision||'0',project:s.data().project||null}:{revision:'0',project:null}}
-  try{return JSON.parse(localStorage.getItem('takaloka-studio')||'null')||{revision:'0',project:null}}catch{return{revision:'0',project:null}}
+ const me=Math.random().toString(36).slice(2)+Date.now().toString(36)
+ const wait=ms=>new Promise(ok=>setTimeout(ok,ms))
+ // Outside Claude, or when this visitor has no database, the project lives in
+ // this browser only. `local` lets the editor say so.
+ function kept(){
+  try{return {...(JSON.parse(localStorage.getItem('takaloka-studio')||'null')||{revision:'0',project:null}),local:true}}
+  catch{return {revision:'0',project:null,local:true}}
  }
- async function store(rec){
-  const d=await db()
-  if(d){await d.doc(DOC).set({...rec,updated:new Date().toISOString(),by:'editor'});return}
-  try{localStorage.setItem('takaloka-studio',JSON.stringify(rec))}catch{throw Error('Penyimpanan browser penuh')}
+ // A document holds at most 256 KiB. A longer project is stored as text in parts
+ // under studio/proyek/<revision>/, written before the main document names them,
+ // so a reader finds either the old project whole or the new one whole.
+ const ROOM=230*1024,PIECE=80000,size=v=>new TextEncoder().encode(JSON.stringify(v)).length
+ const partPath=(revision,i)=>DOC+'/'+revision+'/'+i
+ function pieces(text){
+  const out=[]
+  for(let i=0;i<text.length;){
+   let end=Math.min(text.length,i+PIECE)
+   if(end<text.length&&/[\uD800-\uDBFF]/.test(text[end-1]))end--
+   out.push(text.slice(i,end));i=end
+  }
+  return out
+ }
+ async function fresh(d){
+  const s=await d.doc(DOC).get()
+  // A copy from an earlier visit may be older than what another device saved.
+  if(s.metadata?.fromCache)throw Error('Data terbaru belum tersedia')
+  return s.exists?s.data():null
+ }
+ async function load(){
+  const d=await db();if(!d)return kept()
+  for(let tries=0;;tries++){
+   const row=await fresh(d),revision=row?.revision||'0'
+   if(!row?.parts)return {revision,project:row?.project||null}
+   const texts=await Promise.all(Array.from({length:row.parts},async(_,i)=>{const s=await d.doc(partPath(revision,i)).get();return s.exists?s.data().text:null}))
+   if(texts.every(t=>t!=null))return {revision,project:JSON.parse(texts.join(''))}
+   // Parts vanish when a newer save replaces them: read again before giving up.
+   if(tries===2)throw Error('Proyek belum lengkap terbaca')
+   await wait(300)
+  }
+ }
+ async function store(d,revision,project,old){
+  const row={revision,project,updated:new Date().toISOString(),by:'editor'}
+  if(size(row)>ROOM){
+   const list=pieces(JSON.stringify(project))
+   await Promise.all(list.map((text,i)=>d.doc(partPath(revision,i)).set({text})))
+   row.project=null;row.parts=list.length
+  }
+  await d.doc(DOC).set(row)
+  for(let i=0;i<(old?.parts||0);i++)await d.doc(partPath(old.revision,i)).delete().catch(()=>{})
+ }
+ // The database has no conditional write, so tabs take turns: whoever holds the
+ // lease compares the revision and writes. A lease cannot be handed back, only
+ // shortened, so the next tab waits about a second.
+ async function lease(d,name,ttlMs){return (await d.doc('studio/'+name).acquire({holder:me,ttlMs})).acquired}
+ async function turn(d,work){
+  const until=Date.now()+12000
+  while(!await lease(d,'kunci-simpan',10000)){if(Date.now()>until)throw Error('Tab lain sedang menyimpan');await wait(150)}
+  try{return await work()}finally{lease(d,'kunci-simpan',1000).catch(()=>{})}
  }
  let writing=Promise.resolve()
  async function project(req,init){
   if((init?.method||'GET').toUpperCase()==='GET'){
-   const cur=await load(),h=new Headers(init?.headers||{})
-   if(h.get('if-none-match')&&h.get('if-none-match')===cur.revision)return reply(null,304)
-   return reply(cur)
+   const h=new Headers(init?.headers||{}),known=h.get('if-none-match'),d=await db()
+   if(known&&(d?(await fresh(d))?.revision||'0':kept().revision)===known)return reply(null,304)
+   return reply(await load())
   }
   const data=JSON.parse(init.body)
   const run=writing.then(async()=>{
-   const cur=await load()
-   if(cur.revision!==data.revision)return reply({message:'Konflik versi'},409)
-   const revision=newRev();await store({revision,project:data.project});return reply({revision})
+   const d=await db(),revision=newRev()
+   if(!d){
+    if(kept().revision!==data.revision)return reply({message:'Konflik versi'},409)
+    try{localStorage.setItem('takaloka-studio',JSON.stringify({revision,project:data.project}))}catch{throw Error('Penyimpanan browser penuh')}
+    return reply({revision,local:true})
+   }
+   return turn(d,async()=>{
+    const old=await fresh(d)
+    if((old?.revision||'0')!==data.revision)return reply({message:'Konflik versi'},409)
+    await store(d,revision,data.project,old);return reply({revision})
+   })
   })
   writing=run.catch(()=>{});return run
  }
@@ -102,6 +159,10 @@
    for(const j of (s.exists&&s.data().jobs)||[]){
     if(!j||typeof j.id!=='string'||!/^[A-Za-z0-9_-]{1,60}$/.test(j.id)||finished.has(j.id))continue
     if((await d.doc('hasil/'+j.id).get()).exists){finished.add(j.id);continue}
+    // One tab works on commands at a time. Look again once the lease is ours:
+    // the previous holder may just have finished this one.
+    if(!await lease(d,'kunci-perintah',60000))return reply({job:null})
+    if((await d.doc('hasil/'+j.id).get()).exists){finished.add(j.id);continue}
     finished.add(j.id)
     if(!ALLOWED.includes(j.action)){await d.doc('hasil/'+j.id).set({action:j.action,state:'failed',detail:'Perintah tidak diizinkan',at:new Date().toISOString()});continue}
     if(j.action==='import'){await importJob(d,j);continue}
@@ -109,7 +170,8 @@
    }
    return reply({job:null})
   }
-  if(!body.token||body.state==='running')return reply({ok:true})
+  if(!body.token)return reply({ok:true})
+  if(body.state==='running'){await lease(d,'kunci-perintah',60000);return reply({ok:true})}
   const id=body.token,out={state:body.state,detail:body.detail||'',at:new Date().toISOString()}
   if(body.image)out.image=await upload(body.image,'frame-'+id+'.jpg','image/jpeg').catch(()=>null)
   // Sound is kept as base64 text (16 kHz mono WAV) so Claude can fetch and measure it.
@@ -118,6 +180,7 @@
    catch(e){out.audio=null;out.audioError=String(e?.message||e).slice(0,200)}
    out.audioFormat='base64 dari WAV 16 kHz mono 16-bit'}
   await d.doc('hasil/'+id).set(out)
+  lease(d,'kunci-perintah',1000).catch(()=>{})
   return reply({ok:true})
  }
  window.fetch=function(input,init){

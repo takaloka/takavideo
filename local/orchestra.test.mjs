@@ -106,7 +106,7 @@ assert.throws(()=>provider('rahasia:m'),/tidak dikenal/)
 assert.throws(()=>anthropic({model:'m',key:''}),/ANTHROPIC_API_KEY/)
 // A refused request surfaces the vendor's reason without leaking the key.
 {
- const s=anthropic({model:'m',key:'kunci-rahasia',fetcher:async()=>new Response(JSON.stringify({error:{message:'overloaded'}}),{status:529})}).start('s',tools)
+ const s=anthropic({model:'m',key:'kunci-rahasia',wait:async()=>{},fetcher:async()=>new Response(JSON.stringify({error:{message:'overloaded'}}),{status:529})}).start('s',tools)
  await assert.rejects(s.send('x'),e=>/529/.test(e.message)&&/overloaded/.test(e.message)&&!/kunci-rahasia/.test(e.message))
 }
 console.log('Providers: Anthropic, OpenAI-compatible and Gemini formats, schema reduction, images and errors passed')

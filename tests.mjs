@@ -118,13 +118,17 @@ const {readFileSync}=await import('node:fs')
 const mixer=Function(readFileSync('mix.js','utf8')+';return {mixSamples,joinPlan,audioEnvelope}')()
 for(const rate of [16000,44100,48000]){
  const buf=new Float32Array(2*rate).fill(.4)
- const buffers=new Map([['m1',{length:buf.length,numberOfChannels:1,getChannelData:()=>buf}]])
+ const buffers=new Map([['m1',{length:buf.length,numberOfChannels:2,getChannelData:()=>buf}]])
  const left={track:2,in:.25,src:'m1',joinMs:16,start:0,dur:.5}
  const right={...left,start:.5,in:1.125}
  const track=mixer.joinPlan([right,left],buffers,rate),a=new Float32Array(rate)
  mixer.mixSamples(track,a,0)
  assert.equal(a[0],0);assert.equal(a.at(-1),0)
  assert.ok(a.slice(rate*.4,rate*.6).every(x=>Math.abs(x-.4)<.001))
+ // A mono source sits 3 dB lower in the centre, as the preview's StereoPanner plays it.
+ const mono=new Map([['m1',{...buffers.get('m1'),numberOfChannels:1}]]),low=new Float32Array(rate)
+ mixer.mixSamples(mixer.joinPlan([right,left],mono,rate),low,0)
+ assert.ok(low.slice(rate*.4,rate*.6).every(x=>Math.abs(x-.4*Math.SQRT1_2)<.001))
  const faded={...left,fadeIn:.1,fadeOut:.2,vol:.5}
  const out=new Float32Array(rate)
  mixer.mixSamples(mixer.joinPlan([faded],buffers,rate),out,0)
@@ -251,7 +255,7 @@ assert.doesNotMatch(studioPage, /id="emptyImport"/)
  const health={classList:{toggle(){}}}
  const ctx={navigator:{onLine:true},document:{hidden:false,querySelector:()=>paused},Date:{now:()=>50000},console:{warn(){}},$:()=>health,
   commandBusy:false,ready:true,updating:false,conflict:false,finishPending:false,writingFile:false,loading:false,rec:false,speechJob:null,stabJob:null,drag:false,tdrag:false,beatBusy:false,
-  project:()=>1,baseline:1,revision:1,media:{},S:{clips:[]},pending:0,clearInterval,AbortController,setTimeout,clearTimeout,
+  notStored:()=>false,onlyHere:false,project:()=>1,baseline:1,revision:1,media:{},S:{clips:[]},pending:0,clearInterval,AbortController,setTimeout,clearTimeout,
   sync:async()=>{ctx.synced=true},post:async()=>{calls++;if(offlineError)throw Error('network');return {}}}
  runInNewContext(part('client.js','let retryAt','async function post')+'\nlet poll=0;\n'+part('client.js','async function wakeStudio','window.addEventListener')+part('bridge.js','let bridgeRetryAt','setInterval(commandTick')+part('workspace.js','function updateHealth','arrange();updateHealth()'),ctx)
  for(const [status,msg] of [[401,/login/],[403,/login/],[200,/login/],[503,/HTTP 503/]]){
@@ -812,14 +816,16 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
  await invoke('record_review',{revision:first,checks:[entry]},user)
  const editorial=[...map.keys()].filter(k=>k.startsWith(root+'/editorial/'))
  assert.equal(editorial.length,1)
- // kb's sample predates the grace window, kc's does not.
+ // The day of grace starts when the media is removed, not when it was analysed.
  age(root+'/sample/kb',2*86400000)
- await req('/project',{project:{...project,media:{m1:media.m1}},revision:first},user)
- assert.ok(map.has(root+'/sample/ka'),'referenced sample kept')
- assert.ok(!map.has(root+'/sample/kb'),'aged orphan collected')
- assert.ok(map.has(root+'/sample/kc'),'recent orphan survives an undo window')
+ const second=(await(await req('/project',{project:{...project,media:{m1:media.m1}},revision:first},user)).json()).revision
+ for(const key of ['ka','kb','kc'])assert.ok(map.has(root+'/sample/'+key),key+' survives an undo window')
  assert.deepEqual([...map.keys()].filter(k=>k.startsWith(root+'/editorial/')),[],'review for the superseded revision pruned')
  assert.deepEqual((await invoke('editorial_qc',{},user)).qc.review,{})
+ const clock=Date.now
+ Date.now=()=>clock()+90000000
+ try{await req('/project',{project:{...project,ar:'1:1',media:{m1:media.m1}},revision:second},user)}finally{Date.now=clock}
+ assert.deepEqual([...map.keys()].filter(k=>k.startsWith(root+'/sample/')),[root+'/sample/ka'],'aged orphans collected, referenced sample kept')
  console.log('Orphan samples collected after grace, superseded reviews pruned, live data kept')
 }
 {

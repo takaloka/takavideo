@@ -84,6 +84,7 @@ sub("Klik warna latar yang mau dihapus di pratinjau. Esc untuk batal.","Pilih wa
 sub("Warna latar itu sekarang dihapus. Atur kekuatannya di Chroma key.","Warna latar dihapus.")
 sub("Suara dipisah ke jalur sendiri. Suara klip video dimatikan.","Audio dipisahkan.")
 sub("Menyimpan video… 0%. Biarkan tab ini terbuka. Esc untuk batal.","Ekspor 0% · Biarkan tab aktif")
+sub("say('Ekspor 0% · Biarkan tab aktif',true)","say((recorderNote?'Direkam langsung: '+recorderNote+'. ':'')+'Ekspor 0% · Biarkan tab aktif',true)")
 sub("Menyimpan video… ${q}%. Biarkan tab ini terbuka. Esc untuk batal.","Ekspor ${q}% · Tab tetap aktif · Esc untuk batal")
 from design import design
 s=Src(design(s))
@@ -128,8 +129,8 @@ font_start=s.index(" await Promise.all([...new Set(S.clips.filter(c=>c.type==='t
 font_end=s.index(" S.t=0;const session=rec",font_start)
 fonts=s[font_start:font_end]
 s=Src(s[:font_start]+s[font_end:])
-s=s.replace('async function exportVideo(){',open('proxy.js').read()+'\n'+open('vendor/mux.js').read()+'\n'+open('exportAudio.js').read()+'\n'+open('vendor/mp4box.js').read()+'\n'+open('videoread.js').read()+'\n'+open('frameExport.js').read()+'\nasync function runExport(){')
-s=s.replace(" const type=$('format').value;FPS=",fonts+" const type=$('format').value;\n if(await fixedFrameExport(type))return;\n FPS=")
+s=s.replace('async function exportVideo(){',open('proxy.js').read()+'\n'+open('vendor/mux.js').read()+'\n'+open('exportAudio.js').read()+'\n'+open('sourceAudio.js').read()+'\n'+open('mp4edit.js').read()+'\n'+open('vendor/mp4box.js').read()+'\n'+open('videoread.js').read()+'\n'+open('frameExport.js').read()+'\nasync function runExport(){')
+s=s.replace(" const type=$('format').value;FPS=",fonts+" const type=$('format').value;\n recorderNote=''\n if(await fixedFrameExport(type))return;\n if(document.hidden)return say('Ekspor ini direkam langsung. Buka tab ini, lalu coba lagi.')\n FPS=")
 s=s.replace('function stopRec(cancel){','function stopRec(cancel){if(rec?.offline){rec.cancel=true;return}')
 s=s.replace("document.hidden&&rec){stopRec", "document.hidden&&rec&&!rec.offline){stopRec")
 # Playback timings for browser_info (perf in playback.js).
