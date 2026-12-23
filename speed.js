@@ -94,7 +94,7 @@ function cutKeys(c,target,from,length){
  target.keys=Object.fromEntries(Object.entries(c.keys).map(([k,a])=>[k,a.map(([t,v,e])=>[(t*c.dur-from)/length,v,e])]))
 }
 function validateKeys(c,range){
- for(const k of ['ms','mx','my','mw','mh','mr','rot','radius'])if(k in c)range(c[k],keySpecs[k][1],keySpecs[k][2])
+ for(const k of ['ms','mx','my','mw','mh','mr','rot','radius'])if(k in c)range(c[k],keySpecs[k][1],keySpecs[k][2],k)
  for(const k of ['invertMask','unlockMask'])if(k in c)check(typeof c[k]==='boolean')
  if(!('keys' in c))return
  check(c.keys&&typeof c.keys==='object'&&!Array.isArray(c.keys)&&['media','text','gen'].includes(c.type))
@@ -105,7 +105,7 @@ function validateKeys(c,range){
   let last=-Infinity
   for(const p of a){
    check(Array.isArray(p)&&p.length===3&&Number.isFinite(p[0])&&p[0]>last&&['linear','smooth','in','out'].includes(p[2]))
-   range(p[1],keySpecs[k][1],keySpecs[k][2]);last=p[0]
+   range(p[1],keySpecs[k][1],keySpecs[k][2],k);last=p[0]
   }
  }
 }

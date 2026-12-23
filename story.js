@@ -10,7 +10,7 @@ const storySchemas={
 }
 const storyTools=[
  ['story_map','Read what the video is saying and what you already understood: spoken lines with timeline seconds, pace, the pause after each and what is on screen, plus saved passages with their current position. unread lines have no meaning recorded yet, withoutIdea passages have no visual idea, state changed or gone means the words were edited since. Follow nextOffset for long videos.',obj({offset:num})],
- ['save_story','Record your understanding, in the language of the video. Divide the talk where the thought changes, not by sentence or fixed length. Per passage: says (what is being explained), matters (its job in the whole), optional feeling, hard (what a viewer cannot picture yet), uncertainty, and idea {see: what the viewer sees and hears, why: the link to the meaning, instead: an alternative you rejected and why, sound?}. Staying on the speaker is a valid idea. about holds the whole video: subject, point, audience, arc, look (one visual language derived from the content). An id replaces that passage, remove drops ids. Does not change the timeline.',obj({version:str,about:storySchemas.about,passages:arr(storySchemas.passage),remove:arr(str)},['version'])]
+ ['save_story','Record your understanding, in the language of the video. Divide the talk where the thought changes, not by sentence or fixed length. Per passage: says (what is being explained), matters (its job in the whole), optional feeling, hard (what a viewer cannot picture yet), uncertainty, and idea {see: what the viewer sees and hears, why: the link to the meaning, instead: an alternative you rejected and why, sound?}. Staying on the speaker is a valid idea. about holds the whole video: subject, point, audience, arc, look (one visual language derived from the content). id is your own name for a passage and saving it again replaces it; remove drops ids. seen records your judgement right after watching a passage: reads = what a stranger would understand from picture and sound alone, lands = whether that is the meaning, change = what to do if not. Does not change the timeline.',obj({version:str,about:storySchemas.about,passages:arr(storySchemas.passage),seen:arr(obj({id:str,reads:str,lands:{type:'boolean'},change:str},['id','reads','lands'])),remove:arr(str)},['version'])]
 ]
 function storyRows(p){
  const clips=new Map(p.clips.map(c=>[c.id,c]))
@@ -83,7 +83,7 @@ function storyWhere(p,rows,x){
 function storyView(p,saved,version,offset=0){
  check(Number.isInteger(offset)&&offset>=0)
  const rows=storyRows(p),lines=storyLines(p,rows)
- const passages=saved.passages.map(({spans,...x})=>{
+ const passages=saved.passages.map(({spans,seen,...x})=>{
   const at=storyWhere(p,rows,{spans,...x})
   return {...x,...at,...(at.state==='gone'?{}:{shown:storyShown(p,at.start,at.end,new Set(rows.filter(r=>r.start<at.end&&r.end>at.start).map(r=>r.id)))})}
  }).sort((a,b)=>(a.start??1e9)-(b.start??1e9))
@@ -105,7 +105,7 @@ function storyFields(o,allowed,required=[]){
  return out
 }
 function reviseStory(p,saved,a){
- requireEdit(Object.keys(a).every(k=>['version','about','passages','remove'].includes(k))&&(a.about||a.passages?.length||a.remove?.length),'Isi about, passages, atau remove')
+ requireEdit(Object.keys(a).every(k=>['version','about','passages','remove','seen'].includes(k))&&(a.about||a.passages?.length||a.remove?.length||a.seen?.length),'Isi about, passages, seen, atau remove')
  const rows=storyRows(p),next={about:a.about?{...saved.about,...storyFields(a.about,aboutText)}:saved.about,passages:[...saved.passages],seq:saved.seq||0}
  if(a.remove){
   check(Array.isArray(a.remove))
@@ -123,9 +123,13 @@ function reviseStory(p,saved,a){
    const anchor=storyAnchor(p,rows,start,end)
    requireEdit(anchor.spans.length,'tidak ada ucapan atau gambar di '+start+'–'+end)
    const at=id===undefined?-1:next.passages.findIndex(y=>y.id===id)
-   requireEdit(id===undefined||at>=0,'id '+id+' tidak ada')
+   requireEdit(id===undefined||typeof id==='string'&&/^[\w-]{1,40}$/.test(id),'id hanya huruf, angka, - atau _')
    if(at>=0)next.passages[at]={id,...row,...anchor}
-   else next.passages.push({id:'p'+ ++next.seq,...row,...anchor})
+   else{
+    let own=id
+    while(own===undefined||id===undefined&&next.passages.some(y=>y.id===own))own='p'+ ++next.seq
+    next.passages.push({id:own,...row,...anchor})
+   }
   }catch(e){throw Error('Bagian '+(i+1)+': '+e.message)}
  }
  requireEdit(next.passages.length<=STORY.passages,'Maksimal '+STORY.passages+' bagian')

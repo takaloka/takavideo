@@ -18,7 +18,7 @@ const agentRoles={
  graphics:{name:'Teks dan grafis',tools:['story_map','read_timeline','read_dialogue','edit_dialogue','edit_clips','edit_timeline','control_studio','studio_status','agent_handoff'],
   brief:'Buat subtitle, teks kinetik dan grafik gerak yang membuat maksud di story_map terlihat, terutama hal yang sulit dibayangkan. Jaga area aman, jangan menutupi wajah atau teks yang sudah ada, dan periksa frame hasilnya.'},
  qc:{name:'Penilai QC',tools:['story_map','agent_board','agent_review','read_timeline','editorial_qc','record_review','control_studio','studio_status','read_dialogue','inspect_source'],
-  brief:'Nilai hasil tugas terhadap instruksinya dan kriteria tujuan, dengan bukti: editorial_qc, frame, listen, review_frames. Bandingkan yang terlihat dan terdengar dengan maksud di story_map. Lulus hanya bila kriteria terpenuhi. Bila belum, kembalikan dengan catatan konkret yang bisa dikerjakan, dan tambahkan tugas susulan untuk peran lain bila perlu. Jangan menilai pekerjaan sendiri.'}
+  brief:'Nilai hasil tugas terhadap instruksinya dan kriteria tujuan, dengan bukti: editorial_qc, frame, listen, review_frames. Tonton tiap bagian dengan review_frames time dan duration, lalu bandingkan yang terlihat dan terdengar dengan maksud di story_map. Baca editorial_qc.creative. Lulus hanya bila kriteria terpenuhi. Bila belum, kembalikan dengan catatan konkret yang bisa dikerjakan, dan tambahkan tugas susulan untuk peran lain bila perlu. Jangan menilai pekerjaan sendiri.'}
 }
 const agentRoleNames=Object.keys(agentRoles)
 const AGENT_LIMIT={tasks:60,notes:12,log:200,text:2000,short:300,depth:3,asks:5,steps:400,leaseMs:1800000}

@@ -39,9 +39,10 @@ function graphicWords(g){
 }
 const graphicReadSeconds=g=>.6+.3*graphicWords(g)
 function validateGraphic(g,check,dur){
- const num=(v,l,h)=>check(Number.isFinite(v)&&v>=l&&v<=h)
- const keys=(o,allowed)=>check(o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).every(k=>allowed.includes(k)))
- const point=p=>{check(Array.isArray(p)&&p.length===2);num(p[0],-1.5,1.5);num(p[1],-1.5,1.5)}
+ let at='grafik'
+ const num=(v,l,h,name='nilai')=>check(Number.isFinite(v)&&v>=l&&v<=h,at+': '+name+' harus '+l+'–'+h)
+ const keys=(o,allowed)=>check(o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).every(k=>allowed.includes(k)),at+': isian yang dikenal '+allowed.join(', '))
+ const point=p=>{check(Array.isArray(p)&&p.length===2,at+': titik harus [x,y]');num(p[0],-1.5,1.5,'x');num(p[1],-1.5,1.5,'y')}
  keys(g,['v','concept','place','style','accent','avoid','layers'])
  check(g.v===1&&typeof g.concept==='string'&&g.concept.trim().length>0&&g.concept.length<=200&&G_PLACES.includes(g.place))
  if(g.style!=null)check(Object.hasOwn(GSTYLES,g.style))
@@ -63,38 +64,38 @@ function validateGraphic(g,check,dur){
  }
  for(const l of g.layers){
   keys(l,['id','shape','at','to','size','ink','stroke','text','points','count','angle','span','behave'])
-  check(typeof l.id==='string'&&/^l\d{1,3}$/.test(l.id)&&!ids.has(l.id)&&G_SHAPES.includes(l.shape));ids.add(l.id)
+  check(typeof l.id==='string'&&/^l\d{1,3}$/.test(l.id)&&!ids.has(l.id),'id lapisan grafik harus l1, l2, … dan tidak berulang');at=l.id;check(G_SHAPES.includes(l.shape),at+': shape harus '+G_SHAPES.join(', '));ids.add(l.id)
   point(l.at??[0,0])
   if(l.to!=null){check(l.shape==='line');point(l.to)}
   // Text sizes are multiples of the style's base size, so display type can go larger.
-  if(l.size!=null)num(l.size,0,['text','number'].includes(l.shape)?6:2)
+  if(l.size!=null)num(l.size,0,['text','number'].includes(l.shape)?6:2,'size')
   if(l.ink!=null)check(G_INKS.includes(l.ink))
   if(l.stroke!=null)check(G_STROKES.includes(l.stroke))
   if(l.text!=null)check(['text','number'].includes(l.shape)&&typeof l.text==='string'&&l.text.length<=40)
   if(['text','number'].includes(l.shape))check(typeof l.text==='string'&&l.text.trim().length>0)
   if(l.shape==='number')check(Number.isFinite(+l.text))
   // A dot can follow points with a trail behaviour.
-  if(l.points!=null){check(['path','dot'].includes(l.shape)&&Array.isArray(l.points)&&l.points.length>=2&&l.points.length<=G_LIMITS.points);l.points.forEach(point)}
-  if(l.shape==='path')check(Array.isArray(l.points))
+  if(l.points!=null){check(['path','dot'].includes(l.shape)&&Array.isArray(l.points)&&l.points.length>=2&&l.points.length<=G_LIMITS.points,at+': 2–'+G_LIMITS.points+' points untuk path atau dot');l.points.forEach(point)}
+  if(l.shape==='path')check(Array.isArray(l.points),at+': path butuh points')
   if((l.behave||[]).some(b=>b?.kind==='trail'))check(l.shape==='dot'&&Array.isArray(l.points))
   if(l.count!=null)check(['ring','grid'].includes(l.shape)&&Number.isInteger(l.count)&&l.count>=1&&l.count<=G_LIMITS.count)
   if(l.angle!=null)num(l.angle,-360,360)
   if(l.span!=null)num(l.span,0,360)
   check(l.behave==null||Array.isArray(l.behave)&&l.behave.length<=G_LIMITS.behave)
   for(const b of l.behave||[]){
-   check(b&&Object.hasOwn(G_BEHAVE,b.kind))
+   check(b&&Object.hasOwn(G_BEHAVE,b.kind),at+': behave.kind harus '+Object.keys(G_BEHAVE).join(', '))
    const spec=G_BEHAVE[b.kind]
    keys(b,['kind','from','to','ease',...Object.keys(spec)])
    anchor(b.from)
    if(b.to!=null){anchor(b.to);check(anchorTime(b.to,dur)>=anchorTime(b.from,dur))}
    if(b.ease!=null)check(G_EASES.includes(b.ease))
-   for(const [k,[lo,hi]] of Object.entries(spec))if(k in b)num(b[k],lo,hi)
+   for(const [k,[lo,hi]] of Object.entries(spec))if(k in b)num(b[k],lo,hi,k)
   }
  }
- check(g.layers.filter(l=>l.shape==='text').length<=G_LIMITS.textLayers)
- check(graphicWords(g)<=G_LIMITS.words)
- check(g.layers.filter(l=>l.ink==='accent').length<=G_LIMITS.accent)
- check(dur>=graphicReadSeconds(g)-1e-9)
+ check(g.layers.filter(l=>l.shape==='text').length<=G_LIMITS.textLayers,'maksimal '+G_LIMITS.textLayers+' lapisan teks per grafik')
+ check(graphicWords(g)<=G_LIMITS.words,'maksimal '+G_LIMITS.words+' kata per grafik')
+ check(g.layers.filter(l=>l.ink==='accent').length<=G_LIMITS.accent,'maksimal '+G_LIMITS.accent+' lapisan bertinta accent per grafik')
+ check(dur>=graphicReadSeconds(g)-1e-9,'grafik ini butuh minimal '+ +graphicReadSeconds(g).toFixed(1)+' detik agar terbaca')
 }
 function anchorTime(a,dur){
  if(!a)return 0
@@ -173,7 +174,8 @@ function paintGraphic(ctx,c,lt,W,H,ar){
  ctx.lineCap='round';ctx.lineJoin='round'
  for(const l of g.layers){
   const s=layerState(l,lt,dur,st)
-  if(s.a<=0.001)continue
+  // Round line ends would leave a dot where nothing is drawn yet.
+  if(s.a<=0.001||s.draw<=0&&['ring','arc','line','path'].includes(l.shape))continue
   const col=inks[l.ink||'ink'],lw=S*st.stroke[l.stroke||'hair'],[x,y]=P(l.at||[0,0],s),r=(l.size??.3)*u
   ctx.save()
   ctx.globalAlpha*=gClamp(s.a,0,1)

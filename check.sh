@@ -19,7 +19,7 @@ trap 'rm -rf "$tmpdir"' EXIT
 "$PY" -c "import pathlib; print(pathlib.Path('editor.html').read_text().split('<script>')[-1].split('</script>')[0])" > "$script"
 node --check "$script"
 node tests.mjs
-for t in identity server agents orchestra artifact hardening compose story; do node "local/$t.test.mjs"; done
+for t in identity server agents orchestra artifact hardening compose story critique; do node "local/$t.test.mjs"; done
 node artifact/bridge.test.mjs
 bash scripts/build.sh
 node scripts/validate-artifact.mjs

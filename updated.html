@@ -966,6 +966,19 @@ function belahWarna(ctx,cv,W,H,shift){
  ctx.save();ctx.globalCompositeOperation='screen';ctx.globalAlpha=.32;ctx.drawImage(buf,-dx,0);
  pass('#00f');ctx.drawImage(buf,dx,0);ctx.restore()
 }
+// Text sits on top of the picture unless it was placed among the layers.
+function paintText(c,t){
+ const lt=t-c.start,own=c.ain||c.aout,a=own?1:playing?Math.min(1,lt/.35,(c.dur-lt)/.35):1,A=own?anim(c,t):{a:1,dx:0,dy:0,s:1,rot:0};
+ if(c.motion){paintKinetic(oc,c,tbox(c),lt,A);return}
+ if(c.autoCaption){paintCaption(oc,c,tbox(c),lt,A,!own&&(playing||rec));return}
+ const b=tbox(c);oc.save();oc.globalAlpha=clamp(a*A.a*clamp(c.op??1,0,1),0,1);oc.font=b.font;oc.textAlign=b.align;oc.textBaseline='alphabetic';
+ const y=b.y+(1-clamp(a,0,1))*16;
+ oc.translate(b.x+A.dx,y+A.dy);oc.rotate(A.rot);oc.scale(A.s,A.s);
+ paintTextPlate(oc,c,c.name,0,0,b.fs,b.align,'alphabetic');
+ oc.shadowColor='#0008';oc.shadowBlur=18;oc.shadowOffsetY=2;oc.fillStyle=c.col||'#fff';
+ oc.fillText(c.name,0,0);paintTextMarks(oc,c,c.name,0,0,b.fs,b.align,'alphabetic');
+ oc.restore();
+}
 function render(){
  const t=S.t,act=S.clips.filter(c=>t>=c.start&&t<c.start+c.dur);
  oc.fillStyle='#000';oc.fillRect(0,0,W,H);
@@ -977,18 +990,7 @@ function render(){
  }
  if(!S.clips.length){oc.fillStyle='#6f6d66';oc.font=`500 ${Math.round(Math.min(W,H)*.04)}px -apple-system,BlinkMacSystemFont,Segoe UI,system-ui,sans-serif`;oc.textAlign='center';
   oc.fillText('Tekan + untuk mengimpor video atau gambar',W/2,H/2);oc.textAlign='start'}
- for(const c of act.filter(c=>c.type==='text').sort((a,b)=>b.track-a.track)){
-  const lt=t-c.start,own=c.ain||c.aout,a=own?1:playing?Math.min(1,lt/.35,(c.dur-lt)/.35):1,A=own?anim(c,t):{a:1,dx:0,dy:0,s:1,rot:0};
-  if(c.motion){paintKinetic(oc,c,tbox(c),lt,A);continue}
-  if(c.autoCaption){paintCaption(oc,c,tbox(c),lt,A,!own&&(playing||rec));continue}
-  const b=tbox(c);oc.save();oc.globalAlpha=clamp(a*A.a*clamp(c.op??1,0,1),0,1);oc.font=b.font;oc.textAlign=b.align;oc.textBaseline='alphabetic';
-  const y=b.y+(1-clamp(a,0,1))*16;
-  oc.translate(b.x+A.dx,y+A.dy);oc.rotate(A.rot);oc.scale(A.s,A.s);
-  paintTextPlate(oc,c,c.name,0,0,b.fs,b.align,'alphabetic');
-  oc.shadowColor='#0008';oc.shadowBlur=18;oc.shadowOffsetY=2;oc.fillStyle=c.col||'#fff';
-  oc.fillText(c.name,0,0);paintTextMarks(oc,c,c.name,0,0,b.fs,b.align,'alphabetic');
-  oc.restore();
- }
+ for(const c of act.filter(c=>c.type==='text'&&!c.layered).sort((a,b)=>b.track-a.track))paintText(c,t);
  // video sync
  for(const k in media){const m=media[k];if(m.kind==='img')continue;
   const c=act.find(c=>c.type==='media'&&c.src===k);

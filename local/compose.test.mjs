@@ -196,3 +196,48 @@ test('settings that a text or effect cannot show are refused instead of ignored'
  }
  await s.compose([{text:'halo',time:1,end:3,settings:{op:.5,x:.3}}])
 })
+
+// What three AI editors ran into on their first real cuts.
+test('text placed by the AI keeps its place among the layers',async()=>{
+ const s=await studio()
+ const r=await s.compose([{ref:'t',text:'di belakang',time:1,end:4,under:'c1'},{ref:'k',src:'m3',time:1,end:4}])
+ assert.equal((await s.made(r,'t')).layered,true)
+ await assert.rejects(s.compose([{src:'m3',time:5,end:6,settings:{layered:true}}]),/layered/)
+})
+
+test('many layers stay on few lanes and rebuilding leaves none behind',async()=>{
+ const s=await studio()
+ const r=await s.compose(Array.from({length:12},(_,i)=>({src:'m3',time:i%6,end:i%6+1,ref:'r'+i})))
+ apart(await s.clips())
+ assert.equal((await s.read()).project.tracks.length,3)
+ // The second round still sits in front of the first.
+ for(let i=0;i<6;i++)assert.ok((await s.made(r,'r'+(i+6))).track<(await s.made(r,'r'+i)).track)
+ await s.steps(r.changes.layers.map(l=>({op:'delete',id:l.id})))
+ const p=(await s.read()).project
+ assert.equal(p.tracks.length,1);assert.equal(p.clips[0].track,0)
+})
+
+test('lanes the user keeps empty or muted are left alone',async()=>{
+ const s=await studio(project({tracks:[{k:'text',m:false},{k:'video',m:false},{k:'audio',m:true}],clips:[talk('c1',{track:1})]}))
+ const r=await s.compose([{ref:'a',src:'m3',time:1,end:2}])
+ await s.steps([{op:'delete',id:r.changes.layers[0].id}])
+ assert.deepEqual((await s.read()).project.tracks.map(t=>t.k),['text','video','audio'])
+})
+
+test('a refused value names the setting, its limits and the step',async()=>{
+ const s=await studio(),ok={src:'m2',time:1,end:4},g=l=>({v:1,concept:'x',place:'over',layers:l})
+ for(const [layer,why] of [
+  [{...ok,settings:{y:3}},/y harus -1–2/],[{...ok,settings:{crop:{l:.467}}},/crop\.l harus 0–0\.45/],[{text:'x',time:1,end:2,settings:{sz:1.05}},/sz harus/],
+  [{...ok,settings:{adj:{br:4}}},/br harus/],[{...ok,keyframes:[{property:'zm',time:1,value:9}]},/zm harus/],[{effect:'Zoom',time:1,end:2,settings:{tune:{amt:900}}},/amt harus/],
+  [{graphic:g([{id:'m0',shape:'dot'}]),time:1,end:4},/l1/],
+  [{graphic:g([1,2,3,4].map(i=>({id:'l'+i,shape:'dot',ink:'accent'}))),time:1,end:4},/accent/],
+  [{graphic:g([{id:'l1',shape:'text',text:'satu dua tiga empat'}]),time:1,end:2.2},/1\.8 detik/],
+  [{graphic:g([{id:'l1',shape:'dot',at:[4,0]}]),time:1,end:4},/l1/]])await assert.rejects(s.compose([layer]),why)
+ await assert.rejects(s.steps([{op:'compose',layers:[ok]},{op:'compose',layers:[{...ok,src:'m9'}]}]),/Langkah 2.*Lapisan 1/)
+})
+
+test('a copy may end where the clip visibly ends',async()=>{
+ const s=await studio(project({clips:[talk('c1',{dur:12.666667})]}))
+ const c=await s.made(await s.compose([{ref:'x',copy:'c1',time:10,end:12.67}]),'x')
+ near(c.start+c.dur,12.666667)
+})

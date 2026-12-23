@@ -315,8 +315,10 @@ function render(encoding=false){
  const zoom=Math.max(1,...act.filter(c=>c.type==='text'&&c.camera).map(c=>cameraScale(c,t-c.start)))
  if(zoom>1){oc.save();oc.translate(W/2,H/2);oc.scale(zoom,zoom);oc.translate(-W/2,-H/2)}
  const hidden=coveredBelow(vis,t,joins)
- for(const c of vis){
+ const order=act.some(c=>c.layered)?[...vis,...act.filter(c=>c.type==='text'&&c.layered)].sort((a,b)=>b.track-a.track):vis
+ for(const c of order){
   if(hidden.has(c))continue
+  if(c.type==='text'){paintText(c,t);continue}
   const t0=(playing||perf.probe)?performance.now():0
   paintTrack(c,t,joins.find(j=>j.a===c||j.b===c))
   if(playing||perf.probe){const e=perf.clip[c.id]||(perf.clip[c.id]={ms:0,n:0});e.ms+=performance.now()-t0;e.n++}

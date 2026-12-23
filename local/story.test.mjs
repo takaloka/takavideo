@@ -148,3 +148,15 @@ test('chat models and the orchestra both start from understanding',async()=>{
  for(const k of ['analyst','director'])assert.ok(roles[k].tools.includes('save_story'),k)
  for(const k of ['editor','sound','graphics','qc'])assert.ok(roles[k].tools.includes('story_map'),k)
 })
+
+test('the AI may name its own passages',async()=>{
+ const s=await studio()
+ await s.save({passages:[{...habis,id:'habis'}]});await s.save({passages:[{...habis,id:'habis',says:'baru'}]})
+ assert.deepEqual((await s.map()).passages.map(p=>[p.id,p.says]),[['habis','baru']])
+ await assert.rejects(s.save({passages:[{...habis,id:'a b'}]}),/id/)
+})
+
+test('two accents in one caption are explained',async()=>{
+ const s=await studio()
+ await assert.rejects(s.call('edit_dialogue',{revision:(await s.read()).revision,cuts:[],subtitles:true,motion:{style:'auto',accents:[{word:0,style:'Punch'},{word:1,style:'Punch'}]}}),/satu aksen/i)
+})

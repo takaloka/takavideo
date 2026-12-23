@@ -23,7 +23,8 @@ LAYERS = [
     {'ref': 'wajah', 'copy': 'c1', 'time': 1, 'end': 3, 'settings': {'mask': 'circle', 'ms': .5, 'zm': .5, 'x': .75, 'y': .5}},
     {'ref': 'geser', 'src': 'm2', 'time': 4, 'end': 6, 'settings': {'zm': .4}, 'keyframes': [
         {'property': 'x', 'time': 4, 'value': .25, 'easing': 'linear'}, {'property': 'x', 'time': 6, 'value': .75}]},
-    {'ref': 'tulis', 'text': 'IIIIIIII', 'time': 6.5, 'end': 7.5, 'settings': {'col': '#ffffff', 'sz': .3, 'x': .5, 'y': .5}},
+    {'ref': 'plat', 'text': 'MMMMMMMM', 'time': 6.5, 'end': 7.5, 'settings': {'col': '#ffffff', 'bg': '#ffffff', 'sz': .3, 'x': .5, 'y': .6}},
+    {'ref': 'depan', 'copy': 'c1', 'time': 6.5, 'end': 7.5, 'settings': {'crop': {'r': .45}, 'mask': 'circle', 'ms': .5}},
 ]
 NODE = """
 import app from './worker/index.js'
@@ -88,6 +89,7 @@ try:
             ('a card starts on the left over the speaker', 4.05, {(.25, .5): 'blue', (.75, .5): 'green', (.02, .5): 'red'}),
             ('and has moved to the right', 5.95, {(.75, .5): 'blue', (.25, .5): 'red'}),
             ('after the layers the speaker is back', 6.2, {(.25, .5): 'red', (.75, .5): 'green'}),
+            ('words pass behind a copy of the speaker', 7, {(.27, .5): 'red', (.75, .5): 'white', (.05, .5): 'white', (.75, .1): 'green'}),
         ]:
             r = run(LOOK % (t, json.dumps(list(spots))))
             if out: (out / f'{t}.jpg').write_bytes(base64.b64decode(r['url'].split(',')[1]))

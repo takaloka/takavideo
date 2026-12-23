@@ -140,7 +140,7 @@ function speechEdit(p,ranges,subtitles,motion){
    const c={type:'text',name:page.text,id:'c'+(++seq),track,in:0,start:page.start,dur:page.end-page.start,autoCaption:true,x:.5,y:.73,col:'#ffffff',sz:.057}
    if(motion){
     const selected=page.rows.filter(r=>r.accent)
-    check(selected.length<=1)
+    check(selected.length<=1,'Hanya satu aksen per halaman subtitle. Terlalu dekat di: '+page.text)
     const accent=selected[0]?.accent
     if(accent)accents.delete(accent.word)
     c.wordTimes=page.rows.map(r=>r.start-c.start)

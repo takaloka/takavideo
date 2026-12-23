@@ -16,10 +16,18 @@ function layerLane(p,kind,layer,find,from,to){
   return last
  }
  requireEdit(!(layer.over&&layer.under),'pilih over atau under, jangan keduanya')
- const anchor=layer.over??layer.under,at=anchor===undefined?0:find(anchor).track
- const reuse=anchor===undefined?0:layer.over?at-1:at+1
- if(free(reuse))return reuse
- const i=layer.under?at+1:at
+ const anchor=layer.over??layer.under,at=anchor===undefined?null:find(anchor).track
+ // Only layers on screen at the same time decide what is in front of what.
+ const during=p.clips.filter(c=>c.start<to-1e-6&&c.start+c.dur>from+1e-6&&p.media[c.src]?.kind!=='aud').map(c=>c.track)
+ const front=Math.min(p.tracks.length,...during)
+ if(layer.under){
+  const next=Math.min(p.tracks.length,...during.filter(t=>t>at))
+  for(let i=at+1;i<next;i++)if(free(i))return i
+ }else{
+  const floor=at===null?front:at,ceiling=at===null?-1:Math.max(-1,...during.filter(t=>t<at))
+  for(let i=floor-1;i>ceiling;i--)if(free(i))return i
+ }
+ const i=layer.under?at+1:at===null?front===p.tracks.length&&!during.length?0:front:at
  p.tracks.splice(i,0,{k:kind,m:false})
  for(const c of p.clips)if(c.track>=i)c.track++
  return i
@@ -55,7 +63,7 @@ async function composeLayers(p,layers,seq,refs,getSamples){
    const from=find(l.copy)
    kind=p.media[from.src]?.kind
    requireEdit(from.type==='media'&&kind!=='aud','copy hanya untuk klip video atau gambar')
-   requireEdit(l.time>=from.start-1e-6&&end<=from.start+from.dur+1e-6,'rentang di luar klip '+l.copy+' ('+from.start+'–'+(from.start+from.dur)+')')
+   requireEdit(l.time>=from.start-1e-6&&end<=from.start+from.dur+.05,'rentang di luar klip '+l.copy+' ('+ +from.start.toFixed(3)+'–'+ +(from.start+from.dur).toFixed(3)+')')
    requireEdit(l.in===undefined,'copy mengikuti waktu sumber klip asal')
    // Same picture at the same moment. Joins and sound stay with the original.
    c={...structuredClone(from),id}
@@ -118,6 +126,8 @@ async function composeLayers(p,layers,seq,refs,getSamples){
    const time=Math.min(Math.max(k.time,c.start),c.start+(Math.ceil(c.dur*30-1e-6)-1)/30)
    patchClip(p,c,{keyframe:{...k,time,action:'upsert'}})
   }
+  // Text composed among layers is one of them.
+  if(c.type==='text'&&c.layered===undefined)c.layered=true
   c.track=0
   validate({...p,clips:[structuredClone(c)]})
   c.track=layerLane(p,{text:'text',fx:'fx'}[c.type]||(kind==='aud'?'audio':'video'),l,find,c.start,c.start+c.dur)
