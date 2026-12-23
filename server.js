@@ -12,7 +12,7 @@ const tools=[sequenceTool,footageTool,...agentTools,
 ,['correct_transcript','Replace a source transcript with reviewed timed words or phrases. Supply full list in source seconds. Preserve unreviewed parts. Raw media is unchanged. Rebuild captions separately.',obj({revision:str,src:str,words:arr(obj({start:num,end:num,text:str},['start','end','text']))},['revision','src','words'])]
 ,...reviewTools
 ].map(([name,description,inputSchema])=>{
- const readOnlyHint=['agent_board','footage_index','plan_sequence','read_timeline','inspect_source','read_dialogue','studio_status','editorial_qc'].includes(name)
+ const readOnlyHint=['story_map','agent_board','footage_index','plan_sequence','read_timeline','inspect_source','read_dialogue','studio_status','editorial_qc'].includes(name)
  if(name==='read_timeline')description='Start all edits here. Apply the returned Takaloka Studio AI Video Editor SOP v2.0. Use source evidence and plan_sequence for creative assemblies. Follow the user brief. '+description
  if(['edit_clips','edit_timeline','edit_dialogue','correct_transcript'].includes(name))description+=' Follow read_timeline editorial SOP. Verify the result with editorial_qc.'
  return {name,description,inputSchema,annotations:{readOnlyHint,destructiveHint:!readOnlyHint,openWorldHint:false}}
@@ -427,6 +427,17 @@ export default {async fetch(req,env,ctx){
  async function readStyle(){
   const item=await b.get(stylePath)
   return {version:item?.etag||'0',values:item?await item.json():{}}
+ }
+ if(p&&storyTools.some(t=>t[0]===n)){
+  const path=key+'/story/v1',row=await b.get(path),stored=row?await row.json():null,version=row?.etag||'0',saved=storyFor(p,stored)
+  if(n==='story_map')return reply({content:[txt({revision,...storyView(p,saved,version,a.offset)})]})
+  requireEdit(a.version===version,'Catatan berubah. Baca ulang story_map.')
+  const next=reviseStory(p,saved,a)
+  next.media=Object.values(p.media).map(m=>m.key)
+  const put=await b.put(path,JSON.stringify(next),{onlyIf:row?{etagMatches:version}:{etagDoesNotMatch:'*'}})
+  requireEdit(put,'Catatan berubah. Baca ulang story_map.')
+  const {passages,unread,withoutIdea}=storyView(p,next,put.etag)
+  return reply({content:[txt({revision,saved:true,version:put.etag,passages:passages.map(({id,start,end,state})=>({id,start,end,state})),unread,withoutIdea})]})
  }
  if(agentTools.some(t=>t[0]===n)){
   const boardKey=key+'/agents/v1'
