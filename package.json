@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "bash scripts/build.sh",
-    "test": "node tests.mjs && node local/identity.test.mjs && node local/server.test.mjs && node local/agents.test.mjs && node local/orchestra.test.mjs && node local/artifact.test.mjs",
+    "test": "node tests.mjs && node local/identity.test.mjs && node local/server.test.mjs && node local/agents.test.mjs && node local/orchestra.test.mjs && node local/artifact.test.mjs && node local/hardening.test.mjs",
     "check": "bash check.sh",
     "validate": "node scripts/validate-artifact.mjs",
     "local": "node local/server.mjs http",

@@ -31,6 +31,7 @@ const agentTools=[
  ['agent_claim','Worker: take the next ready task for a role. Returns the task, the role brief and tools, results of the tasks it needs, review notes from earlier rounds and answers to handoffs.',obj({role:roleSchema,agent:str},['role'])],
  ['agent_handoff','Worker: ask another role for help on the running task. Creates a sub-task; your task waits and comes back to the queue with the answer once the sub-task passes review.',obj({task:str,role:roleSchema,question:str,agent:str},['task','role','question'])],
  ['agent_submit','Worker: submit the running task with a summary of what was done and evidence (revision, clip ids, times). It goes to review.',obj({task:str,summary:str,outputs:arr(str),revision:str,agent:str},['task','summary'])],
+ ['agent_release','Worker: give the running task back to the queue unfinished, for example when the model or a tool stopped working. It costs no review round.',obj({task:str,reason:str,agent:str},['task','reason'])],
  ['agent_review','Reviewer (qc for work, orchestrator for qc tasks): pass or revise a submitted task with concrete notes and per-criterion checks. followUps add tasks for other roles that the revised task then needs.',obj({task:str,verdict:{type:'string',enum:['pass','revise']},notes:str,checks:arr(obj({criterion:str,ok:{type:'boolean'},note:str},['criterion','ok'])),followUps:arr(taskInput),agent:str},['task','verdict','notes'])],
  ['agent_resolve','Orchestrator: settle an escalated task. retry gives one more round, accept closes it as is with a reason, cancel drops it.',obj({task:str,action:{type:'string',enum:['retry','accept','cancel']},note:str},['task','action','note'])]
 ]
@@ -92,6 +93,9 @@ function agentAdd(board,input,extra={}){
  board.tasks.push(t)
  return t
 }
+function agentNeeds(board){
+ for(const t of board.tasks)if(t.state!=='cancelled')for(const n of t.needs)requireEdit(board.tasks.some(x=>x.id===n&&!x.final),'Tugas '+t.id+' membutuhkan '+n+' yang tidak ada')
+}
 function agentCycle(board){
  const seen=new Map()
  const visit=id=>{
@@ -149,9 +153,14 @@ function agentStep(board,name,a,now){
    t.state='cancelled';agentLog(board,now,who||'orchestrator','cancel',id)
   }
   const added=tasks.map(x=>agentAdd(board,x))
-  for(const t of board.tasks)for(const n of t.needs)requireEdit(board.tasks.some(x=>x.id===n&&!x.final),'Tugas '+t.id+' membutuhkan '+n+' yang tidak ada')
+  agentNeeds(board)
   requireEdit(!agentCycle(board),'Ketergantungan tugas berputar')
-  if(board.state==='done'&&added.length){board.state='working';const f=board.tasks.find(t=>t.final);f.state='ready';f.round=0}
+  // New work reopens the acceptance: whatever it judged is no longer the whole.
+  const f=board.tasks.find(t=>t.final)
+  if(added.length&&f&&f.state!=='ready'){
+   if(board.state==='done'){board.state='working';f.round=0}
+   f.state='ready';delete f.until;delete f.owner
+  }
   agentFinal(board)
   for(const t of added)agentLog(board,now,who||'orchestrator','plan',t.id)
   reply={added:added.map(t=>t.id),cancelled:cancel}
@@ -185,6 +194,13 @@ function agentStep(board,name,a,now){
   t.state='review';delete t.until
   agentLog(board,now,who||t.owner,'submit',t.id)
   reply={submitted:t.id,reviewer:agentReviewer(t)}
+ }else if(name==='agent_release'){
+  const t=agentTask(board,a.task,'running')
+  requireEdit(!who||!t.owner||who===t.owner,'Tugas ini dipegang '+t.owner)
+  agentNote(t,who||t.owner,t.round,'Dilepas: '+agentText(a.reason,AGENT_LIMIT.short))
+  agentLog(board,now,who||t.owner,'release',t.id)
+  t.state='ready';delete t.until;delete t.owner
+  reply={released:t.id}
  }else if(name==='agent_review'){
   const t=agentTask(board,a.task,'review')
   requireEdit(!who||who!==t.owner,'Penilai tidak boleh menilai pekerjaannya sendiri')
@@ -205,6 +221,7 @@ function agentStep(board,name,a,now){
   }else{
    check(a.verdict==='revise')
    const follow=(a.followUps??[]).map(x=>agentAdd(board,x))
+   agentNeeds(board)
    t.needs=[...new Set([...t.needs,...follow.map(x=>x.id)])]
    requireEdit(!agentCycle(board),'Tugas susulan membuat ketergantungan berputar')
    agentNote(t,'review',t.round,notes)

@@ -812,14 +812,16 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
  await invoke('record_review',{revision:first,checks:[entry]},user)
  const editorial=[...map.keys()].filter(k=>k.startsWith(root+'/editorial/'))
  assert.equal(editorial.length,1)
- // kb's sample predates the grace window, kc's does not.
+ // The day of grace starts when the media is removed, not when it was analysed.
  age(root+'/sample/kb',2*86400000)
- await req('/project',{project:{...project,media:{m1:media.m1}},revision:first},user)
- assert.ok(map.has(root+'/sample/ka'),'referenced sample kept')
- assert.ok(!map.has(root+'/sample/kb'),'aged orphan collected')
- assert.ok(map.has(root+'/sample/kc'),'recent orphan survives an undo window')
+ const second=(await(await req('/project',{project:{...project,media:{m1:media.m1}},revision:first},user)).json()).revision
+ for(const key of ['ka','kb','kc'])assert.ok(map.has(root+'/sample/'+key),key+' survives an undo window')
  assert.deepEqual([...map.keys()].filter(k=>k.startsWith(root+'/editorial/')),[],'review for the superseded revision pruned')
  assert.deepEqual((await invoke('editorial_qc',{},user)).qc.review,{})
+ const clock=Date.now
+ Date.now=()=>clock()+90000000
+ try{await req('/project',{project:{...project,ar:'1:1',media:{m1:media.m1}},revision:second},user)}finally{Date.now=clock}
+ assert.deepEqual([...map.keys()].filter(k=>k.startsWith(root+'/sample/')),[root+'/sample/ka'],'aged orphans collected, referenced sample kept')
  console.log('Orphan samples collected after grace, superseded reviews pruned, live data kept')
 }
 {

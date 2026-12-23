@@ -10,7 +10,9 @@
 // {revision, project, by, updated}. Write proyek-baru.json back with ifVersion.
 import {readFile,writeFile,readdir,mkdir} from 'node:fs/promises'
 import {join} from 'node:path'
+import app from '../worker/index.js'
 import {options,environment} from './server.mjs'
+import {isMain} from './main.mjs'
 
 export const storeKey=user=>'user/'+encodeURIComponent('local:'+user)+'/active'
 const keyOk=k=>/^[a-zA-Z0-9-]{1,80}$/.test(k)
@@ -19,7 +21,10 @@ export async function importArtifact(bucket,user,dir){
  const doc=JSON.parse(await readFile(join(dir,'proyek.json'),'utf8'))
  if(!doc?.project||typeof doc.project!=='object')throw Error('proyek.json tidak berisi project')
  const key=storeKey(user),current=await bucket.head(key)
- await bucket.put(key,JSON.stringify(doc.project),current?{onlyIf:{etagMatches:current.etag}}:{onlyIf:{etagDoesNotMatch:'*'}})
+ // Through the server's own save, so the project is checked and a write that
+ // loses to someone else's is reported instead of passed over.
+ const saved=await app.fetch(new Request('http://127.0.0.1/project',{method:'POST',headers:{'x-studio':'1'},body:JSON.stringify({project:doc.project,revision:current?.etag||'0'})}),environment({user},bucket))
+ if(!saved.ok)throw Error('Impor ditolak: '+(await saved.json()).message)
  let samples=0
  const keys=new Set(Object.values(doc.project.media||{}).map(m=>m.key))
  let files=[]
@@ -50,7 +55,7 @@ export async function exportArtifact(bucket,user,dir){
  return {revision,clips:project.clips.length,board:!!board}
 }
 
-if(import.meta.url===`file://${process.argv[1]}`){
+if(isMain(import.meta.url)){
  const [cmd,dir,...rest]=process.argv.slice(2)
  if(!['import','export'].includes(cmd)||!dir)throw Error('Pakai: import DIR atau export DIR')
  const o=options(['stdio',...rest]),env=environment(o)

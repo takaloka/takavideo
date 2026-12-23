@@ -1,7 +1,7 @@
 // R2-compatible storage for running the studio server outside Cloudflare.
 // Only the calls server.js makes: get, head, put (with onlyIf etag checks), list, delete.
-import {mkdir,readFile,writeFile,rm,readdir,stat,rename} from 'node:fs/promises'
-import {createHash} from 'node:crypto'
+import {mkdir,open,readFile,writeFile,rm,readdir,stat,rename} from 'node:fs/promises'
+import {createHash,randomUUID} from 'node:crypto'
 import {join,dirname} from 'node:path'
 
 const etagOf=s=>createHash('sha256').update(s).digest('hex').slice(0,20)
@@ -35,8 +35,27 @@ export function memoryBucket(){
 }
 
 // One file per object under root. Keys are percent-encoded per path segment so
-// nothing escapes the folder. Writes go through a temp file and a rename, and
-// one process serialises its own writes, so an etag check cannot race itself.
+// nothing escapes the folder. Writes go through a temp file and a rename. One
+// process serialises its own writes, and a lock file per object keeps other
+// processes out: a chat client runs stdio while the editor runs http.
+const alive=pid=>{try{process.kill(pid,0);return true}catch(e){return e.code==='EPERM'}}
+const pause=ms=>new Promise(ok=>setTimeout(ok,ms))
+async function locked(file,work){
+ const lock=file+'.lock',mine=JSON.stringify({pid:process.pid,id:randomUUID()})
+ await mkdir(dirname(file),{recursive:true})
+ for(let tries=0;;tries++){
+  try{const h=await open(lock,'wx');try{await h.writeFile(mine)}finally{await h.close()}break}
+  catch(e){if(e.code!=='EEXIST')throw e}
+  // A crash leaves its lock behind. Move it aside only while it is still that one.
+  const held=await readFile(lock,'utf8').catch(()=>null)
+  let owner=null;try{owner=JSON.parse(held).pid}catch{}
+  const dead=owner?!alive(owner):held===''&&await stat(lock).then(s=>Date.now()-s.mtimeMs>10000,()=>false)
+  if(dead&&await readFile(lock,'utf8').catch(()=>null)===held)await rename(lock,lock+'.'+randomUUID()+'.tmp').then(()=>{},()=>{})
+  else if(tries>2000)throw Error('Berkas proyek terkunci: '+lock)
+  else await pause(2+Math.random()*8)
+ }
+ try{return await work()}finally{if(await readFile(lock,'utf8').catch(()=>null)===mine)await rm(lock,{force:true})}
+}
 export function fileBucket(root){
  const enc=k=>join(root,...k.split('/').map(s=>encodeURIComponent(s).replace(/^\.\.?$/,m=>'%2E'.repeat(m.length))))+'.obj'
  let chain=Promise.resolve()
@@ -54,14 +73,14 @@ export function fileBucket(root){
  return {
   async get(k){const v=await load(k);return v?row(v.text,v.etag,new Date(v.uploaded)):null},
   async head(k){const v=await load(k);return v?{etag:v.etag,uploaded:new Date(v.uploaded)}:null},
-  put:(k,text,o)=>serial(async()=>{
+  put:(k,text,o)=>serial(()=>locked(enc(k),async()=>{
    const cur=await load(k)
    if(conflict(o,cur))return null
    const v={text:String(text),etag:etagOf(String(text)+Date.now()+Math.random()),uploaded:new Date().toISOString()}
    const file=enc(k),tmp=file+'.'+process.pid+'.tmp'
    await mkdir(dirname(file),{recursive:true});await writeFile(tmp,JSON.stringify(v));await rename(tmp,file)
    return {etag:v.etag}
-  }),
+  })),
   async list({prefix='',cursor,limit=1000}={}){
    const files=await walk(root,[]),all=files.map(keyOf).filter(k=>k.startsWith(prefix)).sort()
    const from=cursor?all.indexOf(cursor)+1:0,page=all.slice(from,from+limit)
@@ -69,6 +88,6 @@ export function fileBucket(root){
    for(const k of page){const s=await stat(enc(k));objects.push({key:k,uploaded:s.mtime})}
    return {objects,truncated:from+limit<all.length,cursor:page.at(-1)}
   },
-  delete:keys=>serial(async()=>{for(const k of [].concat(keys))await rm(enc(k),{force:true})})
+  delete:keys=>serial(async()=>{for(const k of [].concat(keys))await locked(enc(k),()=>rm(enc(k),{force:true}))})
  }
 }

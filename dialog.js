@@ -25,7 +25,14 @@ function speechRows(p,expand=false){
  for(const c of p.clips){
   if(c.type!=='media'||(c.vol===0&&!c.keys?.vol)||p.tracks[c.track]?.m||p.master===0||(p.tracks.some(t=>t.s)&&!p.tracks[c.track]?.s))continue
   const m=p.media[c.src],src=m.from||c.src
-  for(const tuple of p.media[src]?.words||[]){
+  const words=p.media[src]?.words||[],from=c.in||0
+  // Words are in time order: skip straight to the ones this clip can sound.
+  const bounded=!(c.rev&&c.curve),to=from+forwardDelta(c,c.dur)
+  let first=0
+  if(bounded)for(let hi=words.length;first<hi;){const mid=(first+hi)>>1;if(words[mid][1]<=from)first=mid+1;else hi=mid}
+  for(let w=first;w<words.length;w++){
+   const tuple=words[w]
+   if(bounded&&tuple[0]>=to)break
    for(const [a,b,text] of expand?captionWords(...tuple):[tuple]){
    let start=c.start+Math.max(0,elapsedFor(c,a-c.in)),end=c.start+Math.min(c.dur,elapsedFor(c,b-c.in))
    if(end-start>.012)rows.push({start,end,text,src,id:c.id})

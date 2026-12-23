@@ -238,7 +238,9 @@ async function batchEdit(p,steps,getSamples){
 
 // Who is calling. The director tools are the same for every model; only the
 // way a host proves the caller differs:
-// 1. ChatGPT app hosting sets oai-authenticated-user-id itself.
+// 1. ChatGPT app hosting sets oai-authenticated-user-id itself. Anyone else can
+//    send that header too, so once STUDIO_TOKENS is set it only counts when the
+//    deployment says it sits behind that hosting with TRUST_OAI_HEADER=1.
 // 2. Any other MCP client (Claude, Gemini, Cursor, a local model) sends
 //    Authorization: Bearer <token>, and the deployment maps tokens to users in
 //    STUDIO_TOKENS (JSON). Tokens shorter than 16 characters are refused.
@@ -246,7 +248,9 @@ async function batchEdit(p,steps,getSamples){
 // A deployment without STUDIO_TOKENS or STUDIO_LOCAL_USER behaves exactly as before.
 function identify(req,env){
  const header=req.headers.get('oai-authenticated-user-id')
- if(header!=null)return {user:validUser(header)?header:null,header}
+ const trusted=env?.STUDIO_TOKENS==null||env.TRUST_OAI_HEADER==='1'
+ // token: and local: name the other two kinds of caller, never a ChatGPT user.
+ if(header!=null&&trusted)return {user:validUser(header)&&!/^(token|local):/.test(header)?header:null,header}
  const auth=req.headers.get('authorization')
  if(auth&&typeof env?.STUDIO_TOKENS==='string'){
   const m=/^Bearer ([A-Za-z0-9._~+\/=-]{16,512})$/.exec(auth)
@@ -283,9 +287,11 @@ export default {async fetch(req,env,ctx){
  }
  // Sample and editorial objects used to be written and never removed: one
  // editorial object per revision, and a sample per media key that outlived the
- // media itself. Samples get a day of grace so an undo can still find them.
+ // media itself. Samples get a day of grace so an undo can still find them,
+ // counted from the save that dropped the media (kept in orphans/v1).
  async function collect(p,revision){
-  const keep=new Set(Object.values(p.media||{}).map(m=>m.key)),stale=[],grace=Date.now()-86400000
+  const keep=new Set(Object.values(p.media||{}).map(m=>m.key)),stale=[],now=Date.now()
+  const noted=await b.get(key+'/orphans/v1'),since=noted?await noted.json():{},orphans={}
   for(const prefix of [key+'/sample/',key+'/editorial/']){
    const samples=prefix.endsWith('/sample/')
    let cursor
@@ -293,11 +299,18 @@ export default {async fetch(req,env,ctx){
     const page=await b.list({prefix,cursor,limit:1000})
     for(const o of page.objects||[]){
      const rest=o.key.slice(prefix.length)
-     if(samples?!keep.has(rest)&&!(o.uploaded&&new Date(o.uploaded).getTime()>grace):!rest.endsWith('/'+revision))stale.push(o.key)
+     if(!samples){if(!rest.endsWith('/'+revision))stale.push(o.key);continue}
+     if(keep.has(rest))continue
+     const from=Object.hasOwn(since,rest)?since[rest]:now
+     if(now-from>86400000)stale.push(o.key)
+     else orphans[rest]=from
     }
     cursor=page.truncated?page.cursor:null
    }while(cursor&&stale.length<1000)
   }
+  // Cleanup can run late. A newer save has its own, and knows what it still needs.
+  if((await b.head(key))?.etag!==revision)return 0
+  if(JSON.stringify(orphans)!==JSON.stringify(since))await b.put(key+'/orphans/v1',JSON.stringify(orphans))
   if(stale.length)await b.delete(stale.slice(0,1000))
   return stale.length
  }
@@ -353,8 +366,11 @@ export default {async fetch(req,env,ctx){
   }else check(a.page===undefined)
   if(preview)return {revision,saved:false,queued:false,request:fields,requiresBrowser:true}
   const {job,tag}=await jobRead()
-  if(job&&(job.state==='running'||job.state==='waiting'&&job.revision===revision))throw Error('Masih ada perintah aktif. Cek studio_status.')
-  const next={...fields,token:crypto.randomUUID(),state:'waiting',until:Date.now()+(a.action==='transcribe'||a.action==='stabilize'?86400000:120000)}
+  // Transcribe and stabilize wait up to a day for a tab. After two minutes
+  // without one, they give way instead of blocking every other command.
+  const idle=job?.state==='waiting'&&Date.now()-(job.created||0)>120000
+  if(job&&(job.state==='running'||job.state==='waiting'&&job.revision===revision&&!idle))throw Error('Masih ada perintah aktif. Cek studio_status.')
+  const next={...fields,token:crypto.randomUUID(),state:'waiting',created:Date.now(),until:Date.now()+(a.action==='transcribe'||a.action==='stabilize'?86400000:120000)}
   await jobWrite(next,tag);return {state:next.state,action:a.action,expires:next.until}
  }
  async function browserJob(data){
@@ -389,7 +405,9 @@ export default {async fetch(req,env,ctx){
 
  try{
  if(path==='/mcp'&&req.method==='POST'){
- const {id,method,params}=await req.json(),reply=result=>json({id,jsonrpc:'2.0',result}),txt=v=>({type:'text',text:JSON.stringify(v)})
+ const message=await req.json()
+ if(Array.isArray(message))return json({jsonrpc:'2.0',id:null,error:{code:-32600,message:'Batches are not supported. Send one message per request.'}})
+ const {id,method,params}=message,reply=result=>json({id,jsonrpc:'2.0',result}),txt=v=>({type:'text',text:JSON.stringify(v)})
  if(method==='server/discover')return reply({supportedVersions:['2026-07-28'],capabilities:{tools:{}}})
  if(method==='initialize')return reply({protocolVersion:params.protocolVersion,capabilities:{tools:{}},serverInfo:{name:'Takaloka Studio',version:'2.1'},instructions:standard.workflow+' Untuk pekerjaan beberapa langkah, pakai papan agen: agent_board selalu menyebut langkah berikutnya, dan setiap tugas baru selesai setelah lulus agent_review.'})
  if(method==='tools/list')return reply({tools})
@@ -605,7 +623,7 @@ export default {async fetch(req,env,ctx){
   time:f.time,detail:f.detail,change:f.change,brightness:f.brightness,
   score:+((f.detail+.1*(f.change||0))*(1-.85*(f.darkPercent+f.brightPercent)/100)).toFixed(2)
  })).sort((a,b)=>b.score-a.score).slice(0,3)
- return reply({content:[txt({...notes,music,footageIndex,signals:sourceSignals(notes,frames,p.media[a.src].dur),observations,candidates,limits:'Sampel pada waktu sumber. Kandidat berdasarkan detail, perubahan antarsampel dan area sangat gelap atau terang. Perubahan antarsampel bukan ukuran kestabilan. Cek ekspresi, subjek, gerakan dan relevansi secara langsung. Sampel lama mungkin belum memiliki metrik.'}),...frames.flatMap(f=>[txt({seconds:f.t}),{type:'image',mimeType:'image/jpeg',data:f.data}]) ]})}
+ return reply({content:[txt({...notes,music,footageIndex,signals:sourceSignals(notes,frames,p.media[a.src].dur),observations,candidates,limits:'Sampel pada waktu sumber. Kandidat berdasarkan detail, perubahan antarsampel dan area sangat gelap atau terang. Perubahan antarsampel bukan ukuran kestabilan. Cek ekspresi, subjek, gerakan dan relevansi secara langsung. Sampel lama mungkin belum memiliki metrik.'}),...frames.filter(f=>f.data).flatMap(f=>[txt({seconds:f.t}),{type:'image',mimeType:'image/jpeg',data:f.data}]) ]})}
  check(n==='edit_timeline'||n==='edit_dialogue');if(revision!==a.revision)throw Error('Baca ulang timeline terbaru')
  if(n==='edit_dialogue'){
  check(Array.isArray(a.cuts)&&a.cuts.length<=500)
@@ -633,7 +651,7 @@ export default {async fetch(req,env,ctx){
  if(req.method!=='POST'||req.headers.get('x-studio')!=='1')return json({},403)
  const data=await req.json()
  if(path==='/browser')return await browserJob(data)
- if(path==='/project')return json(await write(data.project,data.revision))
+ if(path==='/project'){check(typeof data.revision==='string');return json(await write(data.project,data.revision))}
  if(path==='/sample-check'){
   check(/^[a-zA-Z0-9-]{1,80}$/.test(data.key)&&/^[a-f0-9]{64}$/.test(data.identity))
   const prior=await b.get(sample(data.key)),row=prior&&await prior.json()
