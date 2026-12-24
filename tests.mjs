@@ -1303,7 +1303,7 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
 }
 {
  const before=await current()
- const names=['Hentakan','Denyut','Kilat','Belah warna','Dorong pelan','Bingkai film','Kabut','Cahaya hangat']
+ const names=['Hentakan','Denyut','Kilat','Belah warna','Dorong pelan','Bingkai film','Kabut','Cahaya hangat','Pendar']
  const clips=names.map((name,i)=>({id:'c'+(40+i),type:'fx',name,track:0,start:0,dur:.6,in:0,tune:{amt:name==='Bingkai film'?12:name==='Denyut'?12:20}}))
  assert.ok(!(await call('edit_timeline',{revision:before.revision,clips:[...before.project.clips,...clips]})).isError)
  const saved=await current()

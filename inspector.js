@@ -724,6 +724,7 @@ function paintProperties(){
     keyed(p,'Rotasi','mr','°',1)
     keyed(p,'Kehalusan','mf')
     if(c.mask==='rrect')keyed(p,'Radius','radius')
+    if(c.mask==='sobek')keyed(p,'Kekasaran','radius')
     toggleMask('Balik masker','invertMask')
     maskColorRow()
    }

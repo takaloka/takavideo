@@ -2,6 +2,18 @@
 function controlGuide(){
  return {
   abilities:abilityGuide(),craft:craftGuide(),
+  // Ingredients of a look, for when the content asks for it. Not a template and not
+  // a default: choose objects, words and moments from this video.
+  looks:{editorial:{
+   when:'Talking head or presenter explained with archival, tactile material: soft bright black-and-white inserts, torn-paper photos, kinetic words with one serif accent, light grain and bloom, a sound on each transition.',
+   inserts:'B-roll or photos as their own layer: adj {sa:-1, ev:.1..2, sh:.2..35, hi:-.2, fade:.1..2, grain:.15..25} for bright soft B&W (correct each source on its own; keep blacks); Pendar effect over insert stretches only, not over skin; never age the presenter.',
+   collage:'A few meaningful photos with mask sobek (radius .4..7), a paper-coloured gen plate or shadow behind each, different sizes and slight rotation, slow push (zm keyframes). One focal point per frame.',
+   split:'Presenter and insert side by side: insert layer with mask linear (or a crop) entering from the side over 0.3–0.45 s (x keyframe, smooth), presenter reframed with zm/x on the same moment; panel and its treatment move together; only next to the presenter.',
+   type:'Three roles only: a sans for information (Inter or Helvetica-like), an editorial serif with italics for one accent word (Bodoni Moda, Playfair Display, Instrument Serif), a mono for sources and labels (IBM Plex Mono). One key word large, explanation quieter, source small. Entrance 0.2–0.45 s, exit 0.15–0.25 s; step 10–15 for a hand-made entrance on a few words.',
+   behind:'Words behind the presenter: text layer, then a copy of the speaker with person:true over it; check hair, hands and glasses on several frames; if the matte is unstable, place the word beside instead.',
+   grain:'Light fine grain (adj.grain) changes every frame; check on a dark and a light frame; do not stack on footage that already has heavy noise.',
+   sound:'edit_clips sound_map: whoosh when a panel slides, shutter when cutting to a photo, soft swish back to the presenter, clicks for big words, riser into impact for a title; subtle level by default.',
+   honesty:'Generated pictures are illustrations: label them on screen (for example ILUSTRASI · AI) and never present them as historical or as a real product screen.'}},
   frame:{safe:Object.fromEntries(Object.entries(G_SAFE).map(([k,s])=>[k,{x:s.x,y:[s.y[0],s.caption[1]]}])),
    use:'Shares of the frame, x from the left and y from the top, that stay clear of what phone apps draw over a video: names and tabs above, caption and buttons below and at the right. Everything that must be read or understood belongs inside it: titles, subtitles, and also the telling part of b-roll, such as a screen, a hand or a product. Pictures and texture still run to the edges. Remember that y of a text is the baseline of its first line, so large letters reach far above it. A preview names text that is outside. Within the area place person, words and b-roll as one composition: decide what leads, give it the room, let the others lean on it, and keep eyes and mouth clear.'},
   tool:'edit_clips',usage:'Use steps [{op:"set",id:"c2",settings:{...}}]. Target one clip at a time. Read the actual IDs first. Pass dryRun:true for a simulation. With older clients put previewOnly:true in the first set settings. Repeat without simulation to commit at the same revision. Steps run in order.',
@@ -19,7 +31,7 @@ function controlGuide(){
   controls:'rev reverse, flip mirror, rot degrees, x/y normalized center .5, zm scale 1=100%, vol/op/nr 0..1, pan -1..1, fadeIn/fadeOut/ainDur/aoutDur seconds. Text style: bold, italic, under, strike booleans, bg hex, align left/center/right. Text motion: motion one of '+motionStyles().join(', ')+', camera boolean, focusWord index. Effect tune patches that effect only. adj and crop patch individual fields. stab:{on:true|false} only when Studio already saved a matching path. null clears a setting. For animated properties edit the key or clear its automation first.',
   text:'text name may be a preset: '+textPresets.map(p=>p.name).join(', ')+'. Preset placement copies font, size, motion and emphasized word. Nama orang also places Sutradara. A plain name still creates ordinary text. Import files in Studio; the plugin cannot read the disk.',
   stabilize:'Use settings.studioAction stabilize on a single set step with video clip id. Studio reads local frames, reports percent, and saves the path. Do not invent a shake path. Turn Stabilkan off with edit_clips stab:{on:false} when the path already exists.',
-  mask:'mask circle/rrect/linear/mirror/star/heart, ms scale, mx/my offsets relative to video, mr degrees, mf feather, invertMask boolean. unlockMask:true enables mw/mh multipliers. radius 0..1 for rrect. maskCol hex fills the cut-out, default black. mask:null resets mask and its keys.',
+  mask:'mask circle/rrect/linear/mirror/star/heart/sobek (torn paper edge; radius = roughness), ms scale, mx/my offsets relative to video, mr degrees, mf feather, invertMask boolean. unlockMask:true enables mw/mh multipliers. radius 0..1 for rrect. maskCol hex fills the cut-out, default black. mask:null resets mask and its keys.',
   color:'settings.adj accepts tp,tint,sa,ev,br,ct,hi,sh,whites,blacks,brilliance,vignette (-1..1), sharp,clarity,grain,fade (0..1). settings.wheels = {sh,md,hi:{x,y,l}} each -1..1, x/y inside the unit circle, for shadows, midtones and highlights. null clears wheels. settings.autoColor = {mode:"autoAdjust"|"colorMatch"|"colorCorrect",enabled:true,intensity:0.8,ref:"c3"}. Match requires another visual clip ID. Uses available source samples within clip, no guess if missing. Keyframe intensity with mode name. Disable to preserve manual values.',
   keyframe:'settings.keyframe = {action:"upsert",property:"zm",time:2,value:1.2,easing:"smooth"}. Absolute timeline seconds, nearest local frame at 30 fps. Text clips keyframe sz, x, and y. Other actions move (to), delete, ease (easing), clear (entire property). Easing linear/smooth/in/out applies to outgoing interval. Default volume linear, other smooth. Keys stored [fraction,value,easing], neighbours outside clip preserve trims.',
   unitsDefaultMinMax:keySpecs,
@@ -74,7 +86,7 @@ function patchClip(p,c,settings){
  const s={...settings},kind=p.media[c.src]?.kind
  delete s.previewOnly;delete s.probe
  const media=c.type==='media',picture=c.type==='gen'||media&&kind!=='aud'
- const fields='in start dur track vol pan fadeIn fadeOut joinMs gainDb nr op sp x y sz zm col ff bold italic under strike bg align flt adj wheels crop ain aout ainDur aoutDur tr bl mask ck name rot rev flip tune motion camera focusWord layered shadow weight spacing leading person rx ry z'.split(' ').concat(maskFields)
+ const fields='in start dur track vol pan fadeIn fadeOut joinMs gainDb nr op sp x y sz zm col ff bold italic under strike bg align flt adj wheels crop ain aout ainDur aoutDur tr bl mask ck name rot rev flip tune motion camera focusWord layered shadow weight spacing leading person rx ry z step'.split(' ').concat(maskFields)
  function compatible(k){
   if(k==='vol')requireEdit(media&&kind!=='img','Klip tidak memiliki audio')
   else if(k==='sz')requireEdit(c.type==='text','Ukuran keyframe hanya untuk teks')
@@ -134,12 +146,13 @@ function patchClip(p,c,settings){
   requireEdit(fields.includes(k),'Properti tidak dikenal: '+k)
   if(['vol','pan','nr','fadeIn','fadeOut','joinMs','gainDb'].includes(k))compatible('vol')
   if(v!==null&&['ain','aout'].includes(k))requireEdit(['fade','geser','naik','zoom','putar'].includes(v),'Animasi tidak dikenal')
-  if(v!==null&&k==='mask')requireEdit(['circle','rrect','linear','mirror','star','heart'].includes(v),'Bentuk masker tidak dikenal')
+  if(v!==null&&k==='mask')requireEdit(['circle','rrect','linear','mirror','star','heart','sobek'].includes(v),'Bentuk masker tidak dikenal')
   if(v!==null&&k==='flt')requireEdit(['hangat','sejuk','film','vivid','bw','pudar'].includes(v),'Filter tidak dikenal')
   if(v!==null&&k==='col')requireEdit(typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v),'Warna tidak valid')
   if(v!==null&&k==='ff')requireEdit(typeof v==='string'&&(['biasa','anton','bebas','playfair','pacifico','mono'].includes(v)||/^[A-Za-z0-9][A-Za-z0-9 +\-]{0,79}$/.test(v)),'Font tidak dikenal')
   if(['bold','italic','under','strike','bg','align','motion','camera','focusWord','layered','shadow','weight','spacing','leading'].includes(k))requireEdit(c.type==='text',k+' hanya untuk klip teks')
   if(v!==null&&['bold','italic','under','strike'].includes(k))requireEdit(typeof v==='boolean','Gaya teks tidak valid')
+  if(v!==null&&k==='step')requireEdit((c.type==='text'||c.type==='gen')&&Number.isInteger(v)&&v>=6&&v<=24,'step hanya 6–24 gambar per detik pada teks atau grafik')
   if(v!==null&&['rx','ry','z'].includes(k))compatible(k)
   if(v!==null&&c.type==='fx'&&(k==='x'||k==='y'))requireEdit(isCamera(c),'Posisi pada efek hanya untuk Kamera')
   if(k==='person'){
@@ -155,7 +168,7 @@ function patchClip(p,c,settings){
   if(v!==null&&k==='focusWord')requireEdit(Number.isInteger(v)&&v>=0&&v<c.name.trim().split(/\s+/).length,'Kata tekankan tidak valid')
   if(k==='tune'){
    requireEdit(c.type==='fx','Tune hanya untuk efek')
-   const spec={Zoom:['amt','peak'],Fade:['inn','out'],'Retro Shake':['shake','rate'],'Play Day':['sat','glow'],Diamond:['count','size','rate'],Glitch:['amt','rate','bits'],'Cahaya bocor':['amt','rate'],Kilau:['amt','rate'],Hentakan:['amt'],Denyut:['amt'],Kilat:['amt'],'Belah warna':['amt'],'Dorong pelan':['amt'],'Bingkai film':['amt'],Kabut:['amt'],'Cahaya hangat':['amt']}[c.name]
+   const spec={Zoom:['amt','peak'],Fade:['inn','out'],'Retro Shake':['shake','rate'],'Play Day':['sat','glow'],Diamond:['count','size','rate'],Glitch:['amt','rate','bits'],'Cahaya bocor':['amt','rate'],Kilau:['amt','rate'],Hentakan:['amt'],Denyut:['amt'],Kilat:['amt'],'Belah warna':['amt'],'Dorong pelan':['amt'],'Bingkai film':['amt'],Kabut:['amt'],'Cahaya hangat':['amt'],Pendar:['amt','th']}[c.name]
    requireEdit(spec&&(v===null||typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).every(n=>spec.includes(n))),'Parameter tune tidak valid')
    if(v!==null){c.tune={...c.tune,...v};continue}
   }

@@ -75,7 +75,7 @@ const validUser=u=>typeof u==='string'&&u.trim().length>0&&u.length<=190&&!/[\u0
 // merely large. Its own message says what happened, since the generic one would
 // leave a user stuck with no way to act.
 const MAX={clips:3000,tracks:3000,markers:2000,media:5000,key:80,name:2000,label:300}
-function effectNames(){return ['Retro Shake','Diamond','Play Day','Glitch','Zoom','Fade','Cahaya bocor','Kilau','Hentakan','Denyut','Kilat','Belah warna','Dorong pelan','Bingkai film','Kabut','Cahaya hangat','Kamera']}
+function effectNames(){return ['Retro Shake','Diamond','Play Day','Glitch','Zoom','Fade','Cahaya bocor','Kilau','Hentakan','Denyut','Kilat','Belah warna','Dorong pelan','Bingkai film','Kabut','Cahaya hangat','Pendar','Kamera']}
 function audioSettings(c){
  return Object.fromEntries(['pan','rev','gainDb','joinMs'].filter(k=>c[k]!=null).map(k=>[k,c[k]]))
 }
@@ -113,7 +113,7 @@ function validate(p){
  if(c.bl)check(['screen','multiply','overlay','lighten','darken','soft-light','difference'].includes(c.bl))
  validateKeys(c,range);validateGrades(c,range)
  for(const k of colorKeys)if(c.adj?.[k]!=null)range(c.adj[k],keySpecs[k][1],1,k)
- if(c.mask)check(['circle','rrect','linear','mirror','star','heart'].includes(c.mask))
+ if(c.mask)check(['circle','rrect','linear','mirror','star','heart','sobek'].includes(c.mask))
  if(c.maskCol!=null)check((c.type==='media'||c.type==='gen')&&typeof c.maskCol==='string'&&/^#[0-9a-f]{6}$/i.test(c.maskCol))
  for(let k of ['mf','nr'])if(k in c)range(c[k],0,1,k)
  if(c.weight!=null)check(c.type==='text'&&Number.isInteger(c.weight)&&c.weight%100===0&&c.weight>=100&&c.weight<=900,c.type==='text'?'weight harus 100–900, kelipatan 100':'weight hanya untuk klip teks')
@@ -144,12 +144,13 @@ function validate(p){
  if(c.type==='media'){let m=p.media[c.src];check(validId(c.src)&&m&&(m.kind==='img'||c.in+c.dur*(c.sp||1)<=m.dur+.035))}
  if(c.type==='fx')check(effectNames().includes(c.name))
  if(c.tune!=null){
-  const spec={Zoom:{amt:[0,80],peak:[10,90]},Fade:{inn:[0,80],out:[0,80]},'Retro Shake':{shake:[0,200],rate:[25,250]},'Play Day':{sat:[0,100],glow:[0,200]},Diamond:{count:[4,28],size:[40,200],rate:[25,250]},Glitch:{amt:[0,200],rate:[25,250],bits:[2,16]},'Cahaya bocor':{amt:[0,200],rate:[25,250]},Kilau:{amt:[0,200],rate:[25,250]},Hentakan:{amt:[0,200]},Denyut:{amt:[0,40]},Kilat:{amt:[0,100]},'Belah warna':{amt:[0,200]},'Dorong pelan':{amt:[0,24]},'Bingkai film':{amt:[4,22]},Kabut:{amt:[0,80]},'Cahaya hangat':{amt:[0,100]}}[c.name]
+  const spec={Zoom:{amt:[0,80],peak:[10,90]},Fade:{inn:[0,80],out:[0,80]},'Retro Shake':{shake:[0,200],rate:[25,250]},'Play Day':{sat:[0,100],glow:[0,200]},Diamond:{count:[4,28],size:[40,200],rate:[25,250]},Glitch:{amt:[0,200],rate:[25,250],bits:[2,16]},'Cahaya bocor':{amt:[0,200],rate:[25,250]},Kilau:{amt:[0,200],rate:[25,250]},Hentakan:{amt:[0,200]},Denyut:{amt:[0,40]},Kilat:{amt:[0,100]},'Belah warna':{amt:[0,200]},'Dorong pelan':{amt:[0,24]},'Bingkai film':{amt:[4,22]},Kabut:{amt:[0,80]},'Cahaya hangat':{amt:[0,100]},Pendar:{amt:[0,100],th:[30,90]}}[c.name]
   check(c.type==='fx'&&spec&&c.tune&&typeof c.tune==='object'&&!Array.isArray(c.tune)&&Object.keys(c.tune).every(k=>k in spec))
   for(const [k,v] of Object.entries(c.tune))range(v,spec[k][0],spec[k][1],k)
  }
  if(c.motion!=null)check(c.type==='text'&&motionStyles().includes(c.motion))
  if(c.camera!=null)check(c.type==='text'&&typeof c.camera==='boolean')
+ if(c.step!=null)check((c.type==='text'||c.type==='gen')&&Number.isInteger(c.step)&&c.step>=6&&c.step<=24,'step hanya 6–24 gambar per detik pada teks atau grafik')
  if(c.focusWord!=null)check(Number.isInteger(c.focusWord)&&c.focusWord>=0&&c.focusWord<MAX.name)
  if(c.wordTimes!=null)check(c.type==='text'&&Array.isArray(c.wordTimes)&&c.wordTimes.length<=MAX.name&&c.wordTimes.every((v,i,a)=>Number.isFinite(v)&&v>=0&&v<=86400&&(!i||v>=a[i-1])))
  if(c.follow!=null)delete c.follow
