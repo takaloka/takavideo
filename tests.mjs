@@ -450,29 +450,57 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
   console.log('Pace review: changed area, quiet runs, weakest windows, BS.1770 loudness and true peak passed')
  }
 {
-  // One name, every list: the UI, the server's checks, the AI's guide and the tool text must agree,
-  // so a feature added in one place cannot silently stay invisible or unvalidated in another.
+  // One name, every list: catalog.js is the only list. Menus, checks and tool text read it;
+  // the places that give a name its behaviour must cover exactly the same names.
   const src=f=>readFileSync(f,'utf8'),u=src('updated.html'),sv=src('server.js'),ab=src('abilities.js'),ai=src('ai.js')
-  const quoted=s=>[...s.matchAll(/'([^']+)'/g)].map(m=>m[1]),same=(a,b,what)=>assert.deepEqual([...new Set(a)].sort(),[...new Set(b)].sort(),what)
-  const TR=quoted(u.match(/const TR=\[([^\]]*)\]/)[1])
-  same(quoted(sv.match(/check\(\[([^\]]*)\]\.includes\(c\.tr\.n\)\)/)[1]),TR,'transitions: server check')
+  const CATALOG=Function(src('catalog.js')+';return CATALOG')()
+  const same=(a,b,what)=>assert.deepEqual([...new Set(a)].sort(),[...new Set(b)].sort(),what)
+  const TR=CATALOG.transitions,FX=CATALOG.effects
   same([...sv.match(/const spec=\{(.*?)\}\[c\.tr\.n\]/)[1].matchAll(/'?([A-Z][\w ]+?)'?:\{/g)].map(m=>m[1]),TR,'transitions: server tune spec')
   same([...u.match(/const TR_TUNE=\{([\s\S]*?)\n\};/)[1].matchAll(/^ '?([^':]+)'?:\{/gm)].map(m=>m[1]),TR,'transitions: TR_TUNE')
   same([...ab.match(/transitions:\{([\s\S]*?)\},\n/)[1].matchAll(/'([^']+)':'/g)].map(m=>m[1]),TR,'transitions: abilities')
-  same(sv.match(/tr \{n:([^,]+),/)[1].split('/'),TR,'transitions: tool text')
   const grouped=key=>[...u.match(new RegExp('"'+key+'":\\{(.*?)\\}(,|\\n)'))[1].matchAll(/\[([^\]]*)\]/g)].flatMap(m=>[...m[1].matchAll(/"([^"]+)"/g)].map(x=>x[1]))
   same(grouped('Transisi'),TR,'transitions: library groups')
-  const ANI=[...u.match(/const ANI=\{(.*?)\}/)[1].matchAll(/(\w+):'/g)].map(m=>m[1])
-  same(quoted(ai.match(/requireEdit\(\[([^\]]*)\]\.includes\(v\),'Animasi/)[1]),ANI,'animations: ai.js')
-  same(sv.match(/ain\/aout ([\w/]+),/)[1].split('/'),ANI,'animations: tool text')
-  const FX=quoted(sv.match(/function effectNames\(\)\{return \[([^\]]*)\]/)[1])
-  same(sv.match(/Effects ([^.]+)\./)[1].split('/'),FX,'effects: tool text')
   same([...ab.match(/effects:\{([\s\S]*?)\},\n  transitions/)[1].matchAll(/'?([A-Z][\w ]*?)'?:'/g)].map(m=>m[1].trim()),FX,'effects: abilities')
   same(grouped('Efek'),FX,'effects: library groups')
-  const MASKS=quoted(sv.match(/\['circle'[^\]]*\]/)[0])
-  same(quoted(ai.match(/\['circle'[^\]]*\]/)[0]),MASKS,'masks: ai.js')
-  same(sv.match(/mask ([\w/]+)/)[1].split('/'),MASKS,'masks: tool text')
-  console.log('Transition, animation, effect and mask names agree across UI, server, AI guide and tool text')
+  // No copy of a list may come back beside the catalog.
+  for(const [file,text] of [['server.js',sv],['ai.js',ai],['updated.html',u]])
+   for(const [what,list] of [['transitions',TR.slice(0,4)],['masks',CATALOG.masks.slice(0,3)],['effects',FX.slice(0,3)]])
+    assert.ok(!text.includes(list.map(x=>"'"+x+"'").join(',')),file+' keeps its own list of '+what)
+  // The tool text the AI reads names every entry.
+  const {default:app}=await import('./worker/index.js')
+  const listed=await (await app.fetch(new Request('http://x/mcp',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer t'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'})}),{STUDIO_TOKENS:'t'},{})).text()
+  for(const name of [...TR,...FX,...CATALOG.masks,...Object.keys(CATALOG.animations)])assert.ok(listed.includes(name),'tool text misses '+name)
+  console.log('Catalog: menus, checks and tool text read one list; behaviour covers every name')
+ }
+{
+  // A region the build replaces with a module (playback.py span) holds only a pointer there,
+  // so nobody edits a copy that never reaches the editor.
+  const py=readFileSync('playback.py','utf8'),u=readFileSync('updated.html','utf8')
+  const unquote=x=>x.slice(1,-1).replace(/\\'/g,"'")
+  const spans=[...py.matchAll(/^ span\(('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"),\s*('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")/gm)].map(m=>[unquote(m[1]),unquote(m[2])])
+  let checked=0
+  for(const [a,b] of spans){
+   // The transition preview region is still read by build patches before it is replaced.
+   if(a.startsWith(' fillTr();'))continue
+   const i=u.indexOf(a);if(i<0||u.indexOf(a,i+1)>=0)continue
+   const j=u.indexOf(b,i);if(j<0)continue
+   assert.ok(u.slice(i,j).includes('Bayangan:'),'updated.html still holds code the build replaces: '+a);checked++
+  }
+  assert.ok(checked>=7,'span regions found: '+checked)
+  console.log('Regions the build replaces with modules hold only a pointer ('+checked+')')
+ }
+{
+  // One build stamp everywhere: the editor page, the worker's /version and MCP serverInfo.
+  const page=readFileSync('editor.html','utf8'),stamp=page.match(/const BUILD='([0-9a-f]{12})'/)?.[1]
+  assert.ok(stamp,'editor carries a build stamp')
+  const {default:app}=await import('./worker/index.js')
+  const v=await (await app.fetch(new Request('http://x/version'),{},{})).json()
+  assert.equal(v.build,stamp)
+  const init=await (await app.fetch(new Request('http://x/mcp',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer t'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'initialize',params:{}})}),{STUDIO_TOKENS:'t'},{})).json()
+  assert.equal(init.result.serverInfo.version,'2.1+'+stamp)
+  assert.ok(page.includes('JSON.stringify({build:BUILD,formats:'),'browser_info reports the stamp')
+  console.log('Build stamp '+stamp+' matches in editor, /version and serverInfo')
  }
  assert.ok(!studioPage.includes('SPD.map('))
  assert.ok(studioPage.includes('function animationTimes(c)'))
@@ -1133,7 +1161,7 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
  const styles=JSON.parse(catalog[1])
  const groups=editor.match(/const assetGroups=(\{[\s\S]*?\n\})/)
  assert.ok(groups,'Creative tabs need categories')
- for(const [tab,items] of [['Teks',styles.map(s=>s.name)],['Efek',editor.match(/const FX=\[(.*?)\]/)[1].replaceAll("'","").split(',')],['Transisi',editor.match(/const TR=\[(.*?)\]/)[1].replaceAll("'","").split(',')]]){
+ for(const [tab,items] of [['Teks',styles.map(s=>s.name)],['Efek',Function(readFileSync('catalog.js','utf8')+';return CATALOG')().effects],['Transisi',Function(readFileSync('catalog.js','utf8')+';return CATALOG')().transitions]]){
   assert.deepEqual(Object.values(JSON.parse(groups[1])[tab]).flat().sort(),items.sort(),tab+' category coverage')
  }
  assert.ok(readFileSync('updated.html','utf8').includes('id="bSubs"')&&readFileSync('speech.js','utf8').includes("$('bSubs').onclick=()=>createSubtitles($('bSubs'))")&&!panel.includes("'Subtitle'")&&!/speechImport|speechSource|speechFile|Impor subtitle/.test(editor),'Subtitle creation stays on the timeline, without a library tab')

@@ -4,7 +4,7 @@ L=open('base.html').readlines()
 from merge import merge
 merge(L)
 def part(i,j):return ''.join(L[i-1:j])
-server=open('server.js').read().replace('function validate(',open('speed.js').read()+'\n'+open('grading.js').read()+'\n'+open('graphic.js').read()+'\nfunction validate(').replace('const tools=[',open('sfx.js').read()+'\n'+open('sfx-classic.js').read()+'\n'+open('ai.js').read()+'\n'+open('music.js').read()+'\n'+open('assembly.js').read()+'\n'+open('compose.js').read()+'\n'+open('abilities.js').read()+'\n'+open('direction.js').read()+'\n'+open('sequence.js').read()+'\n'+open('review.js').read()+'\n'+open('editorial.js').read()+'\n'+open('story.js').read()+'\n'+open('critique.js').read()+'\n'+open('soundmap.js').read()+'\n'+open('reformat.js').read()+'\n'+open('agents.js').read()+'\nconst tools=[...storyTools,').replace('export default',open('dialog.js').read()+'\nexport default')
+server=open('catalog.js').read()+'\n'+open('server.js').read().replace('function validate(',open('speed.js').read()+'\n'+open('grading.js').read()+'\n'+open('graphic.js').read()+'\nfunction validate(').replace('const tools=[',open('sfx.js').read()+'\n'+open('sfx-classic.js').read()+'\n'+open('ai.js').read()+'\n'+open('music.js').read()+'\n'+open('assembly.js').read()+'\n'+open('compose.js').read()+'\n'+open('abilities.js').read()+'\n'+open('direction.js').read()+'\n'+open('sequence.js').read()+'\n'+open('review.js').read()+'\n'+open('editorial.js').read()+'\n'+open('story.js').read()+'\n'+open('critique.js').read()+'\n'+open('soundmap.js').read()+'\n'+open('reformat.js').read()+'\n'+open('agents.js').read()+'\nconst tools=[...storyTools,').replace('export default',open('dialog.js').read()+'\nexport default')
 s=Src(part(1,7)+part(9,146)+'<style>'+open('layout.css').read()+'</style>'+open('panel.html').read()+part(147,249)+part(254,274)+part(286,475)+part(478,493)+part(499,501)+part(494,498)+part(502,717)+part(718,718)+part(730,732)+part(735,742)+part(744,749)+part(751,761)+"""  offerOutput(blob,name,ext)
 """+part(767,786)+server[server.index('function check(ok,why){'):server.index('async function batchEdit')]+open('dialog.js').read()+open('score.js').read()+open('sfx.js').read()+open('sfx-classic.js').read()+open('client.js').read()+part(872,880)+""" S.markers=[];organize();draw();setAR('16:9');requestAnimationFrame(loop);baseline=project();document.body.inert=true;sync();setInterval(sync,900)
 }
@@ -15,6 +15,8 @@ def sub(a,b):
  global s
  s=s.replace(a,b)
 sub('<title>Editor video','<title>Takaloka Studio')
+# One list of names for menus, checks and tool text (catalog.js), ahead of its first use.
+sub('const FX=[...CATALOG.effects];',open('catalog.js').read()+"\nconst BUILD='dev';\nconst FX=[...CATALOG.effects];")
 sub("const arM=$('arMenu')", """menu.insertAdjacentHTML('beforeend','<button id="project">'+I.vid+'Proyek<small id="status">Memuat…</small></button>')
 const arM=$('arMenu')""")
 sub("if('up' in b.dataset)", "if(b.id==='project'){openProject();return}\n if('up' in b.dataset)")
@@ -34,11 +36,6 @@ sub("if(f.size<400*1024*1024)","if(kind!=='img'&&m.dur<=900&&f.size<128*1024*102
 sub('Math.max(.2,+c.dur.toFixed(3))','Math.max(.0001,c.dur)')
 sub('else c.sp=v}', 'else c.sp=v;organize()}')
 sub('function render(){',open('decoders.js').read()+'\nfunction render(){')
-sub("const m=media[c.src];if(m.kind==='vid'&&m.el.readyState<2)","const m=playerFor(c);if(m.kind==='vid'&&m.el.readyState<2)")
-sub("""for(const k in media){const m=media[k];if(m.kind==='img')continue;
-  const c=act.find(c=>c.type==='media'&&c.src===k);""","""const assignment=new Map(act.filter(c=>c.type==='media'&&media[c.src]).map(c=>[playerFor(c),c]))
- for(const m of [...Object.values(media),...players.values()]){if(m.kind==='img')continue;
-  const c=assignment.get(m);if(AC&&!m.g)route(m);if(m.el.readyState<1)continue;""")
 sub("for(const k in media)if(media[k].kind!=='img')media[k].el.pause()","for(const m of [...Object.values(media),...players.values()])m.el.pause?.()")
 sub("const type=types.find(t=>MediaRecorder.isTypeSupported(t))||'';","const type=$('format').value;FPS=+$('rate').value;sizeCanvas(...dims());")
 sub("R.vs.getTracks().forEach(t=>t.stop())","R.vs.getTracks().forEach(t=>t.stop());resetSize()")
@@ -150,5 +147,12 @@ sub(" composeFx(ctx,cv,off,W,H,fx,S.t);\n"," composeFx(ctx,cv,off,W,H,fx,S.t);\n
 # element yet): Infinity let a clip be stretched past its source and the saved project
 # then failed validation on every load.
 sub(" const vd=isAV(c)?media[c.src].dur:Infinity;"," const vd=c.type==='media'&&mInfo[c.src]&&mInfo[c.src].kind!=='img'?(media[c.src]?.dur||mInfo[c.src].dur):Infinity;")
+# Build stamp: a hash of what ships, so the editor, the artifact, the local server and the
+# ChatGPT worker can be compared at a glance (/version, browser_info, MCP serverInfo).
+# It changes only when the shipped code changes, so worker/index.js stays reproducible.
+import hashlib
+BUILD=hashlib.sha256((s+server).encode()).hexdigest()[:12]
+s=s.replace("const BUILD='dev';","const BUILD='"+BUILD+"';")
+server="const BUILD='"+BUILD+"';\n"+server
 open('editor.html' ,'w').write(s)
 open('worker/index.js','w').write('const html='+json.dumps(s)+';\nconst recognition='+json.dumps(open('recognition.js').read())+';\nconst noiseWorklet='+json.dumps(open('noise-worklet.js').read())+';\nconst noiseWorker='+json.dumps(open('noise-worker.js').read())+';\nconst proxyWorker='+json.dumps(open('proxy-worker.js').read())+';\nconst personWorker='+json.dumps(open('personMath.js').read()+open('person-worker.js').read())+';\nconst proxyModule='+json.dumps(open('vendor/mediabunny.mjs').read())+';\n'+server)
