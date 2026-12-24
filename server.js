@@ -485,7 +485,7 @@ export default {async fetch(req,env,ctx){
   const put=await b.put(path,JSON.stringify(next),{onlyIf:row?{etagMatches:version}:{etagDoesNotMatch:'*'}})
   requireEdit(put,'Catatan berubah. Baca ulang story_map.')
   const {passages,unread,withoutIdea}=storyView(p,next,put.etag)
-  return reply({content:[txt({revision,saved:true,version:put.etag,passages:passages.map(({id,start,end,state})=>({id,start,end,state})),unread,withoutIdea})]})
+  return reply({content:[txt({revision,saved:true,version:put.etag,passages:passages.map(({id,start,end,state})=>({id,start,end,state})),unread,withoutIdea,briefMissing:briefMissing(next.brief)})]})
  }
  if(agentTools.some(t=>t[0]===n)){
   const boardKey=key+'/agents/v1'

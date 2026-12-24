@@ -743,6 +743,21 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
   const again=await invoke('edit_clips',{revision:after.revision,dryRun:true,steps:[{op:'sound_map',settings:{}}]},who)
   assert.equal(again.changes.layers,undefined)
  }
+ // The brief: asked in rounds, saved structured, confirmation drops when it changes.
+ {
+  const who='sound-map',st=await invoke('story_map',{},who)
+  assert.deepEqual(st.briefMissing,['formats','captions','message','spellings','broll','sfx','confirmed'])
+  const s1=await invoke('save_story',{version:st.version,brief:{formats:['9:16'],captions:'burn',message:'Pantai itu penting',spellings:[{heard:'takaloka',correct:'Takaloka'}],broll:['milik'],sfx:{use:'bawaan',density:'utama',level:'subtle'}}},who)
+  assert.deepEqual(s1.briefMissing,['confirmed'])
+  const s2=await invoke('save_story',{version:s1.version,brief:{confirmed:true}},who)
+  assert.deepEqual(s2.briefMissing,[])
+  const s3=await invoke('save_story',{version:s2.version,brief:{message:'Pesan baru'}},who)
+  assert.deepEqual(s3.briefMissing,['confirmed'])
+  const view=await invoke('story_map',{},who)
+  assert.equal(view.brief.message,'Pesan baru');assert.equal(view.brief.sfx.level,'subtle')
+  const wrong=await (await req('/mcp',{id:9,method:'tools/call',params:{name:'save_story',arguments:{version:view.version,brief:{captions:'kadang'}}}},who)).json()
+  assert.ok(wrong.result.isError)
+ }
  console.log('Sound effects: '+lib.SFX_ALL.length+' effects, deterministic WAV, sizes, classic files, AI placement and limits passed')
 }
 {
