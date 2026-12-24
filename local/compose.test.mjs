@@ -327,3 +327,18 @@ test('type can be set: weight, letter spacing, leading and line breaks',async()=
  for(const k of ['weight','spacing','leading'])assert.ok(controls.abilities.properties[k],k)
  assert.match(controls.craft.type,/pair/)
 })
+
+test('text that a phone app would cover is named, with how far it is out',async()=>{
+ const code=readFileSync('graphic.js','utf8'),a=code.indexOf('const G_SAFE='),b=code.indexOf('function outsideSafe(')
+ assert.ok(b>0,'outsideSafe')
+ const outsideSafe=new Function(code.slice(a,code.indexOf('\n}',a)+2)+'\n'+code.slice(b,code.indexOf('\n}',b)+2)+';return outsideSafe')()
+ const at=(name,l,t,r,b)=>({name,l:l*1080,t:t*1920,r:r*1080,b:b*1920})
+ assert.deepEqual(outsideSafe([at('Judul',.1,.2,.8,.4)],'9:16',1080,1920),[])
+ assert.deepEqual(outsideSafe([at('Kelas jadi',.06,.05,.95,.16),at('subtitle\ndua',.1,.7,.6,.86)],'9:16',1080,1920),['"Kelas jadi" atas 8%, kanan 7%','"subtitle dua" bawah 7%'])
+ // A hair over the line is not worth a warning.
+ assert.deepEqual(outsideSafe([at('tipis',.055,.2,.8,.4)],'9:16',1080,1920),[])
+ const s=await studio(),{controls}=await s.read()
+ assert.deepEqual(controls.frame.safe['9:16'],{x:[.06,.88],y:[.13,.79]})
+ assert.match(controls.frame.use,/b-roll/)
+ assert.match(controls.craft.lockup,/one shape/)
+})

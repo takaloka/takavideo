@@ -195,6 +195,25 @@ def text_size_is_shown_and_typed_in_pixels(ctx):
     assert abs(p("return cur().sz") - .05) < 1e-6, p("return cur().sz")
 
 @check
+def a_preview_names_text_outside_the_safe_area_and_is_large_enough_to_judge(ctx):
+    P = project([text(name='ATAS', y=.06, x=.5, dur=4)]); P['ar'] = '9:16'
+    p = Page(ctx, Server(P)); p.wait(300)
+    job = lambda **k: p("return await runStudio({revision,..." + json.dumps(k) + "})")
+    got = job(action='frame', time=1)['detail']
+    assert '"ATAS" atas' in got, got
+    r = job(action='review_frames', schedule={'samples': [{'time': 1}, {'time': 2}], 'page': 0, 'pages': 1})
+    equal(r['detail'].count('"ATAS"'), 1)
+    size = p("const i=new Image();i.src='data:image/jpeg;base64," + r['image'] + "';await i.decode();return [i.width,i.height]")
+    assert size[1] >= 440, size
+    p("S.clips.find(c=>c.type==='text').y=.4;baseline=project();render()")
+    got = job(action='frame', time=1)['detail']
+    assert 'area aman' not in got, got
+    # What counts is the ink: low letters in a tall font box are not outside.
+    p("Object.assign(S.clips.find(c=>c.type==='text'),{name:'nnn',sz:.2,y:.2});baseline=project();render()")
+    got = job(action='frame', time=1)['detail']
+    assert 'area aman' not in got, got
+
+@check
 def the_person_menu_sets_and_clears_the_clip(ctx):
     p = Page(ctx, Server(project([video()], {'m1': item()})))
     p("media.m1={kind:'vid',el:document.createElement('video')};setPanel('properties',true);sel='c1';propertyKey='';render();paintProperties();propertySub='Latar';propertyKey='';paintProperties()")

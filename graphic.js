@@ -113,6 +113,15 @@ function safeArea(ar,W,H){
  const s=G_SAFE[ar]||G_SAFE['16:9']
  return {x:W*s.x[0],y:H*s.y[0],w:W*(s.x[1]-s.x[0]),h:H*(s.y[1]-s.y[0]),caption:{y:H*s.caption[0],h:H*(s.caption[1]-s.caption[0])}}
 }
+// Boxes in pixels that a phone app's own buttons and captions would cover.
+function outsideSafe(boxes,ar,W,H){
+ const s=G_SAFE[ar]||G_SAFE['16:9'],out=[]
+ for(const b of boxes){
+  const over=[['atas',s.y[0]-b.t/H],['bawah',b.b/H-s.caption[1]],['kiri',s.x[0]-b.l/W],['kanan',b.r/W-s.x[1]]].filter(([,v])=>v>=.015)
+  if(over.length)out.push('"'+b.name.replace(/\s+/g,' ').slice(0,30)+'" '+over.map(([k,v])=>k+' '+Math.round(v*100)+'%').join(', '))
+ }
+ return out
+}
 // The box a graphic is laid out in, in pixels, with warnings for the editor.
 function graphicLayout(g,ar,W,H){
  const area=safeArea(ar,W,H),warnings=[]

@@ -428,7 +428,7 @@ export default {async fetch(req,env,ctx){
   }
   if(job&&job.token===data.token&&['done','failed'].includes(job.state)&&[job.state,'running'].includes(data.state))return json({ok:true})
   check(job&&job.state==='running'&&job.token===data.token&&['running','done','failed'].includes(data.state))
-  job.state=data.state;job.until=Date.now()+120000;job.detail=String(data.detail||'').slice(0,320)
+  job.state=data.state;job.until=Date.now()+120000;job.detail=String(data.detail||'').slice(0,1200)
   if(job.state==='done'&&((['frame','review_frames'].includes(job.action)&&!data.image)||(job.action==='listen'&&!data.audio))){
    job.state='failed';job.detail='Pratinjau tidak diterima'
   }
