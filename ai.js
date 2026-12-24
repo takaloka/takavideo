@@ -145,7 +145,7 @@ function patchClip(p,c,settings){
  for(const [k,v] of Object.entries(s)){
   requireEdit(fields.includes(k),'Properti tidak dikenal: '+k)
   if(['vol','pan','nr','fadeIn','fadeOut','joinMs','gainDb'].includes(k))compatible('vol')
-  if(v!==null&&['ain','aout'].includes(k))requireEdit(['fade','geser','naik','zoom','putar'].includes(v),'Animasi tidak dikenal')
+  if(v!==null&&['ain','aout'].includes(k))requireEdit(['fade','geser','naik','zoom','putar','fokus'].includes(v),'Animasi tidak dikenal')
   if(v!==null&&k==='mask')requireEdit(['circle','rrect','linear','mirror','star','heart','sobek'].includes(v),'Bentuk masker tidak dikenal')
   if(v!==null&&k==='flt')requireEdit(['hangat','sejuk','film','vivid','bw','pudar'].includes(v),'Filter tidak dikenal')
   if(v!==null&&k==='col')requireEdit(typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v),'Warna tidak valid')

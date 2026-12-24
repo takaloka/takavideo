@@ -43,6 +43,7 @@ function paintCaption(g,c,b,elapsed,A,moving){
  const opacity=moving?motionUnit(Math.min(elapsed-b.start,b.end-elapsed)/ramp):1
  g.save()
  g.translate(b.x+A.dx,b.y+A.dy);g.rotate(A.rot);g.scale(A.s,A.s)
+ if(A.blur)g.filter=withBlur(g.filter,A)
  g.globalAlpha=opacity*A.a*(c.op??1)
  g.font=b.font;textSpacing(g,c,b.fs);g.textAlign=b.align||'center';g.textBaseline='middle'
  g.lineJoin='round';g.strokeStyle='#000c';g.lineWidth=b.fs*.11;g.fillStyle=c.col||'#fff'
@@ -136,6 +137,7 @@ function paintKinetic(g,c,b,elapsed,A={a:1,s:1,dx:0,dy:0,rot:0}){
  g.save()
  g.translate(b.x+A.dx,b.y+A.dy)
  g.rotate(A.rot)
+ if(A.blur)g.filter=withBlur(g.filter,A)
  g.scale(b.fit*zoom*A.s,b.fit*zoom*A.s)
  g.textAlign='center';g.textBaseline='middle';g.lineJoin='round'
  g.shadowColor='rgba(0,0,0,'+.667*(c.shadow??1)+')';g.shadowBlur=b.fs*.09;g.shadowOffsetY=b.fs*.035
