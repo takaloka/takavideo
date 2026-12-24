@@ -78,7 +78,11 @@ function turnText(g,c,t){
  g.save();g.translate(x,y);g.rotate(rot*Math.PI/180);g.translate(-x,-y)
  paintText(c,t,g);g.restore()
 }
+// Stepped motion: a text or graphic layer may move at 6–24 updates a second for a
+// hand-made, stop-motion feel while video, sound and the rest stay at full rate.
+function stepT(c,t){return c.step?c.start+Math.floor((t-c.start)*c.step+1e-6)/c.step:t}
 function paintTextPlaced(c,t){
+ t=stepT(c,t)
  const space=spaceOf(c,t)
  if(c.keys?.op)c={...c,op:keyValue(c,'op',(t-c.start)/c.dur)}
  if(!space){turnText(oc,c,t);return}

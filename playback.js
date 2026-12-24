@@ -224,7 +224,7 @@ function paintGen(c,t){
 }
 function paintClip(c,t){
  const local=clamp(t,c.start,c.start+c.dur-.000001)
- if(c.type==='gen'){paintGen(c,local);return}
+ if(c.type==='gen'){paintGen(c,stepT(c,local));return}
  const b=mbox(c,local)
  if(b)return drawPlaced(c,exportFrames?.get(c.id)||playerFor(c),b,local)
 }

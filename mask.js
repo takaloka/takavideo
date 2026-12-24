@@ -25,6 +25,18 @@ function traceMask(g,c,d){
  }else if(c.mask==='heart'){
   g.moveTo(0,y);g.bezierCurveTo(-2*x,-.4*y,-.5*x,-1.5*y,0,-.6*y)
   g.bezierCurveTo(.5*x,-1.5*y,2*x,-.4*y,0,y)
+ }else if(c.mask==='sobek'){
+  // Torn paper: a rectangle whose edges wander by a fixed, per-clip pattern, so the
+  // tear stays the same on every frame and every export. radius sets how rough it is.
+  const rough=Math.min(x,y)*.06*Math.max(0,Math.min(1,c.radius??.5))
+  let s=0;for(const ch of String(c.id||'sobek'))s=Math.imul(s^ch.codePointAt(0),16777619)>>>0
+  const rnd=()=>((s=Math.imul(s,1664525)+1013904223>>>0)/4294967296)
+  const side=(ax,ay,bx,by,nx,ny)=>{
+   const n=Math.max(8,Math.round(Math.hypot(bx-ax,by-ay)/Math.max(6,rough*2.2)))
+   let drift=0
+   for(let i=0;i<n;i++){const u=i/n;drift=drift*.55+(rnd()-.5)*1.6;const o=rough*(drift+(rnd()-.5)*.8);g.lineTo(ax+(bx-ax)*u+nx*o,ay+(by-ay)*u+ny*o)}
+  }
+  g.moveTo(-x,-y);side(-x,-y,x,-y,0,-1);side(x,-y,x,y,1,0);side(x,y,-x,y,0,1);side(-x,y,-x,-y,-1,0)
  }else if(g.roundRect)g.roundRect(-x,-y,2*x,2*y,Math.min(x,y)*(c.radius??.24))
  else g.rect(-x,-y,2*x,2*y)
  g.closePath()
@@ -32,7 +44,7 @@ function traceMask(g,c,d){
 // Cache alpha only. Never cache a source frame or bake in inversion or colour.
 const featherCache=new Map()
 function featherMatte(c,d){
- const key=[W,H,c.mask,c.radius??.24,d.cx,d.cy,d.theta,d.rx,d.ry,d.f,d.w,d.h].join('|')
+ const key=[W,H,c.mask,c.mask==='sobek'?c.id:'',c.radius??.24,d.cx,d.cy,d.theta,d.rx,d.ry,d.f,d.w,d.h].join('|')
  let layer=featherCache.get(key)
  if(layer)featherCache.delete(key)
  else{

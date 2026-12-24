@@ -717,6 +717,92 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
   const qc2=(await invoke('editorial_qc',{},who)).creative.sound
   assert.deepEqual(qc2.quietEntrances,[]);assert.deepEqual(qc2.musicOverSpeech,[])
  }
+ // sound_map: one effect per moment on the timeline, named after its reason, never doubled.
+ {
+  const said='satu dua tiga empat lima enam tujuh delapan'.split(' ').map((w,i)=>[i,i+.8,w])
+  const q={ar:'9:16',tracks:[{k:'text',m:false},{k:'video',m:false},{k:'video',m:false}],
+   media:{m1:{name:'bicara',key:'orig3',kind:'vid',dur:9,words:said},m2:{name:'pantai',key:'orig4',kind:'vid',dur:9}},markers:[],
+   clips:[{id:'c1',type:'media',src:'m1',name:'bicara',start:0,in:0,dur:8,track:2},
+    {id:'c2',type:'media',src:'m2',name:'pantai',start:2,in:0,dur:2,track:1,vol:0},
+    {id:'c3',type:'text',name:'PENTING',start:5,dur:1.5,in:0,track:0,sz:.12},
+    {id:'c4',type:'text',name:'tujuh',start:6,dur:1,in:0,track:0,sz:.06}]}
+  const who='sound-map'
+  await req('/project',{project:q,revision:'0'},who)
+  const s=await invoke('read_timeline',{},who)
+  const dry=await invoke('edit_clips',{revision:s.revision,dryRun:true,steps:[{op:'sound_map',settings:{density:'utama',level:'subtle'}}]},who)
+  assert.deepEqual(dry.changes.layers.map(l=>[l.role,+l.start.toFixed(2)]),[['cut',2],['back',3.95],['text',5]])
+  assert.equal(dry.saved,false)
+  const key=await invoke('edit_clips',{revision:s.revision,dryRun:true,steps:[{op:'sound_map',settings:{density:'kunci'}}]},who)
+  assert.deepEqual(key.changes.layers.map(l=>l.role),['cut'])
+  const bad=await (await req('/mcp',{id:9,method:'tools/call',params:{name:'edit_clips',arguments:{revision:s.revision,dryRun:true,steps:[{op:'sound_map',settings:{density:'banyak'}}]}}},who)).json()
+  assert.ok(bad.result.isError)
+  await invoke('edit_clips',{revision:s.revision,steps:[{op:'sound_map',settings:{level:'punchy'}}]},who)
+  const after=await invoke('read_timeline',{},who),fx=after.project.clips.filter(c=>c.type==='media'&&after.project.media[c.src].key.startsWith('sfx-'))
+  assert.equal(fx.length,3)
+  assert.ok(fx.every(c=>c.name.includes(' · ')&&c.vol>0&&c.vol<=.6))
+  const again=await invoke('edit_clips',{revision:after.revision,dryRun:true,steps:[{op:'sound_map',settings:{}}]},who)
+  assert.equal(again.changes.layers,undefined)
+ }
+ // The brief: asked in rounds, saved structured, confirmation drops when it changes.
+ {
+  const who='sound-map',st=await invoke('story_map',{},who)
+  assert.deepEqual(st.briefMissing,['formats','captions','message','spellings','broll','sfx','confirmed'])
+  const s1=await invoke('save_story',{version:st.version,brief:{formats:['9:16'],captions:'burn',message:'Pantai itu penting',spellings:[{heard:'takaloka',correct:'Takaloka'}],broll:['milik'],sfx:{use:'bawaan',density:'utama',level:'subtle'}}},who)
+  assert.deepEqual(s1.briefMissing,['confirmed'])
+  const s2=await invoke('save_story',{version:s1.version,brief:{confirmed:true}},who)
+  assert.deepEqual(s2.briefMissing,[])
+  const s3=await invoke('save_story',{version:s2.version,brief:{message:'Pesan baru'}},who)
+  assert.deepEqual(s3.briefMissing,['confirmed'])
+  const view=await invoke('story_map',{},who)
+  assert.equal(view.brief.message,'Pesan baru');assert.equal(view.brief.sfx.level,'subtle')
+  const wrong=await (await req('/mcp',{id:9,method:'tools/call',params:{name:'save_story',arguments:{version:view.version,brief:{captions:'kadang'}}}},who)).json()
+  assert.ok(wrong.result.isError)
+ }
+ // Source facts: baked cuts warn at clip edges, credits and AI labels are asked for.
+ {
+  const who='media-facts'
+  const q={ar:'9:16',tracks:[{k:'text',m:false},{k:'video',m:false},{k:'video',m:false}],
+   media:{m1:{name:'bicara',key:'mf1',kind:'vid',dur:20},m2:{name:'arsip pantai',key:'mf2',kind:'vid',dur:9},m3:{name:'ilustrasi pabrik',key:'mf3',kind:'vid',dur:9}},markers:[],
+   clips:[{id:'c1',type:'media',src:'m1',name:'bicara',start:0,in:4.95,dur:6,track:2},
+    {id:'c2',type:'media',src:'m2',name:'arsip',start:1,in:0,dur:2,track:1,vol:0},
+    {id:'c3',type:'media',src:'m3',name:'ai',start:3.5,in:0,dur:2,track:1,vol:0}]}
+  await req('/project',{project:q,revision:'0'},who)
+  let s=await invoke('read_timeline',{},who)
+  const r=await invoke('edit_clips',{revision:s.revision,steps:[
+   {op:'set',src:'m1',settings:{media:{cuts:[5,12],focus:[.45,.38]}}},
+   {op:'set',src:'m2',settings:{media:{origin:'arsip'}}},
+   {op:'set',src:'m3',settings:{media:{origin:'generate',credit:'Dibuat dengan AI'}}}]},who)
+  const reasons=r.qc.checks.alerts.map(x=>x.reason)
+  assert.ok(reasons.some(x=>x.startsWith('Sisa potongan bawaan sumber')),reasons.join('|'))
+  assert.ok(reasons.includes('Sumber tanpa kredit: arsip pantai'))
+  assert.ok(reasons.includes('Gambar AI tanpa label di layar'))
+  s=await invoke('read_timeline',{},who)
+  assert.deepEqual(s.project.media.m1.cuts,[5,12]);assert.deepEqual(s.project.media.m1.focus,[.45,.38])
+  const fixed=await invoke('edit_clips',{revision:s.revision,steps:[{op:'set',id:'c1',settings:{in:5.05}},{op:'set',src:'m2',settings:{media:{credit:'Arsip publik'}}},{op:'compose',layers:[{text:'ILUSTRASI · AI',time:3.5,end:5.5}]}]},who)
+  assert.deepEqual(fixed.qc.checks.alerts.filter(x=>/potongan bawaan|kredit|label/.test(x.reason)),[])
+  const bad=await (await req('/mcp',{id:9,method:'tools/call',params:{name:'edit_clips',arguments:{revision:fixed.revision,steps:[{op:'set',src:'m1',settings:{media:{origin:'curian'}}}]}}},who)).json()
+  assert.ok(bad.result.isError)
+ }
+ // reformat: aim at the subject, keep the frame covered, move text into the new safe area, list what needs eyes.
+ {
+  const who='reformat'
+  const q={ar:'16:9',tracks:[{k:'text',m:false},{k:'video',m:false},{k:'video',m:false}],
+   media:{m1:{name:'bicara',key:'rf1',kind:'vid',dur:20},m2:{name:'tanpa bentuk',key:'rf2',kind:'vid',dur:9}},markers:[],
+   clips:[{id:'c1',type:'media',src:'m1',name:'bicara',start:0,in:0,dur:6,track:2},
+    {id:'c2',type:'media',src:'m1',name:'panel',start:1,in:8,dur:2,track:1,zm:.5,x:.75,vol:0},
+    {id:'c3',type:'media',src:'m2',name:'tanpa bentuk',start:3,in:0,dur:2,track:1,vol:0},
+    {id:'c4',type:'text',name:'halo',start:0,dur:2,in:0,track:0,x:.97,y:.9}]}
+  await req('/project',{project:q,revision:'0'},who)
+  let s=await invoke('read_timeline',{},who)
+  s=await invoke('edit_clips',{revision:s.revision,steps:[{op:'set',src:'m1',settings:{media:{aspect:16/9,focus:[.7,.4]}}}]},who)
+  const r=await invoke('edit_clips',{revision:s.revision,steps:[{op:'reformat',settings:{ar:'9:16'}}]},who)
+  const p2=(await invoke('read_timeline',{},who)).project,c=id=>p2.clips.find(x=>x.id===id)
+  assert.equal(p2.ar,'9:16')
+  assert.ok(Math.abs(c('c1').x-(.5-.2*(16/9)/(9/16)))<1e-3&&c('c1').y===.5,JSON.stringify(c('c1')))
+  assert.deepEqual([c('c4').x,c('c4').y],[.88,.79])
+  assert.deepEqual(r.changes.layers.map(l=>l.id).sort(),['c2','c3'])
+  assert.ok(r.changes.layers.every(l=>l.review))
+ }
  console.log('Sound effects: '+lib.SFX_ALL.length+' effects, deterministic WAV, sizes, classic files, AI placement and limits passed')
 }
 {
@@ -1262,7 +1348,7 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
 }
 {
  const before=await current()
- const names=['Hentakan','Denyut','Kilat','Belah warna','Dorong pelan','Bingkai film','Kabut','Cahaya hangat']
+ const names=['Hentakan','Denyut','Kilat','Belah warna','Dorong pelan','Bingkai film','Kabut','Cahaya hangat','Pendar']
  const clips=names.map((name,i)=>({id:'c'+(40+i),type:'fx',name,track:0,start:0,dur:.6,in:0,tune:{amt:name==='Bingkai film'?12:name==='Denyut'?12:20}}))
  assert.ok(!(await call('edit_timeline',{revision:before.revision,clips:[...before.project.clips,...clips]})).isError)
  const saved=await current()

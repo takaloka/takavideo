@@ -176,7 +176,7 @@ const I={
  tr:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 6h7v12H4zM13 6h7v12h-7"/><path d="M11 12h2"/></svg>',
  note:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>'
 };
-const FX=['Retro Shake','Diamond','Play Day','Glitch','Zoom','Fade','Cahaya bocor','Kilau','Hentakan','Denyut','Kilat','Belah warna','Dorong pelan','Bingkai film','Kabut','Cahaya hangat','Kamera'];
+const FX=['Retro Shake','Diamond','Play Day','Glitch','Zoom','Fade','Cahaya bocor','Kilau','Hentakan','Denyut','Kilat','Belah warna','Dorong pelan','Bingkai film','Kabut','Cahaya hangat','Pendar','Kamera'];
 const FX_TUNE={
  Zoom:[['amt','Kekuatan',18,0,80,'%'],['peak','Puncak',50,10,90,'%']],
  Fade:[['inn','Masuk',25,0,80,'%'],['out','Keluar',25,0,80,'%']],
@@ -193,7 +193,8 @@ const FX_TUNE={
  'Dorong pelan':[['amt','Kekuatan',8,0,24,'%']],
  'Bingkai film':[['amt','Tinggi bilah',12,4,22,'%']],
  Kabut:[['amt','Intensitas',25,0,80,'%']],
- 'Cahaya hangat':[['amt','Intensitas',40,0,100,'%']]
+ 'Cahaya hangat':[['amt','Intensitas',40,0,100,'%']],
+ Pendar:[['amt','Intensitas',35,0,100,'%'],['th','Ambang',62,30,90,'%']]
 };
 function fxTune(f,key,fallback){const v=f.tune?.[key];return Number.isFinite(v)?v:fallback}
 function zoomWave(p,peak){
@@ -218,7 +219,7 @@ function trTune(tr,key,fallback){const v=tr?.tune?.[key];return Number.isFinite(
 function trDir(tr){const dirs=TR_TUNE[tr?.n]?.dir;if(!dirs)return '';const v=tr?.tune?.dir;return dirs.some(([k])=>k===v)?v:dirs[0][0]}
 const assetGroups={
  "Teks":{"Pembuka":["Judul pembuka","Ajakan"],"Bicara":["Subtitle bicara","Kutipan"],"Keterangan":["Nama orang","Lokasi atau waktu","Angka"]},
- "Efek":{"Gerak":["Retro Shake","Glitch","Zoom","Hentakan","Denyut","Dorong pelan","Kamera"],"Cahaya":["Diamond","Cahaya bocor","Kilau","Kilat","Cahaya hangat"],"Warna":["Play Day","Fade","Belah warna","Kabut"],"Bingkai":["Bingkai film"]},
+ "Efek":{"Gerak":["Retro Shake","Glitch","Zoom","Hentakan","Denyut","Dorong pelan","Kamera"],"Cahaya":["Diamond","Cahaya bocor","Kilau","Kilat","Cahaya hangat","Pendar"],"Warna":["Play Day","Fade","Belah warna","Kabut"],"Bingkai":["Bingkai film"]},
  "Transisi":{"Gerak":["Wipe","Whip","Zoom punch","Geser"],"Pudar":["Cross Dissolve","Dip hitam","Larut kabur","Lewat putih"],"Cahaya":["Flash","Cahaya hangat"]}
 }
 const TC=[{c:'#ffffff',n:'Putih'},{c:'#ffd43b',n:'Kuning'},{c:'#ff6b6b',n:'Merah'},{c:'#5ec8ff',n:'Biru'},{c:'#69db7c',n:'Hijau'},{c:'#111111',n:'Hitam'}];
@@ -500,7 +501,7 @@ function fillCrop(){const c=cur();if(!c)return;const k=c.crop||{},v=x=>Math.roun
 cropM.addEventListener('input',e=>{const c=cur(),k=e.target.dataset.k;if(!c||!k)return;slStart();const v=+e.target.value;e.target.nextElementSibling.textContent=v+'%';c.crop={...(c.crop||{}),[k]:v/100};if(!v)delete c.crop[k];if(!Object.keys(c.crop).length)delete c.crop;render()});
 cropM.addEventListener('click',e=>{if(!e.target.closest('[data-reset]'))return;const c=cur();if(!c)return;save();delete c.crop;fillCrop();render()});
 const BL=[['','Normal'],['screen','Screen'],['multiply','Multiply'],['overlay','Overlay'],['lighten','Lighten'],['darken','Darken'],['soft-light','Soft light'],['difference','Difference']],BLK=BL.map(b=>b[0]).filter(Boolean);
-const MK={circle:'Lingkaran',rrect:'Kotak membulat',linear:'Linear',mirror:'Cermin',star:'Bintang',heart:'Hati'},KEYC=[['#00b140','Hijau'],['#0047bb','Biru']];
+const MK={circle:'Lingkaran',rrect:'Kotak membulat',linear:'Linear',mirror:'Cermin',star:'Bintang',heart:'Hati',sobek:'Kertas sobek'},KEYC=[['#00b140','Hijau'],['#0047bb','Biru']];
 const blM=$('blM'),maskM=$('maskM'),keyM=$('keyM');
 function fillBl(){const c=cur();if(!c)return;blM.innerHTML='<h4>Mode campur</h4>'+BL.map(([k,n])=>`<button role="menuitemradio" aria-checked="${(c.bl||'')===k}" data-b="${k}">${n}</button>`).join('')}
 blM.addEventListener('click',e=>{const b=e.target.closest('[data-b]'),c=cur();if(!b||!c)return;const k=b.dataset.b;if((c.bl||'')===k)return;save();if(k)c.bl=k;else delete c.bl;fillBl();render()});
@@ -954,6 +955,14 @@ function composeFx(ctx,cv,off,W,H,fx,clock){
   if(f.n==='Kabut'){const amt=fxTune(f,'amt',25)/100;ctx.save();ctx.globalCompositeOperation='screen';ctx.fillStyle=`rgba(255,244,230,${(.08*amt).toFixed(3)})`;ctx.fillRect(0,0,W,H);ctx.restore()}
   if(f.n==='Cahaya hangat'){const amt=fxTune(f,'amt',40)/100,R=Math.max(W,H),g=ctx.createRadialGradient(W*.08,H*.18,0,W*.08,H*.18,R*.72);g.addColorStop(0,`rgba(255,196,140,${(.32*amt).toFixed(3)})`);g.addColorStop(1,'rgba(255,170,110,0)');ctx.save();ctx.globalCompositeOperation='screen';ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.restore()}
  }
+ // Pendar: soft bloom on the bright parts only. The threshold is mapped to black
+ // (brightness, then contrast 2, then brightness back up), so only what is brighter
+ // remains; it is spread at two widths and screened back, so lamps and white paper
+ // glow while midtones, skin and thin letters stay as they are.
+ for(const f of fx)if(f.n==='Pendar'){const amt=fxTune(f,'amt',35)/100,th=clamp(fxTune(f,'th',62)/100,.3,.9),R=Math.min(W,H),k0=.25/th,top=1/(.5/th-.5);
+  const k=clamp(Math.min(f.p*8,(1-f.p)*8),0,1);if(amt>0&&k>0){ctx.save();ctx.globalCompositeOperation='screen';
+  for(const [w,a] of [[.012,.55],[.04,.45]]){ctx.globalAlpha=amt*a*k;ctx.filter=`brightness(${k0.toFixed(3)}) contrast(2) brightness(${top.toFixed(3)}) blur(${Math.max(1,R*w).toFixed(1)}px)`;ctx.drawImage(cv,0,0)}
+  ctx.restore()}}
  for(const f of fx)if(f.n==='Bingkai film'){const bar=Math.round(H*fxTune(f,'amt',12)/100);ctx.fillStyle='#000';ctx.fillRect(0,0,W,bar);ctx.fillRect(0,H-bar,W,bar)}
 }
 function belahWarna(ctx,cv,W,H,shift){
