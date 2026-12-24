@@ -25,7 +25,9 @@ async function runStudio(j){
  if(j.revision!==revision||baseline!==project()||loading||rec||conflict||drag||tdrag||speechJob||stabJob)throw Error('Editor berubah atau sedang digunakan')
  if(a==='review_frames'||a==='frame'&&!j.src){
   if(playing)setPlay(false)
-  await personReady(personAround(a==='frame'?[j.time]:j.schedule.samples.map(s=>s.time)),()=>j.revision!==revision||rec)
+  const times=a==='frame'?[j.time]:j.schedule.samples.map(s=>s.time)
+  await fontsFor(S.clips,times)
+  await personReady(personAround(times),()=>j.revision!==revision||rec)
   if(j.revision!==revision||baseline!==project()||loading||rec||drag||tdrag)throw Error('Editor berubah atau sedang digunakan')
  }
  if(a==='review_frames')return reviewFrames(j)

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import app from '../worker/index.js'
 import {memoryBucket} from './bucket.mjs'
 import {toolCaller} from './orchestra.mjs'
+import {readFileSync} from 'node:fs'
 
 const talk=(id,extra={})=>({type:'media',id,name:'bicara',src:'m1',start:0,dur:20,in:0,track:0,vol:1,...extra})
 const project=(extra={})=>({ar:'16:9',markers:[],tracks:[{k:'video',m:false}],clips:[talk('c1')],
@@ -190,10 +191,11 @@ test('the AI is told composing exists and what its parts can do',async()=>{
 
 test('settings that a text or effect cannot show are refused instead of ignored',async()=>{
  const s=await studio()
- for(const settings of [{rot:10},{mask:'circle'},{adj:{br:.2}},{vol:.5},{crop:{l:.1}}]){
+ for(const settings of [{mask:'circle'},{adj:{br:.2}},{vol:.5},{crop:{l:.1}}]){
   await assert.rejects(s.compose([{text:'halo',time:1,end:3,settings}]),/Lapisan 1: \S/)
   await assert.rejects(s.compose([{effect:'Kabut',time:1,end:3,settings}]),/Lapisan 1: \S/)
  }
+ await assert.rejects(s.compose([{effect:'Kabut',time:1,end:3,settings:{rot:10}}]),/rot/)
  await s.compose([{text:'halo',time:1,end:3,settings:{op:.5,x:.3}}])
 })
 
@@ -240,4 +242,77 @@ test('a copy may end where the clip visibly ends',async()=>{
  const s=await studio(project({clips:[talk('c1',{dur:12.666667})]}))
  const c=await s.made(await s.compose([{ref:'x',copy:'c1',time:10,end:12.67}]),'x')
  near(c.start+c.dur,12.666667)
+})
+
+test('tidying the lanes keeps text where it was placed among the layers',()=>{
+ const html=readFileSync('updated.html','utf8'),from=html.indexOf('function organize(){'),S={
+  tracks:[{k:'video',m:false},{k:'text',m:true},{k:'video',m:false},{k:'audio',m:false},{k:'text',m:false},{k:'fx',m:false}],
+  clips:[{id:'c1',type:'media',src:'v',track:0,start:0,dur:5},{id:'c2',type:'text',layered:true,name:'di belakang',track:1,start:0,dur:5},{id:'c3',type:'media',src:'v',track:2,start:0,dur:5},
+   {id:'c4',type:'media',src:'a',track:3,start:0,dur:5},{id:'c5',type:'text',name:'subtitle',track:4,start:0,dur:5},{id:'c6',type:'fx',name:'Kilat',track:5,start:0,dur:1}]}
+ const tidy=new Function('S','TR','clamp','kindOf','KORD',html.slice(from,html.indexOf('/* transitions sit on the cut',from))+';return organize')(S,[],Math.min,c=>c.type==='media'?(c.src==='a'?'audio':'video'):c.type,['text','fx','video','audio'])
+ tidy()
+ const lane=id=>S.clips.find(c=>c.id===id).track
+ assert.deepEqual(['c5','c6','c1','c2','c3','c4'].map(lane),[0,1,2,3,4,5])
+ assert.deepEqual(S.tracks.map(t=>t.k),['text','fx','video','text','video','audio'])
+ assert.equal(S.tracks[3].m,true)
+ // Doing it again changes nothing.
+ const before=JSON.stringify(S);tidy();assert.equal(JSON.stringify(S),before)
+})
+
+test('text turns and fades with keyframes, like any other layer',async()=>{
+ const s=await studio(),r=await s.compose([{ref:'kata',text:'Jatuh',time:2,end:4,settings:{rot:-8},keyframes:[{property:'op',time:2,value:0},{property:'op',time:3,value:1}]}])
+ const c=await s.made(r,'kata')
+ assert.equal(c.rot,-8);assert.equal(c.keys.op.length,2)
+ await s.steps([{op:'set',id:c.id,settings:{rot:null}},{op:'set',id:c.id,settings:{keyframe:{action:'upsert',property:'rot',time:3.5,value:90}}}])
+ assert.equal((await s.clips()).find(x=>x.id===c.id).keys.rot[0][1],90)
+ await assert.rejects(s.compose([{text:'A',time:1,end:2,settings:{mask:'circle'}}]),/mask.*video, gambar, atau grafik/)
+ await assert.rejects(s.steps([{op:'set',id:c.id,settings:{keyframe:{action:'upsert',property:'op',time:9,value:1}}}]),/9.*Jatuh.*2.*4/)
+})
+
+test('a keyframe on the very edge of a clip is not refused for a rounding error',async()=>{
+ const s=await studio(project({clips:[talk('c1',{start:21.050000000000004,dur:4})]}))
+ await s.steps([{op:'set',id:'c1',settings:{keyframe:{action:'upsert',property:'zm',time:21.05,value:1.2}}}])
+ assert.equal((await s.clips())[0].keys.zm[0][0],0)
+})
+
+test('the built-in music is a layer like any other',async()=>{
+ const s=await studio(),src='score:studio-lights-v1'
+ const r=await s.compose([{ref:'a',src,time:0,end:6,settings:{vol:.2}},{ref:'b',src,time:6,end:10}])
+ const a=await s.made(r,'a'),b=await s.made(r,'b'),p=(await s.read()).project
+ assert.equal(a.src,b.src);assert.equal(p.media[a.src].key,'studio-lights-v1');assert.equal(p.media[a.src].kind,'aud');assert.equal(a.vol,.2)
+ assert.equal(p.tracks[a.track].k,'audio')
+ // Again later, still the same source.
+ const r2=await s.compose([{ref:'d',src,time:12,end:14}]);assert.equal((await s.made(r2,'d')).src,a.src)
+})
+
+test('graphics can be solid, in any colour, and placed on the whole frame',async()=>{
+ const s=await studio(),g=layers=>({v:1,concept:'kartu',place:'free',layers})
+ const card={id:'l1',shape:'box',at:[.2,-.3],w:.5,h:.25,radius:.3,color:'#ff9900',shadow:.5,turn:-6}
+ const r=await s.compose([{ref:'k',graphic:g([card,{id:'l2',shape:'ring',size:.2,fill:true,color:'#123456'},{id:'l3',shape:'path',points:[[0,0],[1,0],[0,1]],fill:true},{id:'l4',shape:'arc',angle:-90,span:120,fill:true}]),time:1,end:3}])
+ assert.deepEqual((await s.made(r,'k')).g.layers[0],card)
+ for(const [bad,why] of [[{...card,color:'red'},/color/],[{...card,w:9},/w harus/],[{...card,radius:3},/radius harus/],[{id:'l1',shape:'line',to:[1,1],fill:true},/fill/],[{id:'l1',shape:'dot',w:1},/box/]])
+  await assert.rejects(s.compose([{graphic:g([bad]),time:1,end:3}]),why)
+ const {controls}=await s.read()
+ assert.ok(controls.graphic.shapes.includes('box')&&controls.graphic.places.includes('free'));assert.match(controls.graphic.usage,/color/)
+})
+
+test('the shadow behind letters can be set or left out',async()=>{
+ const s=await studio(),r=await s.compose([{ref:'t',text:'Bersih',time:1,end:3,settings:{shadow:0}}])
+ assert.equal((await s.made(r,'t')).shadow,0)
+ await assert.rejects(s.compose([{text:'a',time:1,end:3,settings:{shadow:4}}]),/shadow harus 0–1/)
+ await assert.rejects(s.compose([{src:'m3',time:1,end:3,settings:{shadow:0}}]),/shadow hanya untuk klip teks/)
+ assert.ok((await s.read()).controls.abilities.properties.shadow)
+})
+
+test('a preview for the AI waits for the typefaces it shows',async()=>{
+ const code=readFileSync('fonts.js','utf8'),from=code.indexOf('function fontsFor(')
+ assert.ok(from>=0,'fontsFor')
+ const asked=[],fontsFor=new Function('motionFonts','faceReady','textFont',code.slice(from,code.indexOf('\n}',from)+2)+';return fontsFor')(()=>['x','y'],async(f,c)=>{asked.push(f+(c.bold?'*':''))},k=>k)
+ await fontsFor([{type:'text',ff:'anton',bold:true,start:0,dur:2},{type:'text',motion:'M',start:0,dur:2},{type:'text',ff:'jauh',start:5,dur:1},{type:'media',start:0,dur:9}],[1])
+ assert.deepEqual(asked,['anton*','x','y'])
+ // A font that never arrives must not hold the preview for ever.
+ const slow=new Function('motionFonts','faceReady','textFont',code.slice(from,code.indexOf('\n}',from)+2)+';return fontsFor')(()=>[],()=>new Promise(()=>{}),k=>k)
+ await slow([{type:'text',start:0,dur:2}],[1],20)
+ const bridge=readFileSync('bridge.js','utf8')
+ assert.ok(bridge.indexOf('await fontsFor(')>0&&bridge.indexOf('await fontsFor(')<bridge.indexOf("if(a==='review_frames')return"))
 })

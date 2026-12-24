@@ -102,7 +102,7 @@ function validateKeys(c,range){
  check(c.keys&&typeof c.keys==='object'&&!Array.isArray(c.keys)&&(['media','text','gen'].includes(c.type)||isCamera(c)))
  for(const [k,a] of Object.entries(c.keys)){
   check(Object.hasOwn(keySpecs,k)&&Array.isArray(a)&&a.length>0&&a.length<=10000)
-  if(c.type==='text')check(['sz','x','y','rx','ry','z'].includes(k))
+  if(c.type==='text')check(['sz','x','y','rot','op','rx','ry','z'].includes(k),k+' tidak bisa memakai keyframe pada teks')
   else if(isCamera(c))check(cameraKeys.includes(k),'Kamera hanya bisa menggerakkan '+cameraKeys.join(', '))
   else check(k!=='sz')
   let last=-Infinity

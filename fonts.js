@@ -93,6 +93,12 @@ function faceReady(face,style){
  const weight=style?textWeight(style,face):face.w
  return ensureFace(face).then(()=>styleFace(face,style)).then(()=>document.fonts?document.fonts.load(italic+weight+' 40px '+face.f):null).catch(()=>null)
 }
+// The typefaces on screen at these moments, for a picture that is taken once.
+function fontsFor(clips,times,limit=8000){
+ const shown=clips.filter(c=>c.type==='text'&&times.some(t=>t>=c.start&&t<c.start+c.dur))
+ const faces=shown.flatMap(c=>(c.motion?motionFonts(c):[c.ff||'biasa']).map(k=>faceReady(textFont(k),c)))
+ return Promise.race([Promise.all(faces),new Promise(done=>setTimeout(done,limit))])
+}
 function textInk(g,text,x,y,align,fs,baseline){
  const metrics=g.measureText(text),width=metrics.width
  let left=x

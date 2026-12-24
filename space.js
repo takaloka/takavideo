@@ -70,12 +70,21 @@ function drawPlaced(c,m,b,t){
  finally{W=w0;H=h0;spaceRoom=was}
 }
 const spaceText=document.createElement('canvas'),spaceTextCtx=spaceText.getContext('2d')
+// Text turns around its own middle.
+function turnText(g,c,t){
+ const rot=keyValue(c,'rot',(t-c.start)/c.dur)
+ if(!rot){paintText(c,t,g);return}
+ const b=tbox(c),x=(b.l+b.r)/2,y=(b.t+b.b)/2
+ g.save();g.translate(x,y);g.rotate(rot*Math.PI/180);g.translate(-x,-y)
+ paintText(c,t,g);g.restore()
+}
 function paintTextPlaced(c,t){
  const space=spaceOf(c,t)
- if(!space){paintText(c,t);return}
+ if(c.keys?.op)c={...c,op:keyValue(c,'op',(t-c.start)/c.dur)}
+ if(!space){turnText(oc,c,t);return}
  if(spaceText.width!==W||spaceText.height!==H){spaceText.width=W;spaceText.height=H}
  spaceTextCtx.clearRect(0,0,W,H)
- paintText(c,t,spaceTextCtx)
+ turnText(spaceTextCtx,c,t)
  const b=tbox(c)
  oc.drawImage(spaceView(spaceText,space,(b.l+b.r)/2-W/2,(b.t+b.b)/2-H/2,W,H),0,0)
 }

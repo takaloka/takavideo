@@ -92,6 +92,11 @@ async function composeLayers(p,layers,seq,refs,getSamples){
      p.media[src]={kind:'aud',key,name:fx.name+(fx.cat==='Klasik'?'.m4a':'.wav'),dur:fx.dur,size:sfxSize(fx)}
     }
    }
+   if(src==='score:studio-lights-v1'){
+    const key=src.slice(6)
+    src=Object.keys(p.media).find(k=>p.media[k].key===key)
+    if(!src){src='m'+ ++seq;p.media[src]={kind:'aud',key,name:'Studio Lights.wav',dur:8,size:705644}}
+   }
    const m=validId(src)&&Object.hasOwn(p.media,src)&&p.media[src]
    requireEdit(m,'media '+src+' tidak ada. Pakai ID dari read_timeline.')
    kind=m.kind

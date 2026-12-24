@@ -889,6 +889,7 @@ function paintProperties(){
   })
   fontLine.lastElementChild.classList.add('sizePicker')
   textColor(textSplit('Warna',['col']),c.col||'#ffffff',k=>c.col=k)
+  range(textSplit('Bayangan',['shadow']),'Kekuatan',(c.shadow??1)*100,0,100,v=>{if(v>=100)delete c.shadow;else c.shadow=v/100})
   const latar=textSplit('Latar teks',['bg'])
   const bgHex=c.bg||''
   const bgBox=swatches(latar,TC,bgHex,k=>c.bg=k,'Latar teks')
@@ -903,12 +904,14 @@ function paintProperties(){
   bgCustom.setAttribute('aria-haspopup','dialog');bgCustom.setAttribute('aria-expanded','false');bgCustom.setAttribute('aria-controls','textColorMenu')
   paintCustomSwatch(bgCustom,bgHex||'#ffffff')
   if(!c.bg)bgCustom.setAttribute('aria-pressed','false')
-  const keys=['sz','x','y'],placeHead=textSplit('Transformasi',keys)
+  const keys=['sz','x','y','rot','op'],placeHead=textSplit('Transformasi',keys)
   keyButtons(placeHead,c,keys,'Transformasi',change)
   const place=elementAt(body,'div','fields textBlock')
   keyed(place,'Ukuran','sz','%',100,0,[.02,.3])
   keyed(place,'Posisi X','x','%',100,0,[0,1])
   keyed(place,'Posisi Y','y','%',100,0,[.03,1])
+  keyed(place,'Rotasi','rot','°',1)
+  keyed(place,'Opasitas','op')
   spaceFields(flatGroup('Ruang 3D',['z','rx','ry']))
  }else if(tab==='Efek'){
   const spec=FX_TUNE[c.name]||[],p=flatGroup(c.name,c.tune?['tune']:[])

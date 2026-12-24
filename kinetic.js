@@ -128,7 +128,7 @@ function paintKinetic(g,c,b,elapsed,A={a:1,s:1,dx:0,dy:0,rot:0}){
  g.rotate(A.rot)
  g.scale(b.fit*zoom*A.s,b.fit*zoom*A.s)
  g.textAlign='center';g.textBaseline='middle';g.lineJoin='round'
- g.shadowColor='#000a';g.shadowBlur=b.fs*.09;g.shadowOffsetY=b.fs*.035
+ g.shadowColor='rgba(0,0,0,'+.667*(c.shadow??1)+')';g.shadowBlur=b.fs*.09;g.shadowOffsetY=b.fs*.035
  let y=-b.height/2
  for(const line of b.lines){
   const placed=c.align==='left'?-b.width/2:c.align==='right'?b.width/2-line.width:c.align==='center'?-line.width/2:-line.width/2+line.align*(b.width-line.width)/2

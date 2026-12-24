@@ -116,6 +116,7 @@ function validate(p){
  if(c.mask)check(['circle','rrect','linear','mirror','star','heart'].includes(c.mask))
  if(c.maskCol!=null)check((c.type==='media'||c.type==='gen')&&typeof c.maskCol==='string'&&/^#[0-9a-f]{6}$/i.test(c.maskCol))
  for(let k of ['mf','nr'])if(k in c)range(c[k],0,1,k)
+ if(c.shadow!=null){check(c.type==='text','shadow hanya untuk klip teks');range(c.shadow,0,1,'shadow')}
  if(c.layered!=null)check(c.type==='text'&&typeof c.layered==='boolean','layered hanya true atau false pada teks')
  if('pan' in c){check(c.type==='media'&&p.media[c.src]?.kind!=='img');range(c.pan,-1,1,'pan')}
  if(c.wheels!=null){

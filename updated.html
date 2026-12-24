@@ -308,12 +308,13 @@ function organize(){
   if(a){a.tr={n:f.name,d:+clamp(f.dur,.2,1).toFixed(2)};f._x=1}}
  S.clips=S.clips.filter(c=>!c._x);
  const old=S.tracks,groups=new Map();
- for(const c of S.clips){const k=kindOf(c),key=k+'|'+c.track;if(!groups.has(key))groups.set(key,{k,t:c.track,clips:[]});groups.get(key).clips.push(c)}
+ // Text placed among the layers keeps its depth; other text stays on top.
+ for(const c of S.clips){const k=kindOf(c),at=k==='text'&&c.layered?'video':k,key=k+at+'|'+c.track;if(!groups.has(key))groups.set(key,{k,at,t:c.track,clips:[]});groups.get(key).clips.push(c)}
  const lanes=[];
  for(const k of KORD){
-  for(const g of[...groups.values()].filter(g=>g.k===k).sort((a,b)=>a.t-b.t)){const sub=[];
+  for(const g of[...groups.values()].filter(g=>g.at===k).sort((a,b)=>a.t-b.t)){const sub=[];
    for(const c of g.clips.sort((a,b)=>a.start-b.start)){let l=sub.find(x=>x.end<=c.start+1e-3);if(!l){l={end:0,clips:[]};sub.push(l)}l.clips.push(c);l.end=c.start+c.dur}
-   for(const x of sub)lanes.push({k,m:!!old[g.t]?.m,s:!!old[g.t]?.s,clips:x.clips})}
+   for(const x of sub)lanes.push({k:g.k,m:!!old[g.t]?.m,s:!!old[g.t]?.s,clips:x.clips})}
   if(k==='video'&&!lanes.some(l=>l.k==='video'))lanes.push({k:'video',m:false,clips:[]});
  }
  S.tracks=lanes.map(l=>l.s?{k:l.k,m:l.m,s:true}:{k:l.k,m:l.m});lanes.forEach((l,i)=>l.clips.forEach(c=>c.track=i));
@@ -976,7 +977,7 @@ function paintText(c,t,oc=off.getContext('2d')){
  const y=b.y+(1-clamp(a,0,1))*16;
  oc.translate(b.x+A.dx,y+A.dy);oc.rotate(A.rot);oc.scale(A.s,A.s);
  paintTextPlate(oc,c,c.name,0,0,b.fs,b.align,'alphabetic');
- oc.shadowColor='#0008';oc.shadowBlur=18;oc.shadowOffsetY=2;oc.fillStyle=c.col||'#fff';
+ oc.shadowColor='rgba(0,0,0,'+.533*(c.shadow??1)+')';oc.shadowBlur=18;oc.shadowOffsetY=2;oc.fillStyle=c.col||'#fff';
  oc.fillText(c.name,0,0);paintTextMarks(oc,c,c.name,0,0,b.fs,b.align,'alphabetic');
  oc.restore();
 }
