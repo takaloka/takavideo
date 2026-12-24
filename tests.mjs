@@ -160,17 +160,23 @@ assert.ok(catalog.find(t=>t.name==='read_timeline').description.includes('SOP'))
 assert.ok(catalog.find(t=>t.name==='editorial_qc').annotations.readOnlyHint)
 assert.equal(catalog.find(t=>t.name==='record_review').annotations.readOnlyHint,false)
 const fresh=await invoke('read_timeline')
-assert.equal(fresh.standard.version,'2.0')
-assert.equal(fresh.qc.pending.length,10)
+assert.equal(fresh.standard.version,'2.1')
+assert.equal(fresh.qc.pending.length,11)
+assert.ok(fresh.standard.stages.soundDesign.includes('idea.sound'))
+// The sound library is visible to the AI with lengths and uses, not only as ids.
+assert.ok(fresh.sounds.sfx.length>=45&&new Set(fresh.sounds.sfx.map(x=>x.id)).size===fresh.sounds.sfx.length)
+assert.ok(fresh.sounds.sfx.every(x=>x.dur>0&&x.cat&&fresh.sounds.groups[x.cat]))
+assert.equal(fresh.sounds.music[0].src,'score:studio-lights-v1')
+assert.equal(fresh.sounds.music[0].bpm,120)
 const entry={stage:'meaning',state:'reviewed',note:'Membandingkan kalimat pembuka dan penutup.'}
 const log=await invoke('record_review',{revision:fresh.revision,checks:[entry]})
-assert.equal(log.qc.pending.length,9)
+assert.equal(log.qc.pending.length,10)
 assert.equal((await invoke('editorial_qc')).qc.review.meaning.note,entry.note)
 assert.deepEqual((await invoke('read_timeline')).project,fresh.project)
 assert.equal((await invoke('read_timeline',{},'other')).qc,null)
 assert.ok((await call('record_review',{revision:fresh.revision,checks:[{...entry,stage:'playback',state:'not_applicable'}]})).isError)
 const next=await invoke('edit_timeline',{revision:fresh.revision,ar:fresh.project.ar==='9:16'?'16:9':'9:16'})
-assert.equal(next.qc.pending.length,10)
+assert.equal(next.qc.pending.length,11)
 assert.deepEqual((await invoke('editorial_qc')).qc.review,{})
 assert.ok((await call('record_review',{revision:fresh.revision,checks:[entry]})).isError)
 const testClip={type:'media',id:'c11',src:'m1',name:'A',in:0,start:0,dur:1,track:0}
@@ -678,6 +684,39 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
  assert.ok((await tool({revision:cur.revision,clips:[base,{id:'c3',type:'media',name:'X',src:'m402',sfx:'tidak-ada',start:0,in:0,dur:.2,track:1}]})).isError)
  assert.ok((await tool({revision:cur.revision,clips:[base,{id:'c3',type:'media',name:'X',src:'m402',sfx:'pop',start:0,in:0,dur:2,track:1}]})).isError)
  assert.ok(catalog.find(t=>t.name==='edit_timeline').description.includes('sfx set to one of these ids (whoosh 0.7s'))
+ // The library on read_timeline knows what is already in the project.
+ const listed=(await invoke('read_timeline',{},user)).sounds.project.find(x=>x.src==='m401')
+ assert.deepEqual({from:listed.from,clips:listed.clips},{from:'sfx:whoosh',clips:1})
+ // An effect cannot outlast itself: compose trims end to the effect's length.
+ {
+  const s=await invoke('read_timeline',{},user)
+  const r=await invoke('edit_clips',{revision:s.revision,steps:[{op:'compose',layers:[{sfx:'pop',time:5,end:7}]}]},user)
+  const pop=r.project?.clips?.find(c=>c.start===5)||(await invoke('read_timeline',{},user)).project.clips.find(c=>c.start===5)
+  assert.ok(Math.abs(pop.dur-lib.SFX.find(x=>x.id==='pop').dur)<1e-6,'pop trimmed to its length')
+ }
+ // editorial_qc.creative.sound states where sound meets picture and speech.
+ {
+  const said='satu dua tiga empat lima enam tujuh delapan'.split(' ').map((w,i)=>[i,i+.8,w])
+  const q={ar:'9:16',tracks:[{k:'text',m:false},{k:'video',m:false},{k:'audio',m:false},{k:'audio',m:false}],media:{m1:{name:'bicara',key:'orig2',kind:'vid',dur:9,words:said}},markers:[],
+   clips:[{id:'c1',type:'media',src:'m1',name:'bicara',start:0,in:0,dur:8,track:1}]}
+  const who='sound-facts'
+  await req('/project',{project:q,revision:'0'},who)
+  const s=await invoke('read_timeline',{},who)
+  await invoke('edit_clips',{revision:s.revision,steps:[{op:'compose',layers:[
+   {text:'Judul',time:3.2,end:5,settings:{ain:'fade'}},
+   {sfx:'pop',time:1.2,settings:{vol:.9}},
+   {src:'score:studio-lights-v1',time:0,end:8,settings:{vol:.8}}]}]},who)
+  const qc=(await invoke('editorial_qc',{},who)).creative.sound
+  assert.equal(qc.effects,1);assert.equal(qc.music,1)
+  assert.deepEqual(qc.quietEntrances.map(x=>x.time),[3.2])
+  assert.equal(qc.loudOverWords[0].word,'dua')
+  assert.equal(qc.musicOverSpeech.length,1)
+  // A sound at the entrance answers it, and a quiet bed under speech is not flagged.
+  const t2=await invoke('read_timeline',{},who),music=t2.project.clips.find(c=>c.start===0&&c.track!==1)
+  await invoke('edit_clips',{revision:t2.revision,steps:[{op:'compose',layers:[{sfx:'klik',time:3.25}]},{op:'set',id:music.id,settings:{vol:.1}}]},who)
+  const qc2=(await invoke('editorial_qc',{},who)).creative.sound
+  assert.deepEqual(qc2.quietEntrances,[]);assert.deepEqual(qc2.musicOverSpeech,[])
+ }
  console.log('Sound effects: '+lib.SFX_ALL.length+' effects, deterministic WAV, sizes, classic files, AI placement and limits passed')
 }
 {
