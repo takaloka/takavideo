@@ -94,6 +94,7 @@ function soundGuide(p){
   groups:SFX_USE,
   music:[SCORE_INFO],
   project,
+  map:'edit_clips step {op:"sound_map",settings:{density:"kunci|utama|semua",level:"subtle|punchy"}} proposes one effect per moment already on the timeline; dryRun first, keep what serves the meaning.',
   place:'compose layer {sfx:id,time} (end optional, at most time+dur) or {src:"score:studio-lights-v1",time,end}; media audio in project by its src. Imported songs: inspect_source.music for beats and energy.',
   decide:'Untuk tiap bagian story_map putuskan musik, efek, atau hening yang disengaja, catat di idea.sound. Suara mengikuti momen yang perlu dirasakan (kemunculan, pergantian, hitungan, penutup, kontras), bukan setiap potongan. Jangan menimpa kata penting; efek dan musik di bawah ucapan.'
  }

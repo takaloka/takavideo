@@ -717,6 +717,32 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
   const qc2=(await invoke('editorial_qc',{},who)).creative.sound
   assert.deepEqual(qc2.quietEntrances,[]);assert.deepEqual(qc2.musicOverSpeech,[])
  }
+ // sound_map: one effect per moment on the timeline, named after its reason, never doubled.
+ {
+  const said='satu dua tiga empat lima enam tujuh delapan'.split(' ').map((w,i)=>[i,i+.8,w])
+  const q={ar:'9:16',tracks:[{k:'text',m:false},{k:'video',m:false},{k:'video',m:false}],
+   media:{m1:{name:'bicara',key:'orig3',kind:'vid',dur:9,words:said},m2:{name:'pantai',key:'orig4',kind:'vid',dur:9}},markers:[],
+   clips:[{id:'c1',type:'media',src:'m1',name:'bicara',start:0,in:0,dur:8,track:2},
+    {id:'c2',type:'media',src:'m2',name:'pantai',start:2,in:0,dur:2,track:1,vol:0},
+    {id:'c3',type:'text',name:'PENTING',start:5,dur:1.5,in:0,track:0,sz:.12},
+    {id:'c4',type:'text',name:'tujuh',start:6,dur:1,in:0,track:0,sz:.06}]}
+  const who='sound-map'
+  await req('/project',{project:q,revision:'0'},who)
+  const s=await invoke('read_timeline',{},who)
+  const dry=await invoke('edit_clips',{revision:s.revision,dryRun:true,steps:[{op:'sound_map',settings:{density:'utama',level:'subtle'}}]},who)
+  assert.deepEqual(dry.changes.layers.map(l=>[l.role,+l.start.toFixed(2)]),[['cut',2],['back',3.95],['text',5]])
+  assert.equal(dry.saved,false)
+  const key=await invoke('edit_clips',{revision:s.revision,dryRun:true,steps:[{op:'sound_map',settings:{density:'kunci'}}]},who)
+  assert.deepEqual(key.changes.layers.map(l=>l.role),['cut'])
+  const bad=await (await req('/mcp',{id:9,method:'tools/call',params:{name:'edit_clips',arguments:{revision:s.revision,dryRun:true,steps:[{op:'sound_map',settings:{density:'banyak'}}]}}},who)).json()
+  assert.ok(bad.result.isError)
+  await invoke('edit_clips',{revision:s.revision,steps:[{op:'sound_map',settings:{level:'punchy'}}]},who)
+  const after=await invoke('read_timeline',{},who),fx=after.project.clips.filter(c=>c.type==='media'&&after.project.media[c.src].key.startsWith('sfx-'))
+  assert.equal(fx.length,3)
+  assert.ok(fx.every(c=>c.name.includes(' · ')&&c.vol>0&&c.vol<=.6))
+  const again=await invoke('edit_clips',{revision:after.revision,dryRun:true,steps:[{op:'sound_map',settings:{}}]},who)
+  assert.equal(again.changes.layers,undefined)
+ }
  console.log('Sound effects: '+lib.SFX_ALL.length+' effects, deterministic WAV, sizes, classic files, AI placement and limits passed')
 }
 {
