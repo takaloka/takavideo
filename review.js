@@ -30,6 +30,13 @@ function reviewSchedule(p,page=0){
  const samples=ordered.slice(page*6,page*6+6).map(([time,reason])=>({time,reason}))
  return {page,samples,total:ordered.length,pages:Math.ceil(ordered.length/6),limits:'Sampled preview only. Check motion and audio separately. Dark or bright frames can be intentional.'}
 }
+// One stretch from start to end, to watch an idea unfold.
+function reviewSpan(p,{time,duration,page}){
+ requireEdit(page===undefined,'Pakai time dan duration, atau page')
+ requireEdit(Number.isFinite(time)&&Number.isFinite(duration)&&time>=0&&duration>=.1&&duration<=120&&time+duration<=timelineEnd(p)+.05,'Rentang di luar timeline')
+ const samples=Array.from({length:6},(_,i)=>({time:+(time+duration*(i+.5)/6).toFixed(6),reason:'span'}))
+ return {page:0,samples,total:6,pages:1,limits:'Six moments only. Check motion and audio separately.'}
+}
 function reviewRepairs(p){
  const out=[]
  for(const c of p.clips){

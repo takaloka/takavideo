@@ -9,10 +9,10 @@ const GSTYLES={
   motion:{enter:.45,stagger:.08}}
 }
 const G_LIMITS={layers:12,behave:3,textLayers:2,words:8,accent:3,points:16,count:24}
-const G_SHAPES=['dot','ring','arc','line','path','grid','text','number']
+const G_SHAPES=['dot','ring','arc','line','path','grid','text','number','box']
 const G_INKS=['ink','muted','accent','paper']
 const G_STROKES=['hair','base','bold','heavy']
-const G_PLACES=['full','over','side']
+const G_PLACES=['full','over','side','free']
 const G_EASES=['linear','in','out','smooth']
 // [min,max] per behaviour parameter.
 const G_BEHAVE={
@@ -39,9 +39,10 @@ function graphicWords(g){
 }
 const graphicReadSeconds=g=>.6+.3*graphicWords(g)
 function validateGraphic(g,check,dur){
- const num=(v,l,h)=>check(Number.isFinite(v)&&v>=l&&v<=h)
- const keys=(o,allowed)=>check(o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).every(k=>allowed.includes(k)))
- const point=p=>{check(Array.isArray(p)&&p.length===2);num(p[0],-1.5,1.5);num(p[1],-1.5,1.5)}
+ let at='grafik'
+ const num=(v,l,h,name='nilai')=>check(Number.isFinite(v)&&v>=l&&v<=h,at+': '+name+' harus '+l+'–'+h)
+ const keys=(o,allowed)=>check(o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).every(k=>allowed.includes(k)),at+': isian yang dikenal '+allowed.join(', '))
+ const point=p=>{check(Array.isArray(p)&&p.length===2,at+': titik harus [x,y]');num(p[0],-1.5,1.5,'x');num(p[1],-1.5,1.5,'y')}
  keys(g,['v','concept','place','style','accent','avoid','layers'])
  check(g.v===1&&typeof g.concept==='string'&&g.concept.trim().length>0&&g.concept.length<=200&&G_PLACES.includes(g.place))
  if(g.style!=null)check(Object.hasOwn(GSTYLES,g.style))
@@ -62,39 +63,44 @@ function validateGraphic(g,check,dur){
   if('t' in a)num(a.t,0,dur)
  }
  for(const l of g.layers){
-  keys(l,['id','shape','at','to','size','ink','stroke','text','points','count','angle','span','behave'])
-  check(typeof l.id==='string'&&/^l\d{1,3}$/.test(l.id)&&!ids.has(l.id)&&G_SHAPES.includes(l.shape));ids.add(l.id)
+  keys(l,['id','shape','at','to','size','ink','stroke','text','points','count','angle','span','behave','color','fill','w','h','radius','shadow','turn'])
+  check(typeof l.id==='string'&&/^l\d{1,3}$/.test(l.id)&&!ids.has(l.id),'id lapisan grafik harus l1, l2, … dan tidak berulang');at=l.id;check(G_SHAPES.includes(l.shape),at+': shape harus '+G_SHAPES.join(', '));ids.add(l.id)
   point(l.at??[0,0])
   if(l.to!=null){check(l.shape==='line');point(l.to)}
   // Text sizes are multiples of the style's base size, so display type can go larger.
-  if(l.size!=null)num(l.size,0,['text','number'].includes(l.shape)?6:2)
+  if(l.size!=null)num(l.size,0,['text','number'].includes(l.shape)?6:2,'size')
   if(l.ink!=null)check(G_INKS.includes(l.ink))
   if(l.stroke!=null)check(G_STROKES.includes(l.stroke))
+  if(l.color!=null)check(typeof l.color==='string'&&/^#[0-9a-f]{6}$/i.test(l.color),at+': color harus #rrggbb')
+  if(l.fill!=null)check(typeof l.fill==='boolean'&&['box','ring','arc','path'].includes(l.shape),at+': fill true atau false hanya untuk box, ring, arc, path')
+  for(const k of ['w','h','radius'])if(l[k]!=null){check(l.shape==='box',at+': '+k+' hanya untuk box');num(l[k],k==='radius'?0:.005,k==='radius'?1:3,k)}
+  if(l.shadow!=null)num(l.shadow,0,1,'shadow')
+  if(l.turn!=null)num(l.turn,-360,360,'turn')
   if(l.text!=null)check(['text','number'].includes(l.shape)&&typeof l.text==='string'&&l.text.length<=40)
   if(['text','number'].includes(l.shape))check(typeof l.text==='string'&&l.text.trim().length>0)
   if(l.shape==='number')check(Number.isFinite(+l.text))
   // A dot can follow points with a trail behaviour.
-  if(l.points!=null){check(['path','dot'].includes(l.shape)&&Array.isArray(l.points)&&l.points.length>=2&&l.points.length<=G_LIMITS.points);l.points.forEach(point)}
-  if(l.shape==='path')check(Array.isArray(l.points))
+  if(l.points!=null){check(['path','dot'].includes(l.shape)&&Array.isArray(l.points)&&l.points.length>=2&&l.points.length<=G_LIMITS.points,at+': 2–'+G_LIMITS.points+' points untuk path atau dot');l.points.forEach(point)}
+  if(l.shape==='path')check(Array.isArray(l.points),at+': path butuh points')
   if((l.behave||[]).some(b=>b?.kind==='trail'))check(l.shape==='dot'&&Array.isArray(l.points))
   if(l.count!=null)check(['ring','grid'].includes(l.shape)&&Number.isInteger(l.count)&&l.count>=1&&l.count<=G_LIMITS.count)
   if(l.angle!=null)num(l.angle,-360,360)
   if(l.span!=null)num(l.span,0,360)
   check(l.behave==null||Array.isArray(l.behave)&&l.behave.length<=G_LIMITS.behave)
   for(const b of l.behave||[]){
-   check(b&&Object.hasOwn(G_BEHAVE,b.kind))
+   check(b&&Object.hasOwn(G_BEHAVE,b.kind),at+': behave.kind harus '+Object.keys(G_BEHAVE).join(', '))
    const spec=G_BEHAVE[b.kind]
    keys(b,['kind','from','to','ease',...Object.keys(spec)])
    anchor(b.from)
    if(b.to!=null){anchor(b.to);check(anchorTime(b.to,dur)>=anchorTime(b.from,dur))}
    if(b.ease!=null)check(G_EASES.includes(b.ease))
-   for(const [k,[lo,hi]] of Object.entries(spec))if(k in b)num(b[k],lo,hi)
+   for(const [k,[lo,hi]] of Object.entries(spec))if(k in b)num(b[k],lo,hi,k)
   }
  }
- check(g.layers.filter(l=>l.shape==='text').length<=G_LIMITS.textLayers)
- check(graphicWords(g)<=G_LIMITS.words)
- check(g.layers.filter(l=>l.ink==='accent').length<=G_LIMITS.accent)
- check(dur>=graphicReadSeconds(g)-1e-9)
+ check(g.layers.filter(l=>l.shape==='text').length<=G_LIMITS.textLayers,'maksimal '+G_LIMITS.textLayers+' lapisan teks per grafik')
+ check(graphicWords(g)<=G_LIMITS.words,'maksimal '+G_LIMITS.words+' kata per grafik')
+ check(g.layers.filter(l=>l.ink==='accent').length<=G_LIMITS.accent,'maksimal '+G_LIMITS.accent+' lapisan bertinta accent per grafik')
+ check(dur>=graphicReadSeconds(g)-1e-9,'grafik ini butuh minimal '+ +graphicReadSeconds(g).toFixed(1)+' detik agar terbaca')
 }
 function anchorTime(a,dur){
  if(!a)return 0
@@ -107,10 +113,20 @@ function safeArea(ar,W,H){
  const s=G_SAFE[ar]||G_SAFE['16:9']
  return {x:W*s.x[0],y:H*s.y[0],w:W*(s.x[1]-s.x[0]),h:H*(s.y[1]-s.y[0]),caption:{y:H*s.caption[0],h:H*(s.caption[1]-s.caption[0])}}
 }
+// Boxes in pixels that a phone app's own buttons and captions would cover.
+function outsideSafe(boxes,ar,W,H){
+ const s=G_SAFE[ar]||G_SAFE['16:9'],out=[]
+ for(const b of boxes){
+  const over=[['atas',s.y[0]-b.t/H],['bawah',b.b/H-s.caption[1]],['kiri',s.x[0]-b.l/W],['kanan',b.r/W-s.x[1]]].filter(([,v])=>v>=.015)
+  if(over.length)out.push('"'+b.name.replace(/\s+/g,' ').slice(0,30)+'" '+over.map(([k,v])=>k+' '+Math.round(v*100)+'%').join(', '))
+ }
+ return out
+}
 // The box a graphic is laid out in, in pixels, with warnings for the editor.
 function graphicLayout(g,ar,W,H){
  const area=safeArea(ar,W,H),warnings=[]
  let box={x:area.x,y:area.y,w:area.w,h:area.h}
+ if(g.place==='free')return {box:{x:0,y:0,w:W,h:H},area,warnings}
  const avoid=g.avoid&&{x:g.avoid[0]*W,y:g.avoid[1]*H,w:g.avoid[2]*W,h:g.avoid[3]*H}
  if(g.place==='side'){
   const right=!avoid||avoid.x+avoid.w/2<W/2
@@ -173,14 +189,22 @@ function paintGraphic(ctx,c,lt,W,H,ar){
  ctx.lineCap='round';ctx.lineJoin='round'
  for(const l of g.layers){
   const s=layerState(l,lt,dur,st)
-  if(s.a<=0.001)continue
-  const col=inks[l.ink||'ink'],lw=S*st.stroke[l.stroke||'hair'],[x,y]=P(l.at||[0,0],s),r=(l.size??.3)*u
+  // Round line ends would leave a dot where nothing is drawn yet.
+  if(s.a<=0.001||s.draw<=0&&['ring','arc','line','path'].includes(l.shape))continue
+  const col=l.color||inks[l.ink||'ink'],lw=S*st.stroke[l.stroke||'hair'],[x,y]=P(l.at||[0,0],s),r=(l.size??.3)*u
   ctx.save()
   ctx.globalAlpha*=gClamp(s.a,0,1)
   ctx.strokeStyle=ctx.fillStyle=col;ctx.lineWidth=lw
-  ctx.translate(x,y);ctx.scale(s.k,s.k);ctx.translate(-x,-y)
+  ctx.translate(x,y);if(l.turn)ctx.rotate(l.turn*Math.PI/180);ctx.scale(s.k,s.k);ctx.translate(-x,-y)
+  if(l.shadow){ctx.shadowColor='rgba(0,0,0,'+.5*l.shadow+')';ctx.shadowBlur=S*.05*l.shadow;ctx.shadowOffsetY=S*.014*l.shadow}
   const reveal=len=>{if(s.draw<1)ctx.setLineDash([len*s.draw,len+1])}
-  if(l.shape==='dot'){
+  if(l.shape==='box'){
+   // Without w and h, size gives a square. Drawn part way, it grows from its left or lower edge.
+   const side=2*(l.size??.3)*u,w=l.w!=null?l.w*box.w:l.h!=null?l.h*box.h:side,h=l.h!=null?l.h*box.h:l.w!=null?w:side
+   const wide=w>=h,bw=wide&&l.fill!==false?w*s.draw:w,bh=!wide&&l.fill!==false?h*s.draw:h
+   ctx.beginPath();ctx.roundRect(x-w/2,y+h/2-bh,bw,bh,(l.radius??0)*Math.min(bw,bh)/2)
+   if(l.fill===false){reveal(2*(w+h));ctx.stroke()}else ctx.fill()
+  }else if(l.shape==='dot'){
    const rr=(l.size??.04)*u
    if(s.trail&&l.points){
     const pts=l.points.map(p=>P(p,{dx:0,dy:0}))
@@ -193,7 +217,7 @@ function paintGraphic(ctx,c,lt,W,H,ar){
    }else{ctx.beginPath();ctx.arc(x,y,rr,0,2*Math.PI);ctx.fill()}
   }else if(l.shape==='ring'){
    const n=l.count||1
-   for(let i=0;i<n;i++){const rad=r*(i+1)/n;reveal(2*Math.PI*rad);ctx.beginPath();ctx.arc(x,y,rad,-Math.PI/2,1.5*Math.PI);ctx.stroke()}
+   for(let i=0;i<n;i++){const rad=r*(i+1)/n;reveal(2*Math.PI*rad);ctx.beginPath();ctx.arc(x,y,rad,-Math.PI/2,1.5*Math.PI);l.fill?ctx.fill():ctx.stroke()}
   }else if(l.shape==='arc'){
    const a0=(l.angle??-90)*Math.PI/180,span=(l.span??90)*Math.PI/180
    if(s.sweep){
@@ -206,6 +230,7 @@ function paintGraphic(ctx,c,lt,W,H,ar){
      }
      ctx.globalAlpha=gClamp(s.a,0,1);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+Math.cos(head)*r,y+Math.sin(head)*r);ctx.stroke()
     }
+   }else if(l.fill){ctx.beginPath();ctx.moveTo(x,y);ctx.arc(x,y,r,a0,a0+span*s.draw);ctx.closePath();ctx.fill()
    }else{reveal(r*span);ctx.beginPath();ctx.arc(x,y,r,a0,a0+span);ctx.stroke()}
   }else if(l.shape==='line'){
    // A line swings around its first point like a pendulum; size draws the bob.
@@ -217,7 +242,8 @@ function paintGraphic(ctx,c,lt,W,H,ar){
   }else if(l.shape==='path'){
    const pts=l.points.map(p=>P(p,s));let len=0
    for(let i=1;i<pts.length;i++)len+=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1])
-   reveal(len);ctx.beginPath();ctx.moveTo(...pts[0]);for(const p of pts.slice(1))ctx.lineTo(...p);ctx.stroke()
+   reveal(len);ctx.beginPath();ctx.moveTo(...pts[0]);for(const p of pts.slice(1))ctx.lineTo(...p)
+   if(l.fill){ctx.globalAlpha*=s.draw;ctx.closePath();ctx.fill()}else ctx.stroke()
   }else if(l.shape==='grid'){
    const n=l.count||8;ctx.lineWidth=S*st.stroke.hair
    for(let i=0;i<=n;i++){

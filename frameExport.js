@@ -2,7 +2,7 @@
 async function exportVideo(){
  if(finishPending||rec||writingFile)return
  finishPending=true
- try{return await runExport()}
+ try{return await personForExport()&&await runExport()}
  finally{finishPending=false}
 }
 async function exportVideoConfig(w,h,fps){

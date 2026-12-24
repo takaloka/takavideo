@@ -5,7 +5,9 @@ Run from anywhere after `python3 compile.py`:
     python3 artifact/build.py REPO OUT
 Writes OUT/index.html (editor.html with the artifact bridge) and four workers and the proxy module beside it.
 See artifact/README.md for publishing."""
-import shutil,pathlib,sys
+import os,shutil,pathlib,sys
+sys.path.insert(0,str(pathlib.Path(__file__).resolve().parent))
+from person_files import person_files
 here=pathlib.Path(__file__).resolve().parent
 repo=pathlib.Path(sys.argv[1]) if len(sys.argv)>1 else here.parent
 out=pathlib.Path(sys.argv[2]) if len(sys.argv)>2 else here/'dist'
@@ -21,7 +23,7 @@ def rep(a,b,n=1):
     assert s.count(a)==n,(s.count(a),a[:70]);s=s.replace(a,b)
 i=s.index('<script>');s=s[:i]+'<script>'+bridge+'</script>\n'+s[i:]
 # workers are files of the artifact, next to the page
-for a in ['noise-worklet.js','noise-worker.js','recognition.js','proxy-worker.js']:
+for a in ['noise-worklet.js','noise-worker.js','recognition.js','proxy-worker.js','person-worker.js']:
     s=s.replace("'/"+a+"'","'"+a+"'").replace('"/'+a+'"','"'+a+'"')
 rep("import('/mediabunny.mjs')","import('./mediabunny.mjs')")
 # an artifact cannot start downloads itself: hand files to the viewer through Claude's downloads
@@ -36,4 +38,10 @@ s=s.replace(hook,"start()\nwindow.__studio={addFiles,get mInfo(){return mInfo}}\
 (out/'index.html').write_text(s)
 for f in ['noise-worker.js','noise-worklet.js','recognition.js','proxy-worker.js']:shutil.copy(repo/f,out/f)
 shutil.copy(repo/'vendor'/'mediabunny.mjs',out/'mediabunny.mjs')
+# An artifact may not fetch the model from elsewhere, so it travels with the page.
+w=(repo/'personMath.js').read_text()+(repo/'person-worker.js').read_text()
+# PERSON_MODEL=0 leaves the 26 MB out, for tests that do not cut anyone out.
+for f,(url,path) in (person_files() if os.environ.get('PERSON_MODEL')!='0' else {}).items():
+    assert w.count("'"+url+"'")==1,url;w=w.replace(url,'./'+f);shutil.copy(path,out/f)
+(out/'person-worker.js').write_text(w)
 print('built',out/'index.html',len(s))

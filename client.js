@@ -67,7 +67,7 @@ async function fileDB(key,file){
 async function dropFile(key){
  const db=await cache
  if(!db)return
- return new Promise(ok=>{const tx=db.transaction('files','readwrite');tx.objectStore('files').delete(key);tx.oncomplete=tx.onabort=tx.onerror=()=>ok()})
+ return new Promise(ok=>{const tx=db.transaction('files','readwrite');for(const k of [key,'orang-v1:'+key])tx.objectStore('files').delete(k);tx.oncomplete=tx.onabort=tx.onerror=()=>ok()})
 }
 // Files this browser failed to keep. They play until the tab closes, then need
 // reconnecting, so the status says so for as long as that is true.
@@ -229,7 +229,7 @@ async function indexSource(id,f,kind,dur,key,allowCache){
 }
 function upload(id,f,kind,dur,old=false){
  let key=old?mInfo[id].key:crypto.randomUUID()
- mInfo[id]={...(old?mInfo[id]:{}),kind,dur,name:f.name,key,size:f.size};localFiles[key]=f
+ mInfo[id]={...(old?mInfo[id]:{}),kind,dur,name:old&&mInfo[id].name||f.name,key,size:f.size};localFiles[key]=f
  storeFile(key,f)
  navigator.storage?.persist?.().catch(()=>{})
  pending++;queue=queue.then(async()=>{
@@ -339,7 +339,7 @@ async function addFiles(files,ov=false){
 // holds (or drop one that starts past its end) and report which ones changed.
 // Settings that only make sense for another kind of source. validate() refuses
 // them, so a clip whose source changes kind has to let go of them.
-const foreign={img:['rev','pan','stab','curve'],aud:['flip','wheels','stab'],vid:[]}
+const foreign={img:['rev','pan','stab','curve'],aud:['flip','wheels','stab','person'],vid:[]}
 function fitKind(c,kind){
  let changed=false
  for(const k of foreign[kind]||[])if(c[k]!=null){delete c[k];changed=true}
@@ -390,6 +390,12 @@ async function receive(p,initial){
 }
 const busy=()=>beatBusy||pickC||playing||playPending||drag||tdrag||rec||scrub||loading||document.activeElement?.closest('input,select,textarea,[contenteditable]:not([contenteditable="false"])')||document.querySelector('dialog[open]')
 let poll=0,onlyHere=false
+// What the user made, without the facts each tab measures from the file itself.
+function madeByHand(text){
+ const p=JSON.parse(text)
+ for(const m of Object.values(p.media||{})){delete m.dur;delete m.size}
+ return JSON.stringify(p)
+}
 async function sync(){
  if(!navigator.onLine||updating||conflict||loading||rec||drag||tdrag||Date.now()<retryAt)return
  updating=true
@@ -412,7 +418,12 @@ async function sync(){
  }}else return
  retryAt=failures=0;syncError=''
  status(pending?'Analisis…':S.clips.some(c=>c.type==='media'&&!media[c.src])?'Media hilang':notStored()?'Media belum tersimpan di browser':onlyHere?'Tersimpan di browser ini saja':project()===baseline?'Tersimpan':'Menyimpan…')
- }catch(e){conflict=e.message==='Konflik versi';retryAt=Date.now()+Math.min(30000,1000*2**Math.min(5,failures++))
+ }catch(e){
+ // Two open tabs measure a new file at the same time. Losing that race loses no
+ // work, so follow the newer version instead of stopping this tab for good.
+ const mine=project()
+ if(e.message==='Konflik versi'&&ready&&madeByHand(mine)===madeByHand(baseline)){baseline=mine;poll=0;return}
+ conflict=e.message==='Konflik versi';retryAt=Date.now()+Math.min(30000,1000*2**Math.min(5,failures++))
  syncError=conflict?'Konflik versi':e.message==='Periksa login Studio'||/tidak bisa disimpan/.test(e.message)?e.message:'Belum sinkron'
  if(syncError===e.message&&failures===1)say(syncError)
  status(syncError);if(!ready)say(syncError+' · Mencoba lagi')

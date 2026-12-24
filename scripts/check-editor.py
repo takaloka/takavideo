@@ -146,6 +146,15 @@ def a_real_conflict_still_stops(ctx):
     assert p.until(lambda: p('return conflict')); equal(s.project['clips'][0]['start'], 7)
 
 @check
+def a_tab_that_only_measured_a_file_follows_the_newer_version(ctx):
+    s = Server(project([text()], {'m1': item()})); p = Page(ctx, s)
+    newer = project([text(start=7)], {'m1': item()}); newer['media']['m1']['name'] = 'nama baru'
+    p("mInfo.m1={...mInfo.m1,size:99,dur:5.02}"); s.put(newer)
+    assert p.until(lambda: p('return !conflict&&S.clips[0].start===7')), p('return [conflict,S.clips[0].start]')
+    p("S.clips[0].start=4"); assert p.until(lambda: s.project['clips'][0]['start'] == 4)
+    equal(s.project['media']['m1']['name'], 'nama baru')
+
+@check
 def restoring_during_a_conflict_is_refused(ctx):
     s = Server(project([text()])); p = Page(ctx, s)
     got = p("conflict=true;const f=new File([JSON.stringify({ar:'16:9',tracks:[],markers:[],clips:[],media:{}})],'a.json');const d=new DataTransfer();d.items.add(f);openProject();$('jsonFile').files=d.files;$('jsonFile').dispatchEvent(new Event('change'));await sleep(400);return [S.clips.length,$('settings').open,$('syncInfo').textContent]")
@@ -160,6 +169,87 @@ def chroma_strength_belongs_to_one_clip(ctx):
     const r=[...document.querySelectorAll('input[type=range]')].find(i=>/Kekuatan/.test(i.closest('label,div')?.textContent||'')&&i.offsetParent);
     if(!r)return 'no slider';r.value=80;r.dispatchEvent(new Event('input',{bubbles:true}));return S.clips.map(c=>c.ck.t)""")
     equal(sorted(got), [.4, .8])
+
+@check
+def bold_is_one_button_even_when_the_ai_chose_a_weight(ctx):
+    p = Page(ctx, Server(project([text(weight=800)])))
+    p("setPanel('properties',true);sel='c2';propertyKey='';render();paintProperties()")
+    got = []
+    for _ in range(3):
+        got.append(p("return [document.querySelector('#propertyView .markBold').getAttribute('aria-pressed'),cur().weight??null,cur().bold??null,!!$('fontWeightTrigger')]"))
+        p.p.locator('#propertyView .markBold').click(); p.wait(100)
+    equal(got, [['true', 800, None, False], ['false', None, None, False], ['true', None, True, False]])
+    p("cur().align='left';propertyKey='';paintProperties()")
+    ends = p("return [...document.querySelectorAll('#propertyView .textSplit>button[title^=Atur]')].filter(b=>!b.parentElement.querySelector('.swatchRow')&&b.offsetParent).map(b=>Math.round(b.parentElement.getBoundingClientRect().right-b.getBoundingClientRect().right))")
+    assert ends and max(ends) < 2, ends
+
+@check
+def text_size_is_shown_and_typed_in_pixels(ctx):
+    p = Page(ctx, Server(project([text(sz=.061)])))
+    p("setPanel('properties',true);sel='c2';propertyKey='';render();paintProperties()")
+    equal(p("return $('fontSizeTrigger').textContent.trim()"), '66 px')
+    p.p.locator('#fontSizeTrigger').click(); p.p.get_by_role('menuitemradio', name='120 px', exact=True).click(); p.wait(100)
+    assert abs(p("return cur().sz") - 120 / 1080) < 1e-6
+    field = p.p.get_by_label('Nilai Ukuran'); equal(field.input_value(), '120')
+    field.fill('54 px'); field.press('Enter'); p.wait(150)
+    assert abs(p("return cur().sz") - .05) < 1e-6, p("return cur().sz")
+
+@check
+def a_preview_names_text_outside_the_safe_area_and_is_large_enough_to_judge(ctx):
+    P = project([text(name='ATAS', y=.06, x=.5, dur=4)]); P['ar'] = '9:16'
+    p = Page(ctx, Server(P)); p.wait(300)
+    job = lambda **k: p("return await runStudio({revision,..." + json.dumps(k) + "})")
+    got = job(action='frame', time=1)['detail']
+    assert '"ATAS" atas' in got, got
+    r = job(action='review_frames', schedule={'samples': [{'time': 1}, {'time': 2}], 'page': 0, 'pages': 1})
+    equal(r['detail'].count('"ATAS"'), 1)
+    size = p("const i=new Image();i.src='data:image/jpeg;base64," + r['image'] + "';await i.decode();return [i.width,i.height]")
+    assert size[1] >= 440, size
+    p("S.clips.find(c=>c.type==='text').y=.4;baseline=project();render()")
+    got = job(action='frame', time=1)['detail']
+    assert 'area aman' not in got, got
+    # What counts is the ink: low letters in a tall font box are not outside.
+    p("Object.assign(S.clips.find(c=>c.type==='text'),{name:'nnn',sz:.2,y:.2});baseline=project();render()")
+    got = job(action='frame', time=1)['detail']
+    assert 'area aman' not in got, got
+
+@check
+def the_person_menu_sets_and_clears_the_clip(ctx):
+    p = Page(ctx, Server(project([video()], {'m1': item()})))
+    p("media.m1={kind:'vid',el:document.createElement('video')};setPanel('properties',true);sel='c1';propertyKey='';render();paintProperties();propertySub='Latar';propertyKey='';paintProperties()")
+    got = []
+    for name in ['Hanya orangnya', 'Tanpa orangnya', 'Tampilkan semua']:
+        p.p.locator('#personShowTrigger').click(); p.p.get_by_role('menuitemradio', name=name).click(); p.wait(150)
+        got.append(p("return [cur().person??null,$('personShowTrigger').textContent.trim()]"))
+    equal(got, [[True, 'Hanya orangnya'], ['hide', 'Tanpa orangnya'], [None, 'Tampilkan semua']])
+
+@check
+def every_panel_row_keeps_the_same_layout(ctx):
+    clips = [text(name='halo\ndunia', shadow=.4, weight=300, spacing=.05, leading=1.3, bg='#111111', z=.2),
+             video(z=.1, ck={'c': '#00ff00', 't': .4}, bl='screen', mask='rrect', person='hide', pan=.2, vol=.5),
+             {'type': 'fx', 'name': 'Kamera', 'id': 'c3', 'start': 0, 'in': 0, 'dur': 3, 'track': 0}]
+    p = Page(ctx, Server(project(clips, {'m1': item()})))
+    p.p.set_viewport_size({'width': 1440, 'height': 1200})
+    bad = p("""setPanel('properties',true);media.m1={kind:'vid',el:document.createElement('video')};const bad=[];let seen=0
+    for(const id of S.clips.map(c=>c.id)){sel=id;propertyKey='';render();paintProperties()
+     for(const tab of [...propertyView.querySelector('nav').children].map(b=>b.textContent)){if(tab==='Laju')continue;propertyKind=tab;propertySub='';propertyKey='';forcePropertyPaint=true;paintProperties()
+      const subs=[...propertyView.querySelectorAll('nav.panelSides button')].map(b=>b.textContent)
+      for(const sub of subs.length?subs:['']){propertySub=sub;propertyKey='';forcePropertyPaint=true;paintProperties();await new Promise(r=>setTimeout(r,60))
+       const say=(row,why)=>bad.push([id,tab,sub,row.textContent.slice(0,30),why].join(' / ')),room=propertyView.querySelector('.propertyBody').getBoundingClientRect()
+       for(const row of propertyView.querySelectorAll('.propertyBody .rangeRow,.propertyBody .textSplit')){
+        if(!row.offsetParent)continue
+        seen++
+        if(row.matches('.rangeRow')&&!row.closest('.fields'))say(row,'slider outside a field block')
+        const label=row.querySelector(':scope>span'),lines=label&&label.getBoundingClientRect().height/parseFloat(getComputedStyle(label).lineHeight)
+        if(lines>1.6)say(row,'label wraps')
+        const boxes=[...row.children].filter(e=>e.offsetParent).map(e=>{if(e===label){const r=document.createRange();r.selectNodeContents(e);return r.getBoundingClientRect()}return e.getBoundingClientRect()})
+        boxes.forEach((a,i)=>{if(a.right>room.right+1)say(row,'leaves the panel');boxes.slice(i+1).forEach(b=>{if(a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-1&&b.top<a.bottom-1)say(row,'parts overlap')})})}
+       const ends=new Set([...propertyView.querySelectorAll('.propertyBody [role=switch]')].filter(e=>e.offsetParent&&!e.closest('.fields:has(.keyRow)')).map(e=>Math.round(e.getBoundingClientRect().right-(getComputedStyle(e,'::after').justifySelf==='center'&&e.offsetWidth>40?(parseFloat(getComputedStyle(e).gridTemplateColumns.split(' ')[1])-24)/2:0))))
+       if(ends.size>1)bad.push([id,tab,sub,'switches do not line up'].join(' / '))
+      }}}
+    return [...new Set(bad),seen]""")
+    assert bad.pop() > 60, 'too few rows were looked at'
+    equal(bad, [])
 
 @check
 def media_that_could_not_be_stored_stays_visible(ctx):

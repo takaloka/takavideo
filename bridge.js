@@ -20,10 +20,31 @@ async function audioSample(src,start,duration){
  for(let i=0;i<wav.length;i+=8192)binary+=String.fromCharCode(...wav.subarray(i,i+8192))
  return btoa(binary)
 }
+// Where the letters really are; the box around a font is taller than most words.
+function textInkBox(c){
+ const b=tbox(c)
+ if(!b.lines||!b.font||c.motion||c.autoCaption)return b
+ oc.save();oc.font=b.font;oc.textAlign='left';oc.textBaseline='alphabetic';textSpacing(oc,c,b.fs)
+ const up=oc.measureText(b.lines[0]).actualBoundingBoxAscent,down=oc.measureText(b.lines.at(-1)).actualBoundingBoxDescent
+ oc.restore()
+ return {...b,t:b.y-up,b:b.y+b.lead*(b.lines.length-1)+down}
+}
 async function runStudio(j){
  const a=j.action,c=S.clips.find(x=>x.id===j.id)
+ let missing=[]
+ const outside=new Set()
+ const seen=()=>{for(const note of outsideSafe(S.clips.filter(x=>x.type==='text'&&S.t>=x.start&&S.t<x.start+x.dur&&(keyedClip(x,S.t).op??1)>.05).map(x=>({...textInkBox(x),name:x.name})),S.ar,cv.width,cv.height))outside.add(note)}
+ const noted=r=>r?.detail?{...r,detail:r.detail+(missing.length?' · Huruf tidak tersedia, digambar dengan pengganti: '+missing.join(', '):'')+(outside.size?' · Di luar area aman (controls.frame): '+[...outside].slice(0,12).join('; '):'')}:r
  if(j.revision!==revision||baseline!==project()||loading||rec||conflict||drag||tdrag||speechJob||stabJob)throw Error('Editor berubah atau sedang digunakan')
- if(a==='review_frames')return reviewFrames(j)
+ if(a==='review_frames'||a==='frame'&&!j.src){
+  if(playing)setPlay(false)
+  const times=a==='frame'?[j.time]:j.schedule.samples.map(s=>s.time)
+  await fontsFor(S.clips,times)
+  missing=fontsMissing(S.clips,times)
+  await personReady(personAround(times),()=>j.revision!==revision||rec)
+  if(j.revision!==revision||baseline!==project()||loading||rec||drag||tdrag)throw Error('Editor berubah atau sedang digunakan')
+ }
+ if(a==='review_frames')return noted(await reviewFrames(j,seen))
  if(a==='scan_source'){
   const m=mInfo[j.src],f=localFiles[m.key]||await fileDB(m.key)
   if(!f||!media[j.src]||pending)throw Error('Tunggu impor selesai dan hubungkan media')
@@ -114,10 +135,11 @@ async function runStudio(j){
   if(S.clips.some(x=>x.type==='media'&&x.start<=S.t&&x.start+x.dur>S.t&&!media[x.src]))throw Error('Media belum terhubung')
   while(render()===false){if(Date.now()>end)throw Error('Frame belum tersedia');await sleep(40)}
   if(S.t!==j.time||playing||baseline!==project())throw Error('Pratinjau berubah')
+  seen()
   const canvas=document.createElement('canvas'),ratio=Math.min(1,800/Math.max(cv.width,cv.height))
   canvas.width=Math.round(cv.width*ratio);canvas.height=Math.round(cv.height*ratio)
   canvas.getContext('2d').drawImage(cv,0,0,canvas.width,canvas.height)
-  return {detail:'Pratinjau pada '+S.t,image:canvas.toDataURL('image/jpeg',.84).split(',')[1]}
+  return noted({detail:'Pratinjau pada '+S.t,image:canvas.toDataURL('image/jpeg',.84).split(',')[1]})
  }
  return 'Posisi '+S.t
 }
@@ -130,7 +152,7 @@ async function commandTick(){
  commandBusy=true
  let interval
  try{
-  const {job}=await post('/browser',{type:'poll',revision,available:Object.keys(media),hasMedia:!!Object.keys(media).length})
+  const {job}=await post('/browser',{type:'poll',revision,available:Object.keys(media),hasMedia:!!Object.keys(media).length,hidden:document.hidden})
   lastPoll=Date.now();bridgeError='';bridgeFailures=bridgeRetryAt=0;if(!job)return
   let chain=Promise.resolve()
   const report=(state,payload)=>chain=chain.catch(()=>{}).then(async()=>{
@@ -141,7 +163,7 @@ async function commandTick(){
      await sleep(600*2**attempt)}
    }
   })
-  let sending=false;interval=setInterval(()=>{if(sending)return;sending=true;report('running',{detail:['import_media','reconnect'].includes(job.action)?(loading?'Memuat file':'Pilih file di panel Media'):rec?'Ekspor '+rec.pct+'%':speechJob?speechNote.textContent:stabJob?'Stabilkan '+(stabNote||''):'Memproses'}).catch(()=>console.warn('Studio heartbeat failed')).finally(()=>sending=false)},18000)
+  let sending=false;interval=setInterval(()=>{if(sending)return;sending=true;report('running',{detail:['import_media','reconnect'].includes(job.action)?(loading?'Memuat file':'Pilih file di panel Media'):rec?'Ekspor '+rec.pct+'%':speechJob?speechNote.textContent:stabJob?'Stabilkan '+(stabNote||''):personNote||'Memproses'}).catch(()=>console.warn('Studio heartbeat failed')).finally(()=>sending=false)},18000)
   let result
   try{
    result=await runStudio(job)
@@ -243,9 +265,9 @@ async function requestLocalFiles(j){
 
 // Capture the composited preview including text, FX and transition blending.
 // Restore the playhead only if the user did not move it during sampling.
-async function reviewFrames(job){
+async function reviewFrames(job,seen){
  const {samples,page,pages}=job.schedule,prior=S.t,selection=sel
- const sheet=document.createElement('canvas'),w=360,h=220
+ const sheet=document.createElement('canvas'),tall=cv.height>cv.width,w=tall?300:360,h=tall?500:220
  sheet.width=w*3;sheet.height=h*Math.ceil(samples.length/3)
  const g=sheet.getContext('2d',{willReadFrequently:true}),flags=[]
  g.fillStyle='#161616';g.fillRect(0,0,sheet.width,sheet.height)
@@ -264,6 +286,7 @@ async function reviewFrames(job){
     await sleep(35)
     if(!unchanged())throw Error('Pratinjau berubah')
    }
+   seen()
    const scale=Math.min((w-4)/cv.width,(h-24)/cv.height)
    const dw=Math.round(cv.width*scale),dh=Math.round(cv.height*scale)
    const x=i%3*w,y=Math.floor(i/3)*h,left=x+Math.floor((w-dw)/2)

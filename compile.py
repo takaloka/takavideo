@@ -4,9 +4,9 @@ L=open('base.html').readlines()
 from merge import merge
 merge(L)
 def part(i,j):return ''.join(L[i-1:j])
-server=open('server.js').read().replace('function validate(',open('speed.js').read()+'\n'+open('grading.js').read()+'\n'+open('graphic.js').read()+'\nfunction validate(').replace('const tools=[',open('sfx.js').read()+'\n'+open('sfx-classic.js').read()+'\n'+open('ai.js').read()+'\n'+open('music.js').read()+'\n'+open('assembly.js').read()+'\n'+open('direction.js').read()+'\n'+open('sequence.js').read()+'\n'+open('review.js').read()+'\n'+open('editorial.js').read()+'\n'+open('agents.js').read()+'\nconst tools=[').replace('export default',open('dialog.js').read()+'\nexport default')
+server=open('server.js').read().replace('function validate(',open('speed.js').read()+'\n'+open('grading.js').read()+'\n'+open('graphic.js').read()+'\nfunction validate(').replace('const tools=[',open('sfx.js').read()+'\n'+open('sfx-classic.js').read()+'\n'+open('ai.js').read()+'\n'+open('music.js').read()+'\n'+open('assembly.js').read()+'\n'+open('compose.js').read()+'\n'+open('abilities.js').read()+'\n'+open('direction.js').read()+'\n'+open('sequence.js').read()+'\n'+open('review.js').read()+'\n'+open('editorial.js').read()+'\n'+open('story.js').read()+'\n'+open('critique.js').read()+'\n'+open('agents.js').read()+'\nconst tools=[...storyTools,').replace('export default',open('dialog.js').read()+'\nexport default')
 s=Src(part(1,7)+part(9,146)+'<style>'+open('layout.css').read()+'</style>'+open('panel.html').read()+part(147,249)+part(254,274)+part(286,475)+part(478,493)+part(499,501)+part(494,498)+part(502,717)+part(718,718)+part(730,732)+part(735,742)+part(744,749)+part(751,761)+"""  offerOutput(blob,name,ext)
-"""+part(767,786)+server[server.index('function check(ok){'):server.index('async function batchEdit')]+open('dialog.js').read()+open('score.js').read()+open('sfx.js').read()+open('sfx-classic.js').read()+open('client.js').read()+part(872,880)+""" S.markers=[];organize();draw();setAR('16:9');requestAnimationFrame(loop);baseline=project();document.body.inert=true;sync();setInterval(sync,900)
+"""+part(767,786)+server[server.index('function check(ok,why){'):server.index('async function batchEdit')]+open('dialog.js').read()+open('score.js').read()+open('sfx.js').read()+open('sfx-classic.js').read()+open('client.js').read()+part(872,880)+""" S.markers=[];organize();draw();setAR('16:9');requestAnimationFrame(loop);baseline=project();document.body.inert=true;sync();setInterval(sync,900)
 }
 start()
 }
@@ -129,7 +129,7 @@ font_start=s.index(" await Promise.all([...new Set(S.clips.filter(c=>c.type==='t
 font_end=s.index(" S.t=0;const session=rec",font_start)
 fonts=s[font_start:font_end]
 s=Src(s[:font_start]+s[font_end:])
-s=s.replace('async function exportVideo(){',open('proxy.js').read()+'\n'+open('vendor/mux.js').read()+'\n'+open('exportAudio.js').read()+'\n'+open('sourceAudio.js').read()+'\n'+open('mp4edit.js').read()+'\n'+open('vendor/mp4box.js').read()+'\n'+open('videoread.js').read()+'\n'+open('frameExport.js').read()+'\nasync function runExport(){')
+s=s.replace('async function exportVideo(){',open('spaceMath.js').read()+'\n'+open('space.js').read()+'\n'+open('personMath.js').read()+'\n'+open('person.js').read()+'\n'+open('proxy.js').read()+'\n'+open('vendor/mux.js').read()+'\n'+open('exportAudio.js').read()+'\n'+open('sourceAudio.js').read()+'\n'+open('mp4edit.js').read()+'\n'+open('vendor/mp4box.js').read()+'\n'+open('videoread.js').read()+'\n'+open('frameExport.js').read()+'\nasync function runExport(){')
 s=s.replace(" const type=$('format').value;FPS=",fonts+" const type=$('format').value;\n recorderNote=''\n if(await fixedFrameExport(type))return;\n if(document.hidden)return say('Ekspor ini direkam langsung. Buka tab ini, lalu coba lagi.')\n FPS=")
 s=s.replace('function stopRec(cancel){','function stopRec(cancel){if(rec?.offline){rec.cancel=true;return}')
 s=s.replace("document.hidden&&rec){stopRec", "document.hidden&&rec&&!rec.offline){stopRec")
@@ -143,7 +143,7 @@ sub(" compositeLayer(c,op,sc);return sc"," const P3=performance.now();compositeL
 # advanced grade, wheels) goes straight onto the composite with the same transform,
 # filter, opacity and blend. Skips a full-frame clear and a full-frame copy per clip.
 sub(" if(sc.width!==W||sc.height!==H){sc.width=W;sc.height=H}\n const P0=performance.now();"," if(sc.width!==W||sc.height!==H){sc.width=W;sc.height=H}\n if(oc.globalAlpha===1&&oc.filter==='none'&&directDraw(c,L)){const Q0=performance.now();oc.save();oc.globalAlpha*=op;if(c.bl&&BLK.includes(c.bl))oc.globalCompositeOperation=c.bl;oc.translate(b.cx+A.dx,b.cy+A.dy);oc.rotate(A.rot);oc.scale(A.s,A.s);oc.translate(-b.cx,-b.cy);oc.filter=L.f;if(c.flip){oc.translate(b.cx,0);oc.scale(-1,1);oc.translate(-b.cx,0)}oc.drawImage(el,w*cl,h*ct,w*(1-cl-cr),h*(1-ct-cb),b.l+b.w*cl,b.t+b.h*ct,b.w*(1-cl-cr),b.h*(1-ct-cb));oc.restore();if(playing){const Q1=performance.now();perfPhase(Q0,Q1,Q1,Q1,Q1,m,L.f)}return}\n const P0=performance.now();")
-sub(" for(const c of act.filter(c=>c.type==='text').sort((a,b)=>b.track-a.track)){\n  const lt=t-c.start,own=c.ain||c.aout"," const T0=performance.now()\n for(const c of act.filter(c=>c.type==='text').sort((a,b)=>b.track-a.track)){\n  const lt=t-c.start,own=c.ain||c.aout")
+sub(" for(const c of act.filter(c=>c.type==='text'&&!c.layered)"," const T0=performance.now()\n for(const c of act.filter(c=>c.type==='text'&&!c.layered)")
 sub(" // compose with effects\n"," if(perf.probe)perf.text=performance.now()-T0\n // compose with effects\n const F0=performance.now()\n")
 sub(" composeFx(ctx,cv,off,W,H,fx,S.t);\n"," composeFx(ctx,cv,off,W,H,fx,S.t);\n if(perf.probe)perf.fx=performance.now()-F0\n")
 # Trim limit from the saved inventory when the file is not loaded on this device (no
@@ -151,4 +151,4 @@ sub(" composeFx(ctx,cv,off,W,H,fx,S.t);\n"," composeFx(ctx,cv,off,W,H,fx,S.t);\n
 # then failed validation on every load.
 sub(" const vd=isAV(c)?media[c.src].dur:Infinity;"," const vd=c.type==='media'&&mInfo[c.src]&&mInfo[c.src].kind!=='img'?(media[c.src]?.dur||mInfo[c.src].dur):Infinity;")
 open('editor.html' ,'w').write(s)
-open('worker/index.js','w').write('const html='+json.dumps(s)+';\nconst recognition='+json.dumps(open('recognition.js').read())+';\nconst noiseWorklet='+json.dumps(open('noise-worklet.js').read())+';\nconst noiseWorker='+json.dumps(open('noise-worker.js').read())+';\nconst proxyWorker='+json.dumps(open('proxy-worker.js').read())+';\nconst proxyModule='+json.dumps(open('vendor/mediabunny.mjs').read())+';\n'+server)
+open('worker/index.js','w').write('const html='+json.dumps(s)+';\nconst recognition='+json.dumps(open('recognition.js').read())+';\nconst noiseWorklet='+json.dumps(open('noise-worklet.js').read())+';\nconst noiseWorker='+json.dumps(open('noise-worker.js').read())+';\nconst proxyWorker='+json.dumps(open('proxy-worker.js').read())+';\nconst personWorker='+json.dumps(open('personMath.js').read()+open('person-worker.js').read())+';\nconst proxyModule='+json.dumps(open('vendor/mediabunny.mjs').read())+';\n'+server)

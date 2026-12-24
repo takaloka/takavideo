@@ -85,8 +85,8 @@ test('the artifact build refuses an editor older than its sources',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'artefak-build-')),old=Date.now()/1000-500
  try{
   await mkdir(join(dir,'vendor'))
-  for(const n of ['editor.html','noise-worker.js','noise-worklet.js','recognition.js','proxy-worker.js','vendor/mediabunny.mjs'])await copyFile(new URL('../'+n,import.meta.url),join(dir,n))
-  const build=()=>execFileSync('python3',[new URL('./build.py',import.meta.url).pathname,dir,join(dir,'out')],{encoding:'utf8',stdio:'pipe'})
+  for(const n of ['editor.html','noise-worker.js','noise-worklet.js','recognition.js','proxy-worker.js','personMath.js','person-worker.js','vendor/mediabunny.mjs'])await copyFile(new URL('../'+n,import.meta.url),join(dir,n))
+  const build=()=>execFileSync('python3',[new URL('./build.py',import.meta.url).pathname,dir,join(dir,'out')],{encoding:'utf8',stdio:'pipe',env:{...process.env,PERSON_MODEL:'0'}})
   assert.match(build(),/^built/)
   const page=await readFile(join(dir,'out','index.html'),'utf8'),from=page.indexOf('function download(blob,name){')
   const said=[],window={claude:{use:async()=>({save:async()=>{throw {code:'host_unavailable'}}})}}

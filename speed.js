@@ -61,7 +61,7 @@ function speedShape(length,name,points){
 const keySpecs={
  zm:[1,.01,8],x:[.5,-1,2],y:[.5,-1,2],sz:[.08,.01,1],rot:[0,-360,360],op:[1,0,1],vol:[1,0,1],
  ms:[1,.01,5],mx:[0,-1.5,1.5],my:[0,-1.5,1.5],mw:[1,.01,5],mh:[1,.01,5],
- mr:[0,-360,360],mf:[0,0,1],radius:[.24,0,1],
+ rx:[0,-360,360],ry:[0,-360,360],z:[0,-4,.8],mr:[0,-360,360],mf:[0,0,1],radius:[.24,0,1],
  br:[0,-1,1],ct:[0,-1,1],sa:[0,-1,1],tp:[0,-1,1],tint:[0,-1,1],ev:[0,-1,1],hi:[0,-1,1],sh:[0,-1,1],
  whites:[0,-1,1],blacks:[0,-1,1],brilliance:[0,-1,1],sharp:[0,0,1],clarity:[0,0,1],
  grain:[0,0,1],fade:[0,0,1],vignette:[0,-1,1],autoAdjust:[.8,0,1],colorMatch:[.8,0,1],colorCorrect:[.8,0,1]
@@ -93,19 +93,22 @@ function cutKeys(c,target,from,length){
  if(!c.keys)return
  target.keys=Object.fromEntries(Object.entries(c.keys).map(([k,a])=>[k,a.map(([t,v,e])=>[(t*c.dur-from)/length,v,e])]))
 }
+const cameraKeys=['x','y','z','rx','ry']
+function isCamera(c){return c.type==='fx'&&c.name==='Kamera'}
 function validateKeys(c,range){
- for(const k of ['ms','mx','my','mw','mh','mr','rot','radius'])if(k in c)range(c[k],keySpecs[k][1],keySpecs[k][2])
+ for(const k of ['ms','mx','my','mw','mh','mr','rot','rx','ry','z','radius'])if(k in c)range(c[k],keySpecs[k][1],keySpecs[k][2],k)
  for(const k of ['invertMask','unlockMask'])if(k in c)check(typeof c[k]==='boolean')
  if(!('keys' in c))return
- check(c.keys&&typeof c.keys==='object'&&!Array.isArray(c.keys)&&['media','text','gen'].includes(c.type))
+ check(c.keys&&typeof c.keys==='object'&&!Array.isArray(c.keys)&&(['media','text','gen'].includes(c.type)||isCamera(c)))
  for(const [k,a] of Object.entries(c.keys)){
   check(Object.hasOwn(keySpecs,k)&&Array.isArray(a)&&a.length>0&&a.length<=10000)
-  if(c.type==='text')check(['sz','x','y'].includes(k))
+  if(c.type==='text')check(['sz','x','y','rot','op','rx','ry','z'].includes(k),k+' tidak bisa memakai keyframe pada teks')
+  else if(isCamera(c))check(cameraKeys.includes(k),'Kamera hanya bisa menggerakkan '+cameraKeys.join(', '))
   else check(k!=='sz')
   let last=-Infinity
   for(const p of a){
    check(Array.isArray(p)&&p.length===3&&Number.isFinite(p[0])&&p[0]>last&&['linear','smooth','in','out'].includes(p[2]))
-   range(p[1],keySpecs[k][1],keySpecs[k][2]);last=p[0]
+   range(p[1],keySpecs[k][1],keySpecs[k][2],k);last=p[0]
   }
  }
 }

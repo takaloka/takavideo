@@ -147,6 +147,8 @@ for(const rate of [16000,44100,48000]){
 }
 const ver=(await current()).revision
 assert.ok((await call('edit_clips',{revision:ver,steps:[{op:'set',id:'c2',settings:{gainDb:30}}]})).isError)
+// A phone across the room records speech near -33 LUFS; it needs more than 9 dB.
+assert.ok(!(await call('edit_clips',{revision:ver,dryRun:true,steps:[{op:'set',id:'c2',settings:{gainDb:18}}]})).isError)
 assert.ok(!(await call('edit_clips',{revision:ver,steps:[{op:'set',id:'c2',settings:{gainDb:1.3,joinMs:12,fadeIn:.1,fadeOut:.2}}]})).isError)
 console.log('Sample joins, source boundaries, silence, gain and headroom checks passed')
 const invoke=async(name,args={},user='u')=>{

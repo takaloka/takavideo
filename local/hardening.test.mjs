@@ -273,3 +273,24 @@ test('an artifact project stored in parts goes in and out whole',()=>scratch(asy
  assert.ok(parts.every(p=>Buffer.byteLength(p)<=262144))
  assert.deepEqual(JSON.parse(parts.map(p=>JSON.parse(p).text).join('')),project)
 }))
+test('a tab without the footage leaves preview work to the tab that has it',async()=>{
+ const s=studio(),{revision}=await s.save(withClip())
+ const poll=async available=>(await (await s.post('/browser',{type:'poll',revision,hasMedia:!!available.length,available})).json()).job
+ for(const [action,extra] of [['frame',{time:1}],['review_frames',{}],['browser_info',{}]]){
+  await s.call('control_studio',{revision,action,...extra})
+  assert.equal(await poll(['m9']),undefined,action)
+  const job=await poll(['m1']);assert.equal(job?.action,action)
+  assert.equal((await s.post('/browser',{token:job.token,state:'done',...(action==='browser_info'?{detail:'{}'}:{image:'AAAA'})})).status,200)
+ }
+ // With no such tab, someone still answers, so the AI hears what is missing.
+ await s.call('control_studio',{revision,action:'frame',time:1})
+ assert.equal(await poll(['m9']),undefined)
+ await later(10000,async()=>assert.equal((await poll(['m9']))?.action,'frame'))
+})
+test('a tab in the background leaves the export to the one on screen',async()=>{
+ const s=studio(),{revision}=await s.save(withClip())
+ const poll=async hidden=>(await (await s.post('/browser',{type:'poll',revision,hasMedia:true,available:['m1'],hidden})).json()).job
+ await s.call('control_studio',{revision,action:'export',format:'mp4',resolution:1080,fps:30})
+ assert.equal(await poll(true),undefined)
+ assert.equal((await poll(false))?.action,'export')
+})

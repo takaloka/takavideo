@@ -1,3 +1,4 @@
 dist/
 editor.html
 __pycache__/
+artifact/.cache/

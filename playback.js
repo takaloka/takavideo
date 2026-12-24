@@ -75,7 +75,7 @@ function resizeKeep(w,h){
 }
 function coversFrame(c,t,joins){
  if(c.type!=='media'||!isVis(c)||media[c.src]?.kind!=='vid'||c.stab)return false
- if(c.mask||c.ck||c.bl||joins.some(j=>j.a===c||j.b===c))return false
+ if(c.person||c.mask||c.ck||c.bl||spaceOf(c,t)||joins.some(j=>j.a===c||j.b===c))return false
  // Extents alone cannot prove coverage for transparent overlays.
  const file=localFiles[mInfo[c.src]?.key]
  if(file?.type!=='video/mp4')return false
@@ -132,7 +132,7 @@ function coveredBelow(vis,t,joins){
 const layerGrades=['ev','hi','sh','whites','blacks','brilliance','vignette','sharp','clarity','fade','grain','warm','green','tint']
 // True when drawClip can paint the clip in one pass: nothing reads or reshapes its own pixels.
 function directDraw(c,L){
- return !L.tp&&!layerGrades.some(k=>L.grade[k])&&!wheelActive(c.wheels)&&!(c.ck&&noKey!==c.id)&&!(c.mask&&MK[c.mask])
+ return !c.person&&!spaceRoom&&!L.tp&&!layerGrades.some(k=>L.grade[k])&&!wheelActive(c.wheels)&&!(c.ck&&noKey!==c.id)&&!(c.mask&&MK[c.mask])
 }
 // A single playback clock owns both preview windows and ordinary playback.
 let previewEnd=null
@@ -220,13 +220,13 @@ function paintGen(c,t){
  if(genLayer.width!==W||genLayer.height!==H){genLayer.width=W;genLayer.height=H}
  genCtx.clearRect(0,0,W,H)
  paintGraphic(genCtx,c,t-c.start,W,H,S.ar)
- drawClip(c,{kind:'gen',el:genLayer},genBox(c,t),t)
+ drawPlaced(c,{kind:"gen",el:genLayer},genBox(c,t),t)
 }
 function paintClip(c,t){
  const local=clamp(t,c.start,c.start+c.dur-.000001)
  if(c.type==='gen'){paintGen(c,local);return}
  const b=mbox(c,local)
- if(b)return drawClip(c,exportFrames?.get(c.id)||playerFor(c),b,local)
+ if(b)return drawPlaced(c,exportFrames?.get(c.id)||playerFor(c),b,local)
 }
 // Pure given its three painters, so the transition tiles in the library can run
 // the real thing against two stand-in shots instead of a second copy of the
@@ -287,7 +287,7 @@ function composeTransition(oc,W,H,n,p,paintA,paintB,paintCurrent,tr){
 // only within the pair, still compositing both painters for blur and alpha.
 function sameSplitLook(a,b){
  if(!isAV(a)||!continuousCut(a,b)||playerFor(a)!==playerFor(b)||noKey)return false
- for(const clip of [a,b])if(clip.keys||clip.ain||clip.aout||clip.stab||clip.adj?.grain||clip.grades)return false
+ for(const clip of [a,b])if(clip.person||clip.keys||clip.ain||clip.aout||clip.stab||clip.adj?.grain||clip.grades)return false
  const look=({id,name,start,dur,in:offset,tr,...rest})=>JSON.stringify(rest)
  return look(a)===look(b)
 }
@@ -356,8 +356,10 @@ function render(encoding=false){
  const zoom=Math.max(1,...act.filter(c=>c.type==='text'&&c.camera).map(c=>cameraScale(c,t-c.start)))
  if(zoom>1){oc.save();oc.translate(W/2,H/2);oc.scale(zoom,zoom);oc.translate(-W/2,-H/2)}
  const hidden=coveredBelow(vis,t,joins)
- for(const c of vis){
+ const order=act.some(c=>c.layered)?[...vis,...act.filter(c=>c.type==='text'&&c.layered)].sort((a,b)=>b.track-a.track):vis
+ for(const c of order){
   if(hidden.has(c))continue
+  if(c.type==='text'){paintTextPlaced(c,t);continue}
   const t0=(playing||perf.probe)?performance.now():0
   paintTrack(c,t,joins.find(j=>j.a===c||j.b===c))
   if(playing||perf.probe){const e=perf.clip[c.id]||(perf.clip[c.id]={ms:0,n:0});e.ms+=performance.now()-t0;e.n++}

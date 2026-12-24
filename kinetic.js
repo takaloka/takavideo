@@ -13,7 +13,7 @@ function captionLayout(g,c,w,h,elapsed){
  const face=textFont(c.ff),max=w*.8,align=textAlignOf(c)
  let fs=Math.min(w,h)*(c.sz||.057)
  const font=()=>textFaceCss(c,face,fs)
- g.save();g.font=font()
+ g.save();g.font=font();textSpacing(g,c,fs)
  const width=s=>g.measureText(s).width
  const words=page.text.trim().split(/\s+/)
  let lines=[page.text],widest=width(page.text)
@@ -44,7 +44,7 @@ function paintCaption(g,c,b,elapsed,A,moving){
  g.save()
  g.translate(b.x+A.dx,b.y+A.dy);g.rotate(A.rot);g.scale(A.s,A.s)
  g.globalAlpha=opacity*A.a*(c.op??1)
- g.font=b.font;g.textAlign=b.align||'center';g.textBaseline='middle'
+ g.font=b.font;textSpacing(g,c,b.fs);g.textAlign=b.align||'center';g.textBaseline='middle'
  g.lineJoin='round';g.strokeStyle='#000c';g.lineWidth=b.fs*.11;g.fillStyle=c.col||'#fff'
  const align=b.align||'center'
  b.lines.forEach((line,i)=>{
@@ -83,7 +83,7 @@ function kineticLayout(g,c,w,h,thumbnail=false){
  const addLine=(start,end,size,face,align=0,italic=false)=>{
   if(start>=end)return
   const px=fs*size,font=textFaceCss(c,face,px,italic)
-  g.font=font
+  g.font=font;textSpacing(g,c,px)
   const gap=g.measureText(' ').width
   // Highlight scales the spoken word up to 8% from its centre; reserve that room
   // so a long word does not run into its neighbours.
@@ -128,12 +128,12 @@ function paintKinetic(g,c,b,elapsed,A={a:1,s:1,dx:0,dy:0,rot:0}){
  g.rotate(A.rot)
  g.scale(b.fit*zoom*A.s,b.fit*zoom*A.s)
  g.textAlign='center';g.textBaseline='middle';g.lineJoin='round'
- g.shadowColor='#000a';g.shadowBlur=b.fs*.09;g.shadowOffsetY=b.fs*.035
+ g.shadowColor='rgba(0,0,0,'+.667*(c.shadow??1)+')';g.shadowBlur=b.fs*.09;g.shadowOffsetY=b.fs*.035
  let y=-b.height/2
  for(const line of b.lines){
   const placed=c.align==='left'?-b.width/2:c.align==='right'?b.width/2-line.width:c.align==='center'?-line.width/2:-line.width/2+line.align*(b.width-line.width)/2
   const x0=placed
-  g.font=line.font
+  g.font=line.font;textSpacing(g,c,line.px)
   if(c.bg){
    g.save();g.shadowColor='transparent';g.shadowBlur=0;g.fillStyle=c.bg
    g.fillRect(x0-line.px*.16,y+line.px*.08,line.width+line.px*.32,line.px*1.02)
