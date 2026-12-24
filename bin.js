@@ -77,18 +77,45 @@ async function addSfx(fxId){
  organize();renderLibrary();sync()
  say(fx.name+' ditambahkan di playhead.')
 }
-// Listen before adding. One effect plays at a time; pressing again stops it.
-let sfxPreview=null
-async function previewSfx(fxId,button){
- const fx=sfxById(fxId);if(!fx)return
- const same=sfxPreview?.id===fxId
- const idle=b=>{if(b){b.setAttribute('aria-pressed','false');b.innerHTML=I.play}}
- if(sfxPreview){sfxPreview.audio.pause();idle(sfxPreview.button);URL.revokeObjectURL(sfxPreview.url);sfxPreview=null}
+// Listen before adding. One sound plays at a time; pressing again stops it.
+let soundPreview=null
+function listenFace(button,on){
+ if(!button)return
+ button.setAttribute('aria-pressed',String(on));button.innerHTML=on?I.pause:I.play
+}
+function stopSound(){
+ const now=soundPreview;soundPreview=null
+ if(!now)return
+ now.audio?.pause();listenFace(now.button,false);if(now.url)URL.revokeObjectURL(now.url)
+}
+async function previewSound(key,button){
+ const same=soundPreview?.key===key
+ stopSound()
  if(same)return
- const file=await fileDB(sfxKey(fx.id)),url=URL.createObjectURL(file),audio=new Audio(url)
- sfxPreview={id:fxId,audio,url,button};if(button){button.setAttribute('aria-pressed','true');button.innerHTML=I.pause}
- audio.onended=()=>{if(sfxPreview?.audio===audio){idle(button);URL.revokeObjectURL(url);sfxPreview=null}}
- audio.play().catch(()=>{})
+ const mine=soundPreview={key,button}
+ listenFace(button,true)
+ try{
+  const file=localFiles[key]||await fileDB(key)
+  if(soundPreview!==mine)return
+  if(!file)throw Error('missing')
+  mine.url=URL.createObjectURL(file);mine.audio=new Audio(mine.url)
+  mine.audio.onended=()=>{if(soundPreview===mine)stopSound()}
+  await mine.audio.play()
+ }catch{if(soundPreview===mine){stopSound();say('Suara ini tidak bisa diputar.')}}
+}
+function listenButton(parent,key,name){
+ const b=elementAt(parent,'button','trackAdd listen')
+ b.type='button';b.dataset.key=key;b.title='Dengarkan';b.setAttribute('aria-label','Dengarkan '+name)
+ listenFace(b,false)
+ b.onclick=e=>{e.stopPropagation();previewSound(key,b)}
+ return b
+}
+// A redrawn list takes over the sound that is playing; without a button to stop it, it stops.
+function settleSound(){
+ if(!soundPreview)return
+ const b=assetKind==='Audio'&&[...document.querySelectorAll('#libraryPanel .listen')].find(b=>b.dataset.key===soundPreview.key&&!b.closest('[hidden]'))
+ if(!b)return stopSound()
+ soundPreview.button=b;listenFace(b,true)
 }
 let pendingRemoval=null
 // Nothing could remove an inventory entry before, so project.media only ever
@@ -214,8 +241,11 @@ function renderLibrary(){
   kill.title='Hapus '+m.name+' dari media'
   kill.setAttribute('aria-label',kill.title)
   kill.onclick=e=>{e.stopPropagation();removeMedia(row)}
-  cell.append(b,kill)
+  cell.append(b)
+  if(m.kind==='aud'&&src)listenButton(cell,m.key,m.name)
+  cell.append(kill)
   grid.append(cell)
  }
  grid.scrollTop=priorScroll
+ settleSound()
 }

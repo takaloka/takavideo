@@ -237,6 +237,31 @@ def the_library_keeps_its_categories_and_search_in_view_with_many_files(ctx):
     assert gap < 24, f'Musik: {gap}px under its heading'
 
 @check
+def every_sound_in_the_library_can_be_heard_before_it_is_added(ctx):
+    media = {'m1': item(), 'm2': {'name': 'Lagu saya.wav', 'key': 'lagu', 'kind': 'aud', 'dur': 180}, 'm3': {'name': 'Dipakai.wav', 'key': 'pakai', 'kind': 'aud', 'dur': 3}}
+    clip = {'type': 'media', 'id': 'c9', 'src': 'm3', 'name': 'Dipakai.wav', 'start': 0, 'dur': 3, 'in': 0, 'track': 1, 'vol': 1}
+    p = Page(ctx, Server(project([video(), clip], media)))
+    p("window.asked=[];fileDB=async k=>{asked.push(k);return new Blob(['x'])};HTMLMediaElement.prototype.play=async function(){};for(const id of ['m2','m3'])media[id]={kind:'aud',el:new Audio()};setPanel('media',true);assetKind='Audio';assetFilter='Milik saya';showAssets()")
+    L = p.p.locator('#libraryPanel'); tab = lambda n: (L.locator('.tools').get_by_role('button', name=n, exact=True).click(), p.wait(100))
+    on = lambda: p("return [...document.querySelectorAll('#libraryPanel .listen[aria-pressed=true]')].map(b=>b.getAttribute('aria-label'))")
+    playing = lambda: p("return !!soundPreview")
+    before = p("return project()")
+    for name, sound, key in (('Milik saya', 'Lagu saya.wav', 'lagu'), ('Terpakai', 'Dipakai.wav', 'pakai'), ('Musik', 'Studio Lights', 'studio-lights-v1'), ('Efek suara', 'Whoosh', 'sfx-whoosh')):
+        tab(name); button = L.get_by_role('button', name='Dengarkan ' + sound, exact=True); button.click(); p.wait(80)
+        equal(on(), ['Dengarkan ' + sound]); equal(p("return asked.at(-1)"), key)
+        p("renderLibrary()"); equal(on(), ['Dengarkan ' + sound], 'redrawn list')
+        button.click(); p.wait(50); equal([on(), playing()], [[], False], 'second press stops')
+    equal(p("return project()"), before, 'listening changes nothing')
+    # A long song must not go on without a button to stop it.
+    listen = lambda: (p("assetKind='Audio';assetFilter='Milik saya';showAssets();renderLibrary()"), L.get_by_role('button', name='Dengarkan Lagu saya.wav', exact=True).click(), p.wait(80), equal(playing(), True))
+    listen(); tab('Musik'); equal(playing(), False, 'other category')
+    listen(); p("assetKind='Teks';showAssets()"); equal(playing(), False, 'other tab')
+    listen(); p("setPlay(true)"); equal(playing(), False, 'timeline plays'); p("setPlay(false)")
+    listen(); p("removeMedia(libraryRows().find(r=>r.id==='m2'))"); equal(playing(), False, 'file removed')
+    # A file that is not here has nothing to play.
+    p("delete media.m3;assetFilter='Terpakai';renderLibrary()"); equal(L.get_by_role('button', name='Dengarkan Dipakai.wav', exact=True).count(), 0)
+
+@check
 def the_person_menu_sets_and_clears_the_clip(ctx):
     p = Page(ctx, Server(project([video()], {'m1': item()})))
     p("media.m1={kind:'vid',el:document.createElement('video')};setPanel('properties',true);sel='c1';propertyKey='';render();paintProperties();propertySub='Latar';propertyKey='';paintProperties()")
