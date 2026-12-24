@@ -55,10 +55,18 @@ function paintCaption(g,c,b,elapsed,A,moving){
  })
  g.restore()
 }
+// Styles set in two contrasting faces: the stressed word, then the words around it.
+// focus and rest are sizes, lead is the room a script needs, as a share of its size.
+const MOTION_PAIRS={
+ Editorial:{faces:['Pinyon Script','DM Serif Display'],focus:1.7,lead:1.08,rest:.66},
+ Keynote:{faces:['biasa','playfair'],focus:1.25,rest:.68,italic:true},
+ Dynamic:{faces:['bebas','Yellowtail'],focus:1.6,lead:.9,rest:.8},
+ Cinematic:{faces:['playfair','Instrument Sans'],focus:1.35,rest:.42,caps:true,spacing:.2}
+}
 // Both the tile and the video use clip-local time. No wall clock during export.
 function motionFonts(c){
- const main=c.ff||({Impact:'anton',Punch:'anton',Cinematic:'playfair',Dynamic:'bebas'}[c.motion]||'biasa')
- return [main,c.motion==='Editorial'?'playfair':'biasa']
+ const pair=MOTION_PAIRS[c.motion]
+ return [c.ff||pair?.faces[0]||({Impact:'anton',Punch:'anton'}[c.motion]||'biasa'),pair?.faces[1]||'biasa']
 }
 function motionWords(c){
  const words=c.name.trim().split(/\s+/)
@@ -79,11 +87,11 @@ function kineticLayout(g,c,w,h,thumbnail=false){
  const {words,focus,times}=motionWords(c),style=c.motion
  const faces=motionFonts(c).map(textFont)
  const fs=Math.min(w,h)*(c.sz||.092),lines=[]
- const uniform=['Highlight','Minimal','Cinematic'].includes(style)
- const addLine=(start,end,size,face,align=0,italic=false)=>{
+ const uniform=['Highlight','Minimal'].includes(style),pair=MOTION_PAIRS[style]
+ const addLine=(start,end,size,face,align=0,{italic=false,caps=style==='Impact',lead=1.16,spacing}={})=>{
   if(start>=end)return
-  const px=fs*size,font=textFaceCss(c,face,px,italic)
-  g.font=font;textSpacing(g,c,px)
+  const px=fs*size,font=textFaceCss(c,face,px,italic),track={spacing:c.spacing??spacing}
+  g.font=font;textSpacing(g,track,px)
   const gap=g.measureText(' ').width
   // Highlight scales the spoken word up to 8% from its centre; reserve that room
   // so a long word does not run into its neighbours.
@@ -91,13 +99,13 @@ function kineticLayout(g,c,w,h,thumbnail=false){
   let width=0
   const runs=[]
   for(let i=start;i<end;i++){
-   const text=style==='Impact'?words[i].toUpperCase():words[i]
+   const text=caps?words[i].toUpperCase():words[i]
    const length=g.measureText(text).width*(1+2*grow)
    if(i>start)width+=gap
    runs.push({i,text,x:width+length/2})
    width+=length
   }
-  lines.push({font,px,runs,width,align})
+  lines.push({font,px,runs,width,align,track,tall:px*lead})
  }
  g.save()
  if(uniform){
@@ -106,12 +114,14 @@ function kineticLayout(g,c,w,h,thumbnail=false){
   addLine(mid,words.length,.78,faces[0])
  }else{
   const edge=['Editorial','Punch','Dynamic'].includes(style)?1:0
-  addLine(0,focus,.52,faces[1],-edge)
-  addLine(focus,focus+1,style==='Impact'?1.52:1.25,faces[0])
-  addLine(focus+1,words.length,style==='Editorial'?.68:.52,faces[1],edge,style==='Editorial')
+  // A face the person picked has ordinary proportions, so it takes the ordinary size.
+  const own=c.ff||!pair,rest=pair?.rest||.52
+  addLine(0,focus,rest,faces[1],-edge,pair&&{...pair,lead:undefined})
+  addLine(focus,focus+1,style==='Impact'?1.52:own?1.25:pair.focus,faces[0],0,own?{}:{lead:pair.lead})
+  addLine(focus+1,words.length,rest,faces[1],edge,pair&&{...pair,lead:undefined})
  }
  g.restore()
- const width=Math.max(1,...lines.map(l=>l.width)),height=lines.reduce((v,l)=>v+l.px*1.16,0)
+ const width=Math.max(1,...lines.map(l=>l.width)),height=lines.reduce((v,l)=>v+l.tall,0)
  const fit=Math.min(1,w*(thumbnail?.86:.78)/width,h*(thumbnail?.82:.36)/height)
  const x=w*(c.x??.5),y=h*(c.y??.72),halfW=width*fit/2,halfH=height*fit/2,pad=c.bg?fs*fit*.16:0
  return {lines,fs,focus,times,width,height,fit,x,y,w:2*halfW,l:x-halfW-pad,r:x+halfW+pad,t:y-halfH-pad,b:y+halfH+pad}
@@ -133,10 +143,10 @@ function paintKinetic(g,c,b,elapsed,A={a:1,s:1,dx:0,dy:0,rot:0}){
  for(const line of b.lines){
   const placed=c.align==='left'?-b.width/2:c.align==='right'?b.width/2-line.width:c.align==='center'?-line.width/2:-line.width/2+line.align*(b.width-line.width)/2
   const x0=placed
-  g.font=line.font;textSpacing(g,c,line.px)
+  g.font=line.font;textSpacing(g,line.track,line.px)
   if(c.bg){
    g.save();g.shadowColor='transparent';g.shadowBlur=0;g.fillStyle=c.bg
-   g.fillRect(x0-line.px*.16,y+line.px*.08,line.width+line.px*.32,line.px*1.02)
+   g.fillRect(x0-line.px*.16,y+line.tall/2-line.px*.5,line.width+line.px*.32,line.px*1.02)
    g.restore()
   }
   for(const {i,text,x} of line.runs){
@@ -173,14 +183,14 @@ function paintKinetic(g,c,b,elapsed,A={a:1,s:1,dx:0,dy:0,rot:0}){
      dy=(.5-p)*line.px*.22;break
    }
    g.save()
-   g.translate(x0+x+dx,y+line.px*.58+dy);g.scale(size,size)
+   g.translate(x0+x+dx,y+line.tall/2+dy);g.scale(size,size)
    g.globalAlpha=motionUnit(fade*exit*opacity*A.a*(c.op??1))
    g.strokeStyle='#0009';g.lineWidth=line.px*.048;g.strokeText(text,0,0)
    g.fillStyle=color;g.fillText(text,0,0)
    paintTextMarks(g,{under:c.under,strike:c.strike},text,0,0,line.px,'center','middle')
    g.restore()
   }
-  y+=line.px*1.16
+  y+=line.tall
  }
  g.restore()
 }

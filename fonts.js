@@ -92,7 +92,7 @@ function styleFace(face,c){
 function faceReady(face,style){
  const italic=style?.italic?'italic ':''
  const weight=style?textWeight(style,face):face.w
- return ensureFace(face).then(()=>styleFace(face,style)).then(()=>document.fonts?document.fonts.load(italic+weight+' 40px '+face.f):null).catch(()=>null)
+ return ensureFace(face).then(()=>styleFace(face,style)).then(()=>document.fonts?Promise.all([italic,...face.i&&!italic?['italic ']:[]].map(way=>document.fonts.load(way+weight+' 40px '+face.f))):null).catch(()=>null)
 }
 // Extra room between letters, in ems. The last letter has none after it.
 function textSpacing(g,c,px){if('letterSpacing' in g)g.letterSpacing=(c?.spacing||0)*px+'px'}
