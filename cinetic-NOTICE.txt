@@ -1,6 +1,9 @@
 Piksel, Pita and Belah transitions (playback.js) and the Fokus entrance
 (animation.js) adapt techniques from Cinetic v3 (skills/cinetic-studio/scripts/fx.py:
-coarse_cut, bands, split and rack), https://github.com/Leonxlnx/cinetic
+coarse_cut, bands, split and rack). The pace review (pace.js) follows its
+scripts/tempo.py, and the rhythm guidance (abilities.js) and stereo placement of
+effects (soundmap.js) follow its effects.md, SKILL.md and tools.md.
+https://github.com/Leonxlnx/cinetic
 
 MIT License
 
