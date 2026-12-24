@@ -214,6 +214,29 @@ def a_preview_names_text_outside_the_safe_area_and_is_large_enough_to_judge(ctx)
     assert 'area aman' not in got, got
 
 @check
+def the_library_keeps_its_categories_and_search_in_view_with_many_files(ctx):
+    kinds = {'aud': 'wav', 'vid': 'mp4'}
+    media = {f'm{i}': {'name': f'Berkas {i}.{kinds[k]}', 'key': f'k{i}', 'kind': k, 'dur': 3} for i, k in enumerate(['aud', 'vid'] * 14, 1)}
+    clips = [{'type': 'media', 'id': f'c{i}', 'src': f'm{i}', 'name': 'x', 'start': i * 3, 'dur': 3, 'in': 0, 'track': 0, 'vol': 1} for i in range(1, 29)]
+    p = Page(ctx, Server(project(clips, media)))
+    for size in ({'width': 1400, 'height': 760}, {'width': 1400, 'height': 1000}):
+        p.p.set_viewport_size(size); p.wait(200)
+        for tab, names, search in (('Audio', ['Milik saya', 'Musik', 'Efek suara', 'Terpakai'], '#audioSearch'), ('Media', ['Semua'], '#mediaSearch')):
+            p("setPanel('media',true);assetKind=" + json.dumps(tab) + ";assetFilter='Semua';showAssets()")
+            for name in names:
+                p.p.locator('#libraryPanel .tools').get_by_role('button', name=name, exact=True).click(); p.wait(150)
+                hidden = p("""const hit=e=>{const r=e.getBoundingClientRect(),at=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return !!at&&(at===e||e.contains(at))}
+                  return [...document.querySelectorAll('#libraryPanel .tools button'),document.querySelector(""" + json.dumps(search) + """)].filter(e=>e.offsetParent&&!hit(e)).map(e=>e.textContent||e.id)""")
+                equal(hidden, [], f'{tab} {name} {size["height"]}')
+    p("assetKind='Audio';assetFilter='Milik saya';showAssets()"); p.wait(150)
+    lines = p("const t=$('binReconnect').firstChild,r=document.createRange();r.setStart(t,0);r.setEnd(t,'Hubungkan'.length);return r.getClientRects().length")
+    equal(lines, 1, 'the word Hubungkan is broken')
+    last = p.p.locator('#binGrid .binCell').last; last.scroll_into_view_if_needed(); p.wait(100)
+    assert p("return document.querySelector('#audioSearch').getBoundingClientRect().top>document.querySelector('#libraryPanel').getBoundingClientRect().top"), 'search scrolled away'
+    gap = p("assetFilter='Musik';renderLibrary();const a=$('audioHeading').getBoundingClientRect(),b=document.querySelector('#audioShelf .trackRow').getBoundingClientRect();return b.top-a.bottom")
+    assert gap < 24, f'Musik: {gap}px under its heading'
+
+@check
 def the_person_menu_sets_and_clears_the_clip(ctx):
     p = Page(ctx, Server(project([video()], {'m1': item()})))
     p("media.m1={kind:'vid',el:document.createElement('video')};setPanel('properties',true);sel='c1';propertyKey='';render();paintProperties();propertySub='Latar';propertyKey='';paintProperties()")
