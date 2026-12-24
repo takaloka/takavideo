@@ -176,7 +176,7 @@ const I={
  tr:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 6h7v12H4zM13 6h7v12h-7"/><path d="M11 12h2"/></svg>',
  note:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>'
 };
-const FX=['Retro Shake','Diamond','Play Day','Glitch','Zoom','Fade','Cahaya bocor','Kilau','Hentakan','Denyut','Kilat','Belah warna','Dorong pelan','Bingkai film','Kabut','Cahaya hangat','Pendar','Kamera'];
+const FX=[...CATALOG.effects];
 const FX_TUNE={
  Zoom:[['amt','Kekuatan',18,0,80,'%'],['peak','Puncak',50,10,90,'%']],
  Fade:[['inn','Masuk',25,0,80,'%'],['out','Keluar',25,0,80,'%']],
@@ -202,7 +202,7 @@ function zoomWave(p,peak){
  const u=p<=peak?p/Math.max(peak,.001):(1-p)/Math.max(1-peak,.001)
  return Math.sin(clamp(u,0,1)*Math.PI/2)**2
 }
-const TR=['Cross Dissolve','Dip hitam','Wipe','Whip','Zoom punch','Flash','Geser','Larut kabur','Lewat putih','Cahaya hangat','Piksel','Pita','Belah'];
+const TR=[...CATALOG.transitions];
 // Transitions that need both shots decoded at once; the last three recombine their pixels.
 const TR_PIXEL=['Piksel','Pita','Belah'],TR_BOTH=['Cross Dissolve','Wipe','Geser','Larut kabur',...TR_PIXEL];
 const TR_TUNE={
@@ -497,10 +497,7 @@ adjM.addEventListener('input',e=>{const c=cur(),k=e.target.dataset.k;if(!c||!k)r
 adjM.addEventListener('click',e=>{if(!e.target.closest('[data-reset]'))return;const c=cur();if(!c)return;save();delete c.adj;delete c.op;fillAdj();render()});
 function fillFlt(){const c=cur();if(!c)return;fltM.innerHTML='<h4>Filter</h4>'+[['','Tidak ada'],...Object.entries(FLT).map(([k,v])=>[k,v.n])].map(([k,n])=>`<button role="menuitemradio" aria-checked="${(c.flt||'')===k}" data-f="${k}">${n}</button>`).join('')}
 fltM.addEventListener('click',e=>{const b=e.target.closest('[data-f]'),c=cur();if(!b||!c)return;const k=b.dataset.f;if((c.flt||'')===k)return;save();if(k)c.flt=k;else delete c.flt;fillFlt();render()});
-function fillAni(){const c=cur();if(!c)return;const row=(side,k,n)=>`<button role="menuitemradio" aria-checked="${(c[side]||'')===k}" data-s="${side}" data-a="${k}">${n}</button>`,opts=[['','Tidak ada'],...Object.entries(ANI)];
- aniM.innerHTML='<h4>Masuk</h4>'+opts.map(([k,n])=>row('ain',k,n)).join('')+'<h4>Keluar</h4>'+opts.map(([k,n])=>row('aout',k,n)).join('')}
-aniM.addEventListener('click',e=>{const b=e.target.closest('[data-a]'),c=cur();if(!b||!c)return;const s0=b.dataset.s,k=b.dataset.a;if((c[s0]||'')===k)return;save();if(k)c[s0]=k;else delete c[s0];fillAni();
- S.t=s0==='ain'?c.start:Math.max(c.start,c.start+c.dur-.6);render();upd();if(!playing){const end=s0==='ain'?c.start+Math.min(.6,c.dur):c.start+c.dur-.01;const t0=performance.now(),from=S.t;(function step(){if(playing)return;S.t=Math.min(end,from+(performance.now()-t0)/1000);render();upd();if(S.t<end)requestAnimationFrame(step)})()}});
+function fillAni(){/* Bayangan: build mengganti bagian ini dengan compactAnimation.js (playback.py). Edit di sana. */
 function fillCrop(){const c=cur();if(!c)return;const k=c.crop||{},v=x=>Math.round((x||0)*100);
  cropM.innerHTML='<h4>Pangkas</h4>'+SL('t','Atas',0,45,v(k.t),x=>x+'%')+SL('b','Bawah',0,45,v(k.b),x=>x+'%')+SL('l','Kiri',0,45,v(k.l),x=>x+'%')+SL('r','Kanan',0,45,v(k.r),x=>x+'%')+'<button data-reset>Atur ulang</button>'}
 cropM.addEventListener('input',e=>{const c=cur(),k=e.target.dataset.k;if(!c||!k)return;slStart();const v=+e.target.value;e.target.nextElementSibling.textContent=v+'%';c.crop={...(c.crop||{}),[k]:v/100};if(!v)delete c.crop[k];if(!Object.keys(c.crop).length)delete c.crop;render()});
@@ -872,7 +869,7 @@ function mbox(c,t=S.t){c=keyedClip(c,t);const m=media[c.src],el=m.el,img=m.kind=
 /* ---------- look of one clip: adjust, filter, crop, opacity, in/out animation ---------- */
 const FLT={hangat:{n:'Hangat',f:'saturate(1.15) sepia(.12)',tp:.35},sejuk:{n:'Sejuk',f:'saturate(1.05)',tp:-.4},film:{n:'Film',f:'contrast(.9) saturate(.85) sepia(.2)',tp:.1},
  vivid:{n:'Cerah',f:'saturate(1.5) contrast(1.1)',tp:0},bw:{n:'Hitam putih',f:'grayscale(1) contrast(1.1)',tp:0},pudar:{n:'Pudar',f:'contrast(.8) brightness(1.08) saturate(.7)',tp:0}};
-const ANI={fade:'Fade',geser:'Geser',naik:'Naik',zoom:'Zoom',putar:'Putar',fokus:'Fokus'};
+const ANI={...CATALOG.animations};
 const sc=document.createElement('canvas'),sx=sc.getContext('2d');
 /* chroma key: pixels close to the key colour (by hue, not brightness) become see-through */
 const kc=document.createElement('canvas'),kx=kc.getContext('2d',{willReadFrequently:true});let noKey=null;
@@ -884,13 +881,7 @@ function keyOut(R,ck){const x0=Math.floor(R.x),y0=Math.floor(R.y),w=Math.ceil(R.
  const d=im.data;for(let i=0;i<d.length;i+=4){if(!d[i+3])continue;const r=d[i],g=d[i+1],bl=d[i+2],cb=-.1687*r-.3313*g+.5*bl-kcb,cr=.5*r-.4187*g-.0813*bl-kcr,dist=Math.sqrt(cb*cb+cr*cr);
   if(dist<thr+soft){const a=dist<=thr?0:(dist-thr)/soft;d[i+3]=d[i+3]*a;if(a>0&&kg>kr&&kg>kb&&g>Math.max(r,bl))d[i+1]=Math.max(r,bl)+(g-Math.max(r,bl))*a}}
  kx.putImageData(im,0,0);sx.clearRect(x0,y0,w,h);sx.drawImage(kc,0,0,w,h,x0,y0,w,h)}
-function anim(c,t){
- const A=Math.min(.5,c.dur/3),ei=c.ain&&ANI[c.ain]?clamp((t-c.start)/A,0,1):1,eo=c.aout&&ANI[c.aout]?clamp((c.start+c.dur-t)/A,0,1):1;
- const r={a:1,dx:0,dy:0,s:1,rot:0},ap=(k,e)=>{const q=1-(1-e)**3,u=1-q;
-  if(k==='fade')r.a*=q;if(k==='geser'){r.dx+=-u*W*.35;r.a*=q}if(k==='naik'){r.dy+=u*H*.18;r.a*=q}if(k==='zoom'){r.s*=.75+.25*q;r.a*=q}if(k==='putar'){r.rot+=u*-.5;r.s*=.8+.2*q;r.a*=q}};
- if(ei<1)ap(c.ain,ei);if(eo<1){ap(c.aout,eo);if(c.aout==='geser')r.dx=-r.dx}
- return r;
-}
+function anim(c,t){/* Bayangan: build mengganti bagian ini dengan animation.js (playback.py). Edit di sana. */
 function looks(c){const a=gradeValues(c),f=FLT[c.flt],p=[];
  if(f)p.push(f.f);if(a.br)p.push(`brightness(${1+a.br*.5})`);if(a.ct)p.push(`contrast(${1+a.ct*.5})`);if(a.sa)p.push(`saturate(${Math.max(0,1+a.sa)})`);
  return{grade:a,f:p.join(' ')||'none',tp:clamp((a.tp||0)+(f?f.tp:0),-1,1)}}
@@ -927,10 +918,7 @@ function composeFx(ctx,cv,off,W,H,fx,clock){
   if(f.n==='Dorong pelan'){const u=f.p*f.p*(3-2*f.p);sc*=1+fxTune(f,'amt',8)/100*u}
   if(f.n==='Kabut'){const amt=fxTune(f,'amt',25)/100;filt.push(`blur(${Math.max(.4,Math.min(W,H)*.012*amt).toFixed(2)}px) brightness(${(1+.05*amt).toFixed(3)})`)}
   if(f.n==='Fade'){const inn=fxTune(f,'inn',25)/100,out=fxTune(f,'out',25)/100;al*=easeMix(Math.min(inn?Math.min(1,f.p/inn):1,out?Math.min(1,(1-f.p)/out):1))}
-  const k=1-Math.abs(f.p-.5)*2;
-  if(f.n==='Whip'){dx+=(f.p-.5)*-W*.6*k;filt.push(`blur(${(k*14).toFixed(1)}px)`)}
-  if(f.n==='Zoom punch'){sc*=1+.3*k;filt.push(`blur(${(k*4).toFixed(1)}px)`)}
- }
+  const k=1-Math.abs(f.p-.5)*2;/* Bayangan: build mengganti bagian ini dengan playback.py (playback.py). Edit di sana. */
  ctx.save();ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
  ctx.globalAlpha=clamp(al,0,1);ctx.filter=filt.join(' ')||'none';
  ctx.translate(W/2+dx,H/2+dy);ctx.rotate(rot);ctx.scale(sc,sc);ctx.drawImage(off,-W/2,-H/2);ctx.restore();
@@ -942,7 +930,7 @@ function composeFx(ctx,cv,off,W,H,fx,clock){
    const x=rnd(i)*W,y=rnd(i+40)*H,r=(10+tw*26)*size*px;ctx.fillStyle=`rgba(255,255,255,${tw*tw})`;
    ctx.beginPath();ctx.moveTo(x,y-r);ctx.quadraticCurveTo(x,y,x+r*.35,y);ctx.quadraticCurveTo(x,y,x,y+r);ctx.quadraticCurveTo(x,y,x-r*.35,y);ctx.quadraticCurveTo(x,y,x,y-r);ctx.fill();
    ctx.beginPath();ctx.moveTo(x-r,y);ctx.quadraticCurveTo(x,y,x,y+r*.35);ctx.quadraticCurveTo(x,y,x+r,y);ctx.quadraticCurveTo(x,y,x,y-r*.35);ctx.quadraticCurveTo(x,y,x-r,y);ctx.fill()}}
-  if(f.n==='Flash'||f.n==='Dip hitam'){const k=1-Math.abs(f.p-.5)*2;ctx.fillStyle=f.n==='Flash'?`rgba(255,255,255,${k})`:`rgba(0,0,0,${k})`;ctx.fillRect(0,0,W,H)}
+  if(f.n==='Flash'/* Bayangan: build mengganti bagian ini dengan playback.py (playback.py). Edit di sana. */
   if(f.n==='Cahaya bocor'){const amt=fxTune(f,'amt',100)/100,rate=fxTune(f,'rate',100)/100,k=clamp(Math.min(f.p*5,(1-f.p)*5),0,1)*amt,R=Math.max(W,H);ctx.save();ctx.globalCompositeOperation='screen';
    const x=W*(-.2+1.4*((f.lt*.12*rate)%1)),y=H*(.3+.2*Math.sin(f.lt*.7*rate)),g1=ctx.createRadialGradient(x,y,0,x,y,R*.6);
    g1.addColorStop(0,`rgba(255,175,85,${.75*k})`);g1.addColorStop(.45,`rgba(255,90,60,${.35*k})`);g1.addColorStop(1,'rgba(255,60,60,0)');ctx.fillStyle=g1;ctx.fillRect(0,0,W,H);
@@ -997,30 +985,14 @@ function paintText(c,t,oc=off.getContext('2d')){
  b.lines.forEach((s,i)=>{oc.fillText(s,slip,i*b.lead);paintTextMarks(oc,c,s,slip,i*b.lead,b.fs,b.align,'alphabetic')});
  oc.restore();
 }
-function render(){
- const t=S.t,act=S.clips.filter(c=>t>=c.start&&t<c.start+c.dur);
- oc.fillStyle='#000';oc.fillRect(0,0,W,H);
- const vis=act.filter(c=>c.type==='gen'||isVis(c)).sort((a,b)=>b.track-a.track);
- for(const c of vis){
-  if(c.type==='gen'){scene(oc,c.sc,srcT(c,t));continue}
-  const m=media[c.src];if(m.kind==='vid'&&m.el.readyState<2)continue;
-  const b=mbox(c,t);if(b)drawClip(c,m,b,t);
- }
+function render(){/* Bayangan: build mengganti bagian ini dengan playback.js (playback.py). Edit di sana. */
  if(!S.clips.length){oc.fillStyle='#6f6d66';oc.font=`500 ${Math.round(Math.min(W,H)*.04)}px -apple-system,BlinkMacSystemFont,Segoe UI,system-ui,sans-serif`;oc.textAlign='center';
   oc.fillText('Tekan + untuk mengimpor video atau gambar',W/2,H/2);oc.textAlign='start'}
  for(const c of act.filter(c=>c.type==='text'&&!c.layered).sort((a,b)=>b.track-a.track))paintTextPlaced(c,t);
- // video sync
- for(const k in media){const m=media[k];if(m.kind==='img')continue;
-  const c=act.find(c=>c.type==='media'&&c.src===k);
-  if(!c){if(!m.el.paused)m.el.pause();continue}
-  const lt=srcT(c,t);setVol(m,S.tracks[c.track].m?0:clamp(c.vol??1,0,1));setNr(m,clamp(+c.nr||0,0,1));
-  if(m.el.playbackRate!==sp(c))m.el.playbackRate=sp(c);
-  if(playing){if(m.el.paused){m.el.currentTime=lt;m.el.play().catch(()=>{})}else if(Math.abs(m.el.currentTime-lt)>.3)m.el.currentTime=lt}
-  else{if(!m.el.paused)m.el.pause();if(Math.abs(m.el.currentTime-lt)>.04)m.el.currentTime=lt}
- }
+ // video sync/* Bayangan: build mengganti bagian ini dengan playback.js (playback.py). Edit di sana. */
  // compose with effects
  const fx=act.filter(c=>c.type==='fx').map(c=>({n:c.name,p:(t-c.start)/c.dur,lt:t-c.start,tune:c.tune}));
- for(const c of S.clips){if(!c.tr||!TR.includes(c.tr.n))continue;const e=c.start+c.dur,d=c.tr.d||.5;if(t<e-d/2||t>=e+d/2||!nextOf(c))continue;fx.push({n:c.tr.n,p:(t-(e-d/2))/d,lt:t-(e-d/2)})}
+ for(const c of S.clips){if(!c.tr/* Bayangan: build mengganti bagian ini dengan playback.js (playback.py). Edit di sana. */
  composeFx(ctx,cv,off,W,H,fx,S.t);
  // selected video or image: frame and resize handle
  const st=S.clips.find(c=>c.id===sel);

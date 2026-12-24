@@ -124,8 +124,10 @@ test('every property in the panel is explained to the AI',async()=>{
  const names=(text,re)=>[...text.matchAll(re)].map(m=>m[1])
  const list=(id,re)=>names(html.match(new RegExp('const '+id+'=([\\s\\S]*?);'))[1],re)
  const same=(got,want,what)=>assert.deepEqual(Object.keys(got).sort(),[...new Set(want)].sort(),what)
- same(abilities.effects,list('FX',/'([^']+)'/g),'effects')
- same(abilities.transitions,list('TR',/'([^']+)'/g),'transitions')
+ // Names come from catalog.js, the one list the editor, server and tool text read.
+ const CATALOG=Function((await src('catalog.js'))+';return CATALOG')()
+ same(abilities.effects,CATALOG.effects,'effects')
+ same(abilities.transitions,CATALOG.transitions,'transitions')
  same(abilities.blends,list('BL',/\['([^']+)'/g).filter(Boolean),'blends')
  same(abilities.masks,html.match(/const MK=\{([^}]*)\}/)[1].split(',').map(x=>x.split(':')[0]),'masks')
  // Whatever the panel writes on a clip, minus what the timeline itself holds.
