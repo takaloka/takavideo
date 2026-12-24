@@ -1162,7 +1162,7 @@ async function exportVideo(){
   catch(e){say(e?.code==='declined'?'Penyimpanan tidak jadi.':e?.code==='host_unavailable'?'Aplikasi ini belum bisa menyimpan file. Buka editor ini di browser komputer.':e?.code==='rate_limited'?'Tunggu sebentar, lalu tekan Simpan lagi.':'Gagal menyimpan: '+(e?.message||e))}
  };
  await Promise.all([...new Set(S.clips.filter(c=>c.type==='text').map(c=>c.ff||'biasa'))].map(key=>faceReady(textFont(key))));
- await Promise.all(S.clips.filter(c=>c.type==='text'&&(c.bold||c.italic)).flatMap(c=>(c.motion?motionFonts(c):[c.ff||'biasa']).map(key=>faceReady(textFont(key),c))));
+ await Promise.all(S.clips.filter(c=>c.type==='text'&&(c.bold||c.italic||c.weight)).flatMap(c=>(c.motion?motionFonts(c):[c.ff||'biasa']).map(key=>faceReady(textFont(key),c))));
  S.t=0;render();await sleep(400);render();
  if(!rec)return;
  r.start(500);setPlay(true);say('Menyimpan video… 0%. Biarkan tab ini terbuka. Esc untuk batal.',true);

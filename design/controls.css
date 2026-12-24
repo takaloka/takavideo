@@ -144,6 +144,8 @@ dialog.ev-pop .studio-choice svg,#propertyView .studio-choice svg{width:var(--ca
  width:var(--panel-field-height);min-height:var(--panel-field-height);padding:0;
  border:0;background:transparent;color:var(--ink-muted);cursor:pointer
 }
+#propertyView .textSplit:not(:has(.swatchRow))>button[title^='Atur ulang']{order:1}
+#propertyView .textSplit>.typeRow{margin-left:auto}
 #propertyView .typeRow{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:var(--space-2)}
 #propertyView .typeRow .typeMark{
  width:var(--panel-row);min-width:var(--panel-row);height:var(--panel-row);min-height:var(--panel-row);

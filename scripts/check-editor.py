@@ -171,6 +171,30 @@ def chroma_strength_belongs_to_one_clip(ctx):
     equal(sorted(got), [.4, .8])
 
 @check
+def bold_is_one_button_even_when_the_ai_chose_a_weight(ctx):
+    p = Page(ctx, Server(project([text(weight=800)])))
+    p("setPanel('properties',true);sel='c2';propertyKey='';render();paintProperties()")
+    got = []
+    for _ in range(3):
+        got.append(p("return [document.querySelector('#propertyView .markBold').getAttribute('aria-pressed'),cur().weight??null,cur().bold??null,!!$('fontWeightTrigger')]"))
+        p.p.locator('#propertyView .markBold').click(); p.wait(100)
+    equal(got, [['true', 800, None, False], ['false', None, None, False], ['true', None, True, False]])
+    p("cur().align='left';propertyKey='';paintProperties()")
+    ends = p("return [...document.querySelectorAll('#propertyView .textSplit>button[title^=Atur]')].filter(b=>!b.parentElement.querySelector('.swatchRow')&&b.offsetParent).map(b=>Math.round(b.parentElement.getBoundingClientRect().right-b.getBoundingClientRect().right))")
+    assert ends and max(ends) < 2, ends
+
+@check
+def text_size_is_shown_and_typed_in_pixels(ctx):
+    p = Page(ctx, Server(project([text(sz=.061)])))
+    p("setPanel('properties',true);sel='c2';propertyKey='';render();paintProperties()")
+    equal(p("return $('fontSizeTrigger').textContent.trim()"), '66 px')
+    p.p.locator('#fontSizeTrigger').click(); p.p.get_by_role('menuitemradio', name='120 px', exact=True).click(); p.wait(100)
+    assert abs(p("return cur().sz") - 120 / 1080) < 1e-6
+    field = p.p.get_by_label('Nilai Ukuran'); equal(field.input_value(), '120')
+    field.fill('54 px'); field.press('Enter'); p.wait(150)
+    assert abs(p("return cur().sz") - .05) < 1e-6, p("return cur().sz")
+
+@check
 def the_person_menu_sets_and_clears_the_clip(ctx):
     p = Page(ctx, Server(project([video()], {'m1': item()})))
     p("media.m1={kind:'vid',el:document.createElement('video')};setPanel('properties',true);sel='c1';propertyKey='';render();paintProperties();propertySub='Latar';propertyKey='';paintProperties()")

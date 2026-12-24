@@ -287,3 +287,10 @@ test('a tab without the footage leaves preview work to the tab that has it',asyn
  assert.equal(await poll(['m9']),undefined)
  await later(10000,async()=>assert.equal((await poll(['m9']))?.action,'frame'))
 })
+test('a tab in the background leaves the export to the one on screen',async()=>{
+ const s=studio(),{revision}=await s.save(withClip())
+ const poll=async hidden=>(await (await s.post('/browser',{type:'poll',revision,hasMedia:true,available:['m1'],hidden})).json()).job
+ await s.call('control_studio',{revision,action:'export',format:'mp4',resolution:1080,fps:30})
+ assert.equal(await poll(true),undefined)
+ assert.equal((await poll(false))?.action,'export')
+})

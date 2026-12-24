@@ -140,7 +140,7 @@ async function commandTick(){
  commandBusy=true
  let interval
  try{
-  const {job}=await post('/browser',{type:'poll',revision,available:Object.keys(media),hasMedia:!!Object.keys(media).length})
+  const {job}=await post('/browser',{type:'poll',revision,available:Object.keys(media),hasMedia:!!Object.keys(media).length,hidden:document.hidden})
   lastPoll=Date.now();bridgeError='';bridgeFailures=bridgeRetryAt=0;if(!job)return
   let chain=Promise.resolve()
   const report=(state,payload)=>chain=chain.catch(()=>{}).then(async()=>{
