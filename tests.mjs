@@ -758,6 +758,31 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
   const wrong=await (await req('/mcp',{id:9,method:'tools/call',params:{name:'save_story',arguments:{version:view.version,brief:{captions:'kadang'}}}},who)).json()
   assert.ok(wrong.result.isError)
  }
+ // Source facts: baked cuts warn at clip edges, credits and AI labels are asked for.
+ {
+  const who='media-facts'
+  const q={ar:'9:16',tracks:[{k:'text',m:false},{k:'video',m:false},{k:'video',m:false}],
+   media:{m1:{name:'bicara',key:'mf1',kind:'vid',dur:20},m2:{name:'arsip pantai',key:'mf2',kind:'vid',dur:9},m3:{name:'ilustrasi pabrik',key:'mf3',kind:'vid',dur:9}},markers:[],
+   clips:[{id:'c1',type:'media',src:'m1',name:'bicara',start:0,in:4.95,dur:6,track:2},
+    {id:'c2',type:'media',src:'m2',name:'arsip',start:1,in:0,dur:2,track:1,vol:0},
+    {id:'c3',type:'media',src:'m3',name:'ai',start:3.5,in:0,dur:2,track:1,vol:0}]}
+  await req('/project',{project:q,revision:'0'},who)
+  let s=await invoke('read_timeline',{},who)
+  const r=await invoke('edit_clips',{revision:s.revision,steps:[
+   {op:'set',src:'m1',settings:{media:{cuts:[5,12],focus:[.45,.38]}}},
+   {op:'set',src:'m2',settings:{media:{origin:'arsip'}}},
+   {op:'set',src:'m3',settings:{media:{origin:'generate',credit:'Dibuat dengan AI'}}}]},who)
+  const reasons=r.qc.checks.alerts.map(x=>x.reason)
+  assert.ok(reasons.some(x=>x.startsWith('Sisa potongan bawaan sumber')),reasons.join('|'))
+  assert.ok(reasons.includes('Sumber tanpa kredit: arsip pantai'))
+  assert.ok(reasons.includes('Gambar AI tanpa label di layar'))
+  s=await invoke('read_timeline',{},who)
+  assert.deepEqual(s.project.media.m1.cuts,[5,12]);assert.deepEqual(s.project.media.m1.focus,[.45,.38])
+  const fixed=await invoke('edit_clips',{revision:s.revision,steps:[{op:'set',id:'c1',settings:{in:5.05}},{op:'set',src:'m2',settings:{media:{credit:'Arsip publik'}}},{op:'compose',layers:[{text:'ILUSTRASI · AI',time:3.5,end:5.5}]}]},who)
+  assert.deepEqual(fixed.qc.checks.alerts.filter(x=>/potongan bawaan|kredit|label/.test(x.reason)),[])
+  const bad=await (await req('/mcp',{id:9,method:'tools/call',params:{name:'edit_clips',arguments:{revision:fixed.revision,steps:[{op:'set',src:'m1',settings:{media:{origin:'curian'}}}]}}},who)).json()
+  assert.ok(bad.result.isError)
+ }
  console.log('Sound effects: '+lib.SFX_ALL.length+' effects, deterministic WAV, sizes, classic files, AI placement and limits passed')
 }
 {
