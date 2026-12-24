@@ -675,6 +675,7 @@ ruler.addEventListener('dblclick',e=>{const k=e.target.closest('.mk');if(k){S.ma
 
 /* ---------- actions ---------- */
 function setPlay(p){
+ if(p&&typeof stopSound==='function')stopSound()
  if(p&&S.clips.some(c=>c.nr>0)){audioGraph();AC?.resume?.().catch(()=>{})}
  playing=p;if(p&&S.t>=total()-.02)S.t=0;
  if(!p&&rec)stopRec(false);

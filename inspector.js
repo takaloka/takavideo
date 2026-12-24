@@ -48,7 +48,7 @@ function updateAudioShelf(rows){
  const score=$('audioShelf').querySelector('.trackRow')
  score.hidden=assetFilter!=='Musik'||!score.textContent.toLowerCase().includes(query)
  let effects=0
- for(const item of $('audioShelf').querySelectorAll('.sfxRow')){item.hidden=assetFilter!=='Efek suara'||!item.dataset.find.includes(query);if(!item.hidden)effects++}
+ for(const item of $('audioShelf').querySelectorAll('[data-sfx]')){item.hidden=assetFilter!=='Efek suara'||!item.dataset.find.includes(query);if(!item.hidden)effects++}
  $('audioHeading').textContent=assetFilter
  for(const b of $('audioCategories').children)b.setAttribute('aria-pressed',String(b.textContent===assetFilter))
  const empty=$('audioEmpty')
@@ -220,14 +220,14 @@ function showAssets(){
    assetFilter=label;$('audioSearch').value='';renderLibrary()
   })
   $('audioSearch').oninput=()=>renderLibrary()
-  const row=elementAt(shelf,'button','trackRow')
-  row.type='button'
+  const row=elementAt(shelf,'div','trackRow sfxRow scoreRow')
   const text=elementAt(row,'span','trackText')
   elementAt(text,'span','trackName','Studio Lights')
   elementAt(text,'span','trackMeta','120 BPM · 00:08')
-  elementAt(row,'span','trackAdd','+').setAttribute('aria-hidden','true')
-  row.title='Tambahkan Studio Lights ke Media'
-  row.onclick=()=>{if(!rec&&!loading&&ready)addScore()}
+  listenButton(row,SCORE_KEY,'Studio Lights')
+  const place=elementAt(row,'button','trackAdd','+')
+  place.type='button';place.title='Tambahkan Studio Lights ke Media';place.setAttribute('aria-label',place.title)
+  place.onclick=()=>{if(!rec&&!loading&&ready)addScore()}
   // Built-in effects: listen, or add at the playhead. Same row as Studio Lights, two equal round icon buttons.
   for(const fx of SFX_ALL){
    const item=elementAt(shelf,'div','trackRow sfxRow')
@@ -235,15 +235,13 @@ function showAssets(){
    const label=elementAt(item,'span','trackText')
    elementAt(label,'span','trackName',fx.name)
    elementAt(label,'span','trackMeta',fx.cat+' · '+fx.dur.toFixed(2).replace('.',',')+' dtk')
-   const listen=elementAt(item,'button','trackAdd sfxListen')
-   listen.type='button';listen.innerHTML=I.play;listen.setAttribute('aria-pressed','false')
-   listen.setAttribute('aria-label','Dengarkan '+fx.name);listen.title='Dengarkan'
-   listen.onclick=()=>{previewSfx(fx.id,listen)}
+   listenButton(item,sfxKey(fx.id),fx.name)
    const put=elementAt(item,'button','trackAdd','+')
    put.type='button';put.setAttribute('aria-label','Tambahkan '+fx.name+' di playhead');put.title='Tambahkan di playhead'
    put.onclick=()=>{if(!rec&&!loading&&ready)addSfx(fx.id)}
   }
  }
+ if(!audio)settleSound()
  if(files)return
  const split=elementAt(assetView,'div','assetSplit')
  const rail=elementAt(split,'div','assetRail')
