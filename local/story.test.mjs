@@ -160,3 +160,17 @@ test('two accents in one caption are explained',async()=>{
  const s=await studio()
  await assert.rejects(s.call('edit_dialogue',{revision:(await s.read()).revision,cuts:[],subtitles:true,motion:{style:'auto',accents:[{word:0,style:'Punch'},{word:1,style:'Punch'}]}}),/satu aksen/i)
 })
+
+test('stretches with sound but no words are named, so a lost sentence is not mistaken for silence',async()=>{
+ const s=await studio(),m=await s.map()
+ // Words end near 9.6 s and the clip runs to 12: too short to mention.
+ assert.deepEqual(m.unheard,[])
+ const p=project();p.clips[0].dur=18
+ const long=await (await studio(p)).map()
+ assert.equal(long.unheard.length,1)
+ near(long.unheard[0].start,9.55);near(long.unheard[0].end,18);assert.equal(long.unheard[0].src,'m1')
+ // Without any transcript there is nothing to compare with; needTranscript covers that.
+ const q=project();delete q.media.m1.words
+ const none=await (await studio(q)).map()
+ assert.deepEqual(none.unheard,[]);assert.deepEqual(none.needTranscript,['m1'])
+})

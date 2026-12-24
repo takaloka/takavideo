@@ -1,16 +1,27 @@
 let model
 function modelProgress(files,{file,loaded,total}){
  files.set(file,{loaded,total})
- // Whisper Base fetches encoder and decoder in parallel.
+ // Whisper fetches encoder and decoder in parallel.
  if(files.size<2)return null
  let done=0,size=0
  for(const f of files.values()){done+=f.loaded;size+=f.total}
  return Math.min(100,Math.floor(done*100/size))
 }
 async function recognizeSpeech(asr,data){
+ const {heard,lost}=withoutLoops(await listenTo(asr,data,['word',true]))
+ for(const [from,to] of lost){
+  if(to-from<1)continue
+  // Alone and not allowed to repeat itself, the stretch often comes out right.
+  const part=data.slice(Math.round(from*16000),Math.round(to*16000))
+  const again=withoutLoops(await listenTo(asr,part,[true],{no_repeat_ngram_size:3})).heard
+  heard.push(...again.map(({text,timestamp:[a,b]})=>({text,timestamp:[from+a,Math.min(to,from+(b??to-from))]})))
+ }
+ return heard.sort((a,b)=>a.timestamp[0]-b.timestamp[0])
+}
+async function listenTo(asr,data,modes,extra){
  const duration=data.length/16000
- const options={language:'indonesian',task:'transcribe',chunk_length_s:28,stride_length_s:4}
- for(const return_timestamps of ['word',true]){
+ const options={language:'indonesian',task:'transcribe',chunk_length_s:28,stride_length_s:4,...extra}
+ for(const return_timestamps of modes){
   const {chunks=[]}=await asr(data,{...options,return_timestamps})
   const spoken=chunks.filter(c=>c.text?.trim())
   const valid=spoken.filter(({timestamp})=>{
@@ -20,6 +31,22 @@ async function recognizeSpeech(asr,data){
   if(return_timestamps===true)return valid.flatMap(chunk=>alignPhrase(chunk,data))
   if(valid.length===spoken.length&&valid.length)return valid
  }
+}
+// A recogniser that loses the thread repeats a word or phrase, often until the
+// sound ends. That is not what was said, so it is cut and its span reported.
+function withoutLoops(chunks){
+ const key=chunks.map(c=>c.text.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')),heard=[],lost=[]
+ for(let i=0;i<chunks.length;){
+  let until=/(.{1,4})\1{11}/u.test(key[i])?i+1:0
+  for(let n=1;n<=8&&!until;n++){
+   let j=i+n
+   while(j<key.length&&key[j]===key[j-n])j++
+   if(j-i>=n*(n===1?6:4))until=j
+  }
+  if(until){lost.push([chunks[i].timestamp[0],chunks[until-1].timestamp[1]]);i=until}
+  else heard.push(chunks[i++])
+ }
+ return {heard,lost}
 }
 // Only estimate missing word times. Prefer a quiet 20 ms window near
 // each predicted boundary and keep adjacent words in source order.
@@ -53,7 +80,7 @@ self.onmessage=async({data})=>{
    env.backends.onnx.wasm.numThreads=1
    const files=new Map()
    let previous=''
-   model=await pipeline('automatic-speech-recognition','Xenova/whisper-base',{quantized:true,progress_callback:e=>{
+   model=await pipeline('automatic-speech-recognition','Xenova/whisper-small',{quantized:true,progress_callback:e=>{
     if(e.status!=='progress'||e.total<=5000000||!e.total)return
     const percent=modelProgress(files,e)
     const progress=percent===null?Math.floor(e.loaded/1e6)+' MB':percent+'%'
