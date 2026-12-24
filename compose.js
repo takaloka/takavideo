@@ -54,7 +54,8 @@ async function composeLayers(p,layers,seq,refs,getSamples){
   if(l.sfx!=null){
    fx=sfxById(l.sfx)
    requireEdit(fx,'efek suara tidak dikenal: '+l.sfx)
-   end??=l.time+fx.dur
+   // An effect is only as long as itself: a longer end would be silence or an error.
+   end=Math.min(end??Infinity,l.time+fx.dur)
   }
   requireEdit(Number.isFinite(l.time)&&Number.isFinite(end)&&l.time>=0&&end-l.time>=1/30-1e-9,'time dan end dalam detik timeline, end setelah time')
   const dur=end-l.time,id='c'+ ++seq

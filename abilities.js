@@ -32,7 +32,7 @@ function abilityGuide(){
    'Cross Dissolve':'One shot melts into the next: time passing, association.','Dip hitam':'Through black: an ending, a held breath.','Wipe':'An edge replaces the picture, with a direction.','Whip':'Fast blurred swing in a direction: energy, elsewhere.','Zoom punch':'Rush inward into the next shot.','Flash':'Through a white burst: impact, a photograph.',
    'Geser':'Both shots slide together as one strip.','Larut kabur':'Melts through blur: memory, losing focus.','Lewat putih':'Through white: waking, clearing.','Cahaya hangat':'Through a warm bloom of light.'},
   textMotion:'Styles for motion: '+motionStyles().join(', ')+'. Editorial (script with serif), Keynote (sans with serif italic), Dynamic (tall sans with brush script) and Cinematic (serif with small spaced capitals) pair two faces around the stressed word; the others keep one voice. They time words to speech when used through edit_dialogue subtitles.',
-  sounds:'sfx ids: '+SFX_ALL.map(x=>x.id).join(', ')+'. A sound can announce, land, contradict or continue what is seen. Silence is also a choice.',
+  sounds:'Library with lengths and uses on read_timeline.sounds. sfx ids: '+SFX_ALL.map(x=>x.id).join(', ')+'. A sound can announce, land, contradict or continue what is seen. Silence is also a choice.',
   reach:'Masks are shapes; person is what separates people from their background. Layers are flat sheets standing in real space (rx, ry, z, Kamera); there are no solid 3D models, and lanes, not z, decide what covers what. Footage cannot be generated here. When an idea needs a shot that does not exist, draw it with graphic and text, find another image for the same meaning, or tell the user exactly what to record.'
  }
 }

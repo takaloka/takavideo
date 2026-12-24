@@ -509,7 +509,7 @@ export default {async fetch(req,env,ctx){
  }
  return reply({content:[txt({revision,standard:n==='read_timeline'?standard:{name:standard.name,version:standard.version,stages:standard.stages},qc:p?quality(p,review):null,
   ...(p&&n==='editorial_qc'?{schedule:reviewSchedule(p),repairs:reviewRepairs(p),creative:critique(p,storyFor(p,await (await b.get(key+'/story/v1'))?.json()))}:{}),
-  ...(n==='read_timeline'?{styleMemory:await readStyle(),project:p,controls:controlGuide()}:{})})]})
+  ...(n==='read_timeline'?{styleMemory:await readStyle(),project:p,sounds:soundGuide(p),controls:controlGuide()}:{})})]})
  }
  if(n==='studio_status'){
  const {job}=await jobRead(),{image,audio,token,...info}=job||{state:'idle'}

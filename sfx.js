@@ -65,6 +65,39 @@ const SFX_ALL=[...SFX,...SFX_CLASSIC]
 const sfxById=id=>SFX_ALL.find(s=>s.id===id)
 const sfxKey=id=>'sfx-'+id
 const sfxFromKey=key=>typeof key==='string'&&key.startsWith('sfx-')?sfxById(key.slice(4)):null
+// What each group of sounds is for, so the AI picks a sound by the moment it serves
+// instead of by name. Facts and fit, not rules: the meaning of the scene decides.
+const SFX_USE={
+ Transisi:'pergantian adegan, masuk atau keluar B-roll, build-up sebelum poin, penutup bagian',
+ Antarmuka:'teks, tombol, grafik atau item daftar muncul; benar atau salah; layar dan aplikasi',
+ Kamera:'foto, kilat, zoom atau fokus ke detail',
+ Ketukan:'aksen ritmis, hitungan, penekanan pada ketukan musik',
+ Lucu:'humor, kontras atau kejutan ringan; hindari pada nada serius',
+ Suasana:'lapisan ruang di bawah satu bagian (penonton, angin, tegang); taruh pelan',
+ Klasik:'versi awal whoosh, pop dan shutter proyek ini'
+}
+const SCORE_INFO={src:'score:studio-lights-v1',name:'Studio Lights',dur:8,bpm:120,beats:16,bars:4,
+ character:'instrumental hangat dan tenang, akor lembut, kick ringan',
+ use:'latar di bawah suara; ulang dengan klip berurutan tiap 8 dtk (sambungan di batas bar), volume sekitar 0.08-0.15 saat ada ucapan'}
+// The library as the AI sees it on read_timeline: every effect with its length
+// (an effect cannot run longer than itself), the built-in music, and the audio
+// already in the project.
+function soundGuide(p){
+ const used=new Map()
+ for(const c of p?.clips||[])used.set(c.src,(used.get(c.src)||0)+1)
+ const project=Object.entries(p?.media||{}).filter(([,m])=>m.kind==='aud').map(([src,m])=>{
+  const fx=sfxFromKey(m.key)
+  return {src,name:m.name,dur:+(+m.dur||0).toFixed(2),from:fx?'sfx:'+fx.id:m.key===SCORE_INFO.src.slice(6)?SCORE_INFO.src:'file',clips:used.get(src)||0}
+ })
+ return {
+  sfx:SFX_ALL.map(x=>({id:x.id,cat:x.cat,dur:x.dur,tags:x.tags})),
+  groups:SFX_USE,
+  music:[SCORE_INFO],
+  project,
+  place:'compose layer {sfx:id,time} (end optional, at most time+dur) or {src:"score:studio-lights-v1",time,end}; media audio in project by its src. Imported songs: inspect_source.music for beats and energy.',
+  decide:'Untuk tiap bagian story_map putuskan musik, efek, atau hening yang disengaja, catat di idea.sound. Suara mengikuti momen yang perlu dirasakan (kemunculan, pergantian, hitungan, penutup, kontras), bukan setiap potongan. Jangan menimpa kata penting; efek dan musik di bawah ucapan.'
+ }
+}
 const sfxFrames=s=>Math.round(s.dur*SFX_RATE)
 const sfxSize=s=>s.cat==='Klasik'?sfxClassicBytes(s.id).length:44+sfxFrames(s)*4
 

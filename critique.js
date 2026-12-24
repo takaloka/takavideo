@@ -87,6 +87,27 @@ function critiqueMark(p,at){
  for(const ch of JSON.stringify(parts))h=Math.imul(h^ch.codePointAt(0),16777619)
  return (h>>>0).toString(36)
 }
+// What the soundtrack does around the moments that change the picture, and where it
+// competes with speech. Facts: a quiet entrance can be right, a loud hit can be the point.
+function critiqueSound(p,rows,added,sounds,saved,passages){
+ const level=(c,u)=>keyValue(c,'vol',u)*10**((c.gainDb||0)/20)
+ const isFx=c=>!!sfxFromKey(p.media[c.src]?.key)
+ const speech=(a,b)=>rows.filter(r=>r.start<b&&r.end>a)
+ // Text that only repeats the words being spoken is a subtitle, not an entrance to mark.
+ const plain=s=>String(s).toLowerCase().replace(/[^\p{L}\p{N}\s]/gu,'').split(/\s+/).filter(Boolean)
+ const subtitle=c=>{if(c.type!=='text')return false;const own=plain(c.name),near=new Set(speech(c.start-1,c.start+c.dur+1).flatMap(r=>plain(r.text)));return own.length&&own.every(w=>near.has(w))}
+ const quietEntrances=added.filter(c=>(c.type==='gen'||c.ain)&&!subtitle(c))
+  .filter(c=>!sounds.some(s=>s.start>=c.start-.25&&s.start<=c.start+.35))
+  .sort((a,b)=>a.start-b.start).slice(0,12).map(c=>({id:c.id,time:+c.start.toFixed(2),what:String(c.name||'').slice(0,40)}))
+ const loudOverWords=sounds.filter(c=>isFx(c)&&level(c,0)>.5).map(c=>{const w=speech(c.start,c.start+Math.min(c.dur,.4))[0];return w&&{id:c.id,time:+c.start.toFixed(2),word:w.text,level:+level(c,0).toFixed(2)}}).filter(Boolean).slice(0,12)
+ const musicOverSpeech=sounds.filter(c=>!isFx(c)&&c.dur>=2).map(c=>{
+  const said=speech(c.start,c.start+c.dur),avg=[.1,.3,.5,.7,.9].reduce((s,u)=>s+level(c,u),0)/5
+  return said.length&&avg>.35&&{id:c.id,start:+c.start.toFixed(2),end:+(c.start+c.dur).toFixed(2),level:+avg.toFixed(2),words:said.length}
+ }).filter(Boolean).slice(0,8)
+ const undecided=saved.passages.filter(x=>x.idea&&!x.idea.sound&&passages.some(q=>q.id===x.id)).map(x=>x.id)
+ return {effects:sounds.filter(isFx).length,music:sounds.filter(c=>!isFx(c)).length,quietEntrances,loudOverWords,musicOverSpeech,undecided,
+  library:'read_timeline.sounds',use:'Facts, not faults. quietEntrances: graphics and layers that enter with no sound starting within 0.35 s. undecided: passages whose idea has no sound decision (music, effect or deliberate silence).'}
+}
 function critique(p,saved){
  const rows=storyRows(p),layers=critiqueLayers(p),spans=critiqueMotion(p,layers),total=timelineEnd(p)
  const speaking=new Set(rows.map(r=>r.id)),speakers=new Set([...speaking].map(id=>p.clips.find(c=>c.id===id).src))
@@ -123,7 +144,7 @@ function critique(p,saved){
  look.plates.share=+(look.plates.seconds/Math.max(total,.01)).toFixed(3)
  return {passages,look,still:critiqueStill(spans,0,total).slice(0,3),
   sameArrangement:[...ways].filter(([,ids])=>ids.length>1).sort((a,b)=>b[1].length-a[1].length).map(([how,ids])=>({how,passages:ids,of:passages.length})),
-  reused,busiest,sounds:sounds.length,
+  reused,busiest,sounds:sounds.length,sound:critiqueSound(p,rows,added,sounds,saved,passages),
   ideaNotOnScreen:passages.filter(x=>x.see&&!x.added&&!x.sounds&&!spans.some(([a,b])=>b>x.start+.05&&a<x.end-.05)).map(x=>x.id),
   unseen:passages.filter(x=>!x.seen||x.seen.stale||x.seen.basis!=='frames').map(x=>x.id),
   notLanding:passages.filter(x=>x.seen&&!x.seen.stale&&!x.seen.lands).map(x=>x.id),
