@@ -1,5 +1,5 @@
 // Playback timing, read by browser_info: where a frame's time goes while playing.
-const perf={needLow:(()=>{try{return localStorage.getItem('takavideo.previewLow')==='1'}catch{return false}})(),frames:[],gaps:[],clip:{},hold:0,reset(){this.frames=[];this.gaps=[];this.clip={};this.hold=0;this.phase=null}}
+const perf={needLow:(()=>{try{return localStorage.getItem('takavideo.previewLow')==='1'}catch{return false}})(),frames:[],gaps:[],clip:{},hold:0,reset(){this.frames=[];this.gaps=[];this.clip={};this.hold=0;this.phase=null;this.video=null;this.drawn=0}}
 function perfPhase(a,b,c,d,e,m,filter){
  const k=perf.phase||(perf.phase={draw:0,grade:0,mask:0,composite:0,n:0,filtered:0,src:''})
  k.draw+=b-a;k.grade+=c-b;k.mask+=d-c;k.composite+=e-d;k.n++;if(filter&&filter!=='none')k.filtered++
@@ -12,7 +12,7 @@ function gpuName(){
 }
 // Micro benchmark on this machine: the same video frame drawn several ways, flushed each time.
 function perfBench(){
- const m=Object.values(media).find(x=>x.kind==='vid'&&x.el.readyState>=2);if(!m)return null
+ const here=S.clips.find(c=>isVis(c)&&media[c.src]?.kind==='vid'&&S.t>=c.start&&S.t<c.start+c.dur),m=here&&playerFor(here).el.readyState>=2?playerFor(here):Object.values(media).find(x=>x.kind==='vid'&&x.el.readyState>=2);if(!m)return null
  const run=(label,setup,n=12)=>{
   const c=document.createElement('canvas');c.width=360;c.height=640;const g=c.getContext('2d')
   g.drawImage(m.el,0,0,360,640);g.getImageData(0,0,1,1)
@@ -56,7 +56,9 @@ function perfReport(){
  const q=(a,p)=>a.length?+[...a].sort((x,y)=>x-y)[Math.min(a.length-1,Math.floor(a.length*p))].toFixed(1):0
  const clips=Object.entries(perf.clip).map(([id,e])=>({id,ms:+(e.ms/e.n).toFixed(2),n:e.n})).sort((a,b)=>b.ms-a.ms).slice(0,12)
  return {frames:perf.frames.length,renderP50:q(perf.frames,.5),renderP95:q(perf.frames,.95),gapP50:q(perf.gaps,.5),gapP95:q(perf.gaps,.95),
-  slowGaps:perf.gaps.filter(g=>g>50).length,hold:perf.hold,low:!!perf.low,clips,canvas:[W,H],gpu:gpuName(),bench:(()=>{try{return perfBench()}catch(e){return String(e)}})(),
+  slowGaps:perf.gaps.filter(g=>g>50).length,hold:perf.hold,drawn:perf.drawn,half:picture.half,
+  video:perf.video&&{shown:perf.video.n,missed:perf.video.missed,stepP50:q(perf.video.steps,.5),stepP95:q(perf.video.steps,.95),stepMax:q(perf.video.steps,1),jumps:perf.video.steps.filter(x=>x>70).length},
+  quality:Object.fromEntries(Object.entries(media).filter(([,m])=>m.kind==='vid'&&m.el.getVideoPlaybackQuality).map(([k,m])=>{const v=m.el.getVideoPlaybackQuality();return [k,[v.totalVideoFrames,v.droppedVideoFrames,m.el.videoWidth+'x'+m.el.videoHeight]]})),low:!!perf.low,clips,canvas:[W,H],gpu:gpuName(),bench:(()=>{try{return perfBench()}catch(e){return String(e)}})(),
   phase:perf.phase&&Object.fromEntries(Object.entries(perf.phase).map(([k,v])=>[k,typeof v==='number'&&!['n','filtered'].includes(k)?+(v/perf.phase.n).toFixed(2):v]))}
 }
 window.__perfReport=()=>perfReport();window.__exportProbe=j=>exportProbe(j||{})
@@ -83,6 +85,44 @@ function coversFrame(c,t,joins){
  if(A.a<1||A.dx||A.dy||A.s<1||A.rot)return false
  const b=mbox(c,t)
  return !!b&&b.l<=0&&b.t<=0&&b.l+b.w>=W&&b.t+b.h>=H
+}
+// A 30 fps clip on a 60 Hz screen has a new picture every second refresh. Drawing the same
+// one again costs a full texture upload, which starves the decoder on small GPUs, so wait
+// for the browser to announce a new picture. The 100 ms floor covers edits made while playing.
+const picture={seen:new Map(),scene:'',at:0,half:false,n:0,missed:0}
+function watchPicture(el){
+ if(el.pictureWatch||typeof el.requestVideoFrameCallback!=='function')return
+ el.pictureWatch=true
+ const tick=(now,meta)=>{
+  el.pictureSeq=(el.pictureSeq||0)+1
+  const v=perf.video||(perf.video={n:0,missed:0,steps:[]})
+  if(!el.paused){
+   v.n++
+   const missed=el.pictureNo?Math.max(0,meta.presentedFrames-el.pictureNo-1):0
+   v.missed+=missed;picture.n++;picture.missed+=missed
+   // Losing one picture in ten: draw every second one at an even pace instead of dropping at random.
+   if(picture.n>=60){if(picture.missed>6)picture.half=true;picture.n=picture.missed=0}
+   if(el.pictureTime!=null&&meta.mediaTime>el.pictureTime&&v.steps.length<3000)v.steps.push((meta.mediaTime-el.pictureTime)*1000)
+  }
+  el.pictureNo=meta.presentedFrames;el.pictureTime=meta.mediaTime
+  if(el.paused)el.pictureWatch=false
+  else el.requestVideoFrameCallback(tick)
+ }
+ el.requestVideoFrameCallback(tick)
+}
+// True when nothing on screen has changed since the last draw.
+function samePicture(act,vis,joins){
+ if(!playing||rec||perf.probe){picture.scene='';return false}
+ for(const c of vis)if(c.type==='media'&&media[c.src]?.kind==='vid')watchPicture(playerFor(c).el)
+ const still=!joins.length&&act.every(c=>(c.type==='media'&&(media[c.src]?.kind!=='vid'||typeof playerFor(c).el.requestVideoFrameCallback==='function'))&&!(isVis(c)&&(c.rev||c.keys||c.ain||c.aout||c.stab)))
+ const scene=still&&vis.some(c=>media[c.src].kind==='vid')?previewStep+S.ar+vis.map(c=>c.id).join():''
+ const fresh=vis.some(c=>c.type==='media'&&media[c.src]?.kind==='vid'&&picture.seen.get(c.id)!==(playerFor(c).el.pictureSeq||0))
+ const now=performance.now()
+ if(scene&&scene===picture.scene&&!fresh&&now-picture.at<100||picture.half&&now-picture.at<28)return true
+ picture.scene=scene;picture.at=now;picture.seen.clear()
+ for(const c of vis)if(c.type==='media'&&media[c.src]?.kind==='vid')picture.seen.set(c.id,playerFor(c).el.pictureSeq||0)
+ perf.drawn=(perf.drawn||0)+1
+ return false
 }
 function coveredBelow(vis,t,joins){
  const hidden=new Set()
@@ -309,6 +349,7 @@ function render(encoding=false){
  const vis=act.filter(c=>c.type==='gen'||isVis(c)).sort((a,b)=>b.track-a.track)
  // Hold the last complete composite while the browser decodes a seek.
  if(vis.some(c=>!available(c))){if(playing)perf.hold++;return false}
+ if(samePicture(act,vis,joins))return
  if(rec?.offline&&joins.some(({a,b,n})=>['Cross Dissolve','Wipe','Geser','Larut kabur'].includes(n)&&(!available(a)||!available(b))))return false
  previewResolution()
  oc.fillStyle='#000';oc.fillRect(0,0,W,H)

@@ -309,3 +309,35 @@ html[data-pointer-input] :is(button,summary,a,select,input,textarea,[role=button
 .bar input[type=range]::-webkit-slider-runnable-track,#zoom::-webkit-slider-runnable-track{height:2px;background:var(--border);border-radius:2px}
 .bar input[type=range]::-webkit-slider-thumb,#zoom::-webkit-slider-thumb{margin-top:-4px}
 .bar input[type=range]::-moz-range-track,#zoom::-moz-range-track{height:2px;background:var(--border);border:0;border-radius:2px}
+
+/* Ikon seragam: ujung membulat, ukuran satu, tombol persegi */
+.ev-ic svg:not([stroke=none]),.ev-pop button svg:not([stroke=none]),#workspace header svg{stroke-width:var(--icon-stroke);stroke-linecap:round;stroke-linejoin:round}
+.bar .ev-ic#bPlay svg{width:14px;height:14px}
+#cbar .ev-ic,#tbar .ev-ic{height:var(--icon-button-compact)}
+.ev-pop button.cmd::after{content:attr(title);width:auto;height:auto;border:0;transform:none;margin:0}
+.ev-pop button.cmd:disabled{opacity:var(--control-opacity-disabled);cursor:default}
+.ev-pop button.cmd:disabled:hover{background:none}
+.ev-pop button.cmd[aria-pressed=true] svg{color:var(--clip)}
+@media(max-width:639px){
+ #stage #cbar:not([hidden]){flex-wrap:nowrap;left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:calc(100% - 2*var(--space-2))}
+ #stage #cbar .sep{margin:0 3px}
+ #stage #cbar #lyS{display:none}
+ #stage #moreMenu{width:200px;left:auto;right:var(--space-6);transform:none}
+}
+.clip .lb svg{stroke-linecap:round;stroke-linejoin:round}
+#lay .row :is(.lk,.spk) svg{width:14px;height:14px;stroke-linecap:round;stroke-linejoin:round}
+@media(min-width:640px){#sheetClose{display:none}}
+@media(max-width:639px){
+ #workspace #toggleProps{display:inline-flex}
+ body.sheet{padding-bottom:var(--sheet,0px)}
+ body.sheet .tl{height:150px;min-height:0;flex:none}
+ body.sheet #workspace #properties{display:flex;position:fixed;inset:auto 0 0;width:auto;max-height:38dvh;z-index:20;border-top:var(--hairline) solid var(--border);border-radius:var(--radius-xl) var(--radius-xl) 0 0;padding-bottom:env(safe-area-inset-bottom)}
+ body.sheet #propertyView{height:auto;flex:0 1 auto;overflow:hidden}
+ body.sheet #propertyView .propertyBody{overflow:auto;overscroll-behavior:contain}
+ body.sheet #propertyView nav.categories{padding-right:calc(var(--icon-button) + var(--space-4))}
+ body.sheet #stage :is(#cbar,#tbar){display:none!important}
+ body.sheet #propertyView nav.categories button:only-child{text-align:start;padding-left:12px}
+ #sheetClose{position:absolute;top:calc((var(--panel-header) - var(--icon-button))/2);right:var(--space-2)}
+ .tl .clip{scroll-margin-top:30px}
+}
+@media(pointer:coarse){:root{--icon:18px}}

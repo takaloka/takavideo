@@ -420,7 +420,7 @@ function updateMediaShelf(rows){
  empty.textContent=query?'Media tidak ditemukan.':assetFilter==='Semua'?'Impor media untuk mengisi koleksi.':'Tidak ada '+assetFilter.toLowerCase()+'.'
 }
 function paintProperties(){
- if(!hasInspector.matches)return
+ if(!hasInspector.matches&&!sheetOpen)return
  const c=cur(),m=c&&mInfo[c.src]
  const transition=transitionId&&S.clips.find(x=>x.id===transitionId&&sel===x.id&&nextOf(x))
  if(!transition)transitionId=null

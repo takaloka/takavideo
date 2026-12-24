@@ -11,11 +11,11 @@ Studio memakai tema gelap dengan warna aksen untuk menunjukkan pilihan dan fokus
 
 ## Ikon
 
-- Kanvas `24 × 24`, garis `1.7` (`icon-stroke`), `fill="none"`, `stroke="currentColor"`, ujung garis bawaan (tidak dibulatkan).
+- Kanvas `24 × 24`, garis `1.7` (`icon-stroke`), `fill="none"`, `stroke="currentColor"`, ujung dan sudut garis membulat (`round`).
 - Bentuk mengisi area tengah **kira-kira 16 × 16 sampai 18 × 18** (koordinat 3–21). Ikon yang lebih kecil terlihat tipis, yang lebih besar terlihat tebal; keduanya salah.
 - Bentuk diletakkan di tengah kanvas, tidak menempel ke satu sisi.
-- Hanya `play` dan `pause` yang terisi penuh.
-- Ikon toolbar memakai `--icon` (14px).
+- Hanya `play`, `pause` dan titik tiga yang terisi penuh.
+- Ikon toolbar, bilah melayang dan menu memakai `--icon` (16px, 18px di layar sentuh).
 - Warna: `ink-muted` saat diam, `ink` saat disorot atau aktif, opasitas 0,3 saat nonaktif.
 - File ikon di grup **Icons** memakai warna tetap (`#9c9a92`) agar terlihat di halaman ini; di kode, ganti dengan `currentColor`.
 
@@ -23,12 +23,14 @@ Studio memakai tema gelap dengan warna aksen untuk menunjukkan pilihan dan fokus
 
 | Komponen | Ukuran | Bentuk |
 | --- | --- | --- |
-| Tombol ikon | `icon-button` (28px), `icon-button-compact` (26px) | latar transparan saat diam |
+| Tombol ikon | `icon-button` (28px), `icon-button-compact` (28px) | latar transparan saat diam |
 | Tombol aksi | `action-height` (26px), `action-inset` (8px per sisi) | gunakan `studioAction` |
 | Label dan angka | 11px | gunakan `panel-label` dan `panel-number` |
 | Popover | lebar 200–220px | `surface-raised`, tepi `border`, `radius-xl`, `shadow-pop`, baris `menu-row` |
 | Toast | satu baris teks, di tengah bawah pratinjau | sama dengan bilah melayang |
 | Klip timeline | `clip-height` di jalur `track-height` | `radius-sm`, gagang 10px di kiri-kanan |
+
+Di bawah 640px bilah klip hanya satu baris (volume, laju, sesuaikan, pangkas, Lainnya), dan Properti tampil sebagai panel bawah (`body.sheet`). Klip efek dan grafik membuka panel itu sendiri.
 
 Gunakan `bundle.css` dan `controls.css` bersama. Ubah ukuran terpusat di `tokens.css`. Pastikan satu tombol Impor tetap tersedia saat daftar kosong maupun berisi.
 
