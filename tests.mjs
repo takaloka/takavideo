@@ -422,6 +422,33 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
   assert.equal(withBlur('contrast(1.2)',{blur:0}),'contrast(1.2)')
   console.log('Fokus entrance racks into focus and adds its blur to existing filters')
  }
+{
+  // Pace and loudness (pace.js), after Cinetic's tempo.py and ITU-R BS.1770-4.
+  const P=Function(readFileSync('pace.js','utf8')+';return {paceMeasure,paceSummary,loudness,paceText}')()
+  const w=16,h=16,frame=v=>new Uint8ClampedArray(w*h*4).fill(v)
+  assert.deepEqual(P.paceMeasure(frame(10),frame(20),w,h),[0,0,0])
+  const centre=frame(0);for(let y=4;y<12;y++)for(let x=4;x<12;x++)centre.fill(255,(y*w+x)*4,(y*w+x)*4+3)
+  assert.deepEqual(P.paceMeasure(frame(0),centre,w,h),[.25,1,0])
+  // 10 s: busy, then 3 s nearly still, then busy again.
+  const rows=[];for(let i=2;i<100;i++){const t=+(i/10).toFixed(1),still=t>=4&&t<7;rows.push({t,area:still?.005:.2,center:still?.01:.3,outside:.1})}
+  const r=P.paceSummary(rows,10)
+  assert.equal(r.quiet.length,1);assert.ok(r.quiet[0].start>=3.7&&r.quiet[0].end<=7)
+  assert.ok(r.weakest[0].start>=3.7&&r.weakest[0].end<=7.1)
+  assert.ok(r.strongest.meanArea>=.19)
+  // EBU Tech 3341 case 1: 1 kHz sine at -23 dBFS in both channels reads -23.0 LUFS.
+  const sec=20,n=48000*sec,amp=10**(-23/20),sine=new Float32Array(n).map((_,i)=>amp*Math.sin(2*Math.PI*1000*i/48000))
+  const L=P.loudness([sine,sine])
+  assert.ok(Math.abs(L.lufs+23)<=.1,'LUFS '+L.lufs)
+  // A quarter-rate sine sampled 45 degrees off its peak: samples read -9 dB, the waveform reaches -6 dB.
+  const tp=new Float32Array(48000).map((_,i)=>.5*Math.sin(Math.PI/2*i+Math.PI/4))
+  const T=P.loudness([tp,tp])
+  assert.ok(Math.abs(T.samplePeak+9)<=.1&&Math.abs(T.truePeak+6)<=.3,JSON.stringify(T))
+  assert.equal(P.loudness([new Float32Array(48000),new Float32Array(48000)]).lufs,null)
+  const text=P.paceText(r,L)
+  assert.ok(text.length<1200&&text.includes('Diam panjang')&&text.includes('-23 LUFS'))
+  assert.ok(studioPage.includes('async function reviewPace(j)'))
+  console.log('Pace review: changed area, quiet runs, weakest windows, BS.1770 loudness and true peak passed')
+ }
  assert.ok(!studioPage.includes('SPD.map('))
  assert.ok(studioPage.includes('function animationTimes(c)'))
  const p={ar:'16:9',tracks:[{k:'video',m:false}],media:{m1:{name:'demo',key:'a',kind:'vid',dur:5}},markers:[],clips:[{type:'media',name:'demo',id:'c2',src:'m1',start:0,in:0,track:0,dur:5,ain:'zoom',aout:'geser',ainDur:1.6,aoutDur:.8}]}
@@ -764,6 +791,15 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
   assert.ok(fx.every(c=>c.name.includes(' · ')&&c.vol>0&&c.vol<=.6))
   const again=await invoke('edit_clips',{revision:after.revision,dryRun:true,steps:[{op:'sound_map',settings:{}}]},who)
   assert.equal(again.changes.layers,undefined)
+  // A moment on the right of the frame sounds a little to the right; centre and returns stay centred.
+  const side={...q,clips:[...q.clips.slice(0,1),{...q.clips[1],id:'c5',x:.85,zm:.5}]}
+  await req('/project',{project:side,revision:after.revision},who)
+  const s2=await invoke('read_timeline',{},who)
+  await invoke('edit_clips',{revision:s2.revision,steps:[{op:'sound_map',settings:{density:'utama'}}]},who)
+  const panned=await invoke('read_timeline',{},who),sfx=panned.project.clips.filter(c=>panned.project.media[c.src]?.key?.startsWith('sfx-'))
+  const at=t=>sfx.find(c=>Math.abs(c.start-t)<.3)
+  assert.equal(at(1.85).pan,.49)
+  assert.equal(at(3.95).pan,undefined)
  }
  // The brief: asked in rounds, saved structured, confirmation drops when it changes.
  {
@@ -1412,7 +1448,7 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
  }
  const mixer=mixer=>[{op:'set',track:1,settings:{mixer}}]
  const local=(studioAction,step={})=>[{op:'set',settings:{studioAction},...step}]
- const commands={export_check:{},export_probe:{},freeze:{id:'c1',time:2},stabilize:{id:'c1'},select_clip:{id:'c1'},select_left:{time:1},select_right:{time:2},import_media:{},reconnect:{src:'m1'},remove_media:{src:'m1'},restore_project:{},scan_source:{src:'m1'},review_frames:{},browser_info:{}}
+ const commands={export_check:{},export_probe:{},freeze:{id:'c1',time:2},stabilize:{id:'c1'},select_clip:{id:'c1'},select_left:{time:1},select_right:{time:2},import_media:{},reconnect:{src:'m1'},remove_media:{src:'m1'},restore_project:{},scan_source:{src:'m1'},review_frames:{},review_pace:{},browser_info:{}}
  const schema=catalog.find(t=>t.name==='control_studio').inputSchema.properties.action.enum
  const old=['listen','transcribe','play','pause','seek','frame','fit','zoom','undo','redo','beats','backup','export']
  assert.deepEqual(schema.filter(k=>!old.includes(k)).sort(),Object.keys(commands).sort())
