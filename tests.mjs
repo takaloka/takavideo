@@ -449,6 +449,31 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
   assert.ok(studioPage.includes('async function reviewPace(j)'))
   console.log('Pace review: changed area, quiet runs, weakest windows, BS.1770 loudness and true peak passed')
  }
+{
+  // One name, every list: the UI, the server's checks, the AI's guide and the tool text must agree,
+  // so a feature added in one place cannot silently stay invisible or unvalidated in another.
+  const src=f=>readFileSync(f,'utf8'),u=src('updated.html'),sv=src('server.js'),ab=src('abilities.js'),ai=src('ai.js')
+  const quoted=s=>[...s.matchAll(/'([^']+)'/g)].map(m=>m[1]),same=(a,b,what)=>assert.deepEqual([...new Set(a)].sort(),[...new Set(b)].sort(),what)
+  const TR=quoted(u.match(/const TR=\[([^\]]*)\]/)[1])
+  same(quoted(sv.match(/check\(\[([^\]]*)\]\.includes\(c\.tr\.n\)\)/)[1]),TR,'transitions: server check')
+  same([...sv.match(/const spec=\{(.*?)\}\[c\.tr\.n\]/)[1].matchAll(/'?([A-Z][\w ]+?)'?:\{/g)].map(m=>m[1]),TR,'transitions: server tune spec')
+  same([...u.match(/const TR_TUNE=\{([\s\S]*?)\n\};/)[1].matchAll(/^ '?([^':]+)'?:\{/gm)].map(m=>m[1]),TR,'transitions: TR_TUNE')
+  same([...ab.match(/transitions:\{([\s\S]*?)\},\n/)[1].matchAll(/'([^']+)':'/g)].map(m=>m[1]),TR,'transitions: abilities')
+  same(sv.match(/tr \{n:([^,]+),/)[1].split('/'),TR,'transitions: tool text')
+  const grouped=key=>[...u.match(new RegExp('"'+key+'":\\{(.*?)\\}(,|\\n)'))[1].matchAll(/\[([^\]]*)\]/g)].flatMap(m=>[...m[1].matchAll(/"([^"]+)"/g)].map(x=>x[1]))
+  same(grouped('Transisi'),TR,'transitions: library groups')
+  const ANI=[...u.match(/const ANI=\{(.*?)\}/)[1].matchAll(/(\w+):'/g)].map(m=>m[1])
+  same(quoted(ai.match(/requireEdit\(\[([^\]]*)\]\.includes\(v\),'Animasi/)[1]),ANI,'animations: ai.js')
+  same(sv.match(/ain\/aout ([\w/]+),/)[1].split('/'),ANI,'animations: tool text')
+  const FX=quoted(sv.match(/function effectNames\(\)\{return \[([^\]]*)\]/)[1])
+  same(sv.match(/Effects ([^.]+)\./)[1].split('/'),FX,'effects: tool text')
+  same([...ab.match(/effects:\{([\s\S]*?)\},\n  transitions/)[1].matchAll(/'?([A-Z][\w ]*?)'?:'/g)].map(m=>m[1].trim()),FX,'effects: abilities')
+  same(grouped('Efek'),FX,'effects: library groups')
+  const MASKS=quoted(sv.match(/\['circle'[^\]]*\]/)[0])
+  same(quoted(ai.match(/\['circle'[^\]]*\]/)[0]),MASKS,'masks: ai.js')
+  same(sv.match(/mask ([\w/]+)/)[1].split('/'),MASKS,'masks: tool text')
+  console.log('Transition, animation, effect and mask names agree across UI, server, AI guide and tool text')
+ }
  assert.ok(!studioPage.includes('SPD.map('))
  assert.ok(studioPage.includes('function animationTimes(c)'))
  const p={ar:'16:9',tracks:[{k:'video',m:false}],media:{m1:{name:'demo',key:'a',kind:'vid',dur:5}},markers:[],clips:[{type:'media',name:'demo',id:'c2',src:'m1',start:0,in:0,track:0,dur:5,ain:'zoom',aout:'geser',ainDur:1.6,aoutDur:.8}]}
