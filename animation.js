@@ -1,6 +1,7 @@
 // Durations are timeline seconds. Keep a shared boundary after a trim or speed edit.
 function animationTimes(c){
- const a=c.ain?(c.ainDur??1.2):0,b=c.aout?(c.aoutDur??1.2):0
+ // Fokus is a rack into focus: a hit of six to twelve frames, not a breath.
+ const a=c.ain?(c.ainDur??(c.ain==='fokus'?.2:1.2)):0,b=c.aout?(c.aoutDur??(c.aout==='fokus'?.2:1.2)):0
  const scale=Math.min(1,c.dur/(a+b||1))
  return {ain:a*scale,aout:b*scale}
 }
@@ -24,6 +25,8 @@ function previewAnimation(c,side){
  const from=side==='ain'?c.start:end-duration
  previewRange(from,Math.min(end-.00001,from+duration))
 }
+// A blur(px) filter for an animation's softness, added to any filter already set.
+function withBlur(f,A){return A?.blur>.05?((!f||f==='none')?'':f+' ')+'blur('+A.blur.toFixed(2)+'px)':f}
 function anim(c,t){
  const times=animationTimes(c)
  const r={a:1,dx:0,dy:0,s:1,rot:0}
@@ -35,6 +38,9 @@ function anim(c,t){
   if(k==='naik')r.dy=u*H*.14
   if(k==='zoom')r.s=1-.18*u
   if(k==='putar'){r.rot=-.32*u;r.s=1-.15*u}
+  // After Cinetic's rack (MIT): already visible at its start, moving fastest
+  // while soft, so the word lands sharp on its baseline.
+  if(k==='fokus'){r.a=1-.6*u*u;r.dx=(out?-1:1)*u*W*.015;r.blur=u*Math.min(W,H)*.005}
  }
  const local=t-c.start
  if(times.ain&&local<times.ain)apply(c.ain,local/times.ain,false)

@@ -45,12 +45,12 @@ console.log('New effect settings round trip and invalid key rejection passed')
  assert.ok(!(await call('edit_timeline',{revision:saved.revision,clips:saved.project.clips.filter(c=>c.id!=='c30')})).isError)
  console.log('Effect tune values persist and reject foreign or out-of-range settings')
 }
-for(const n of ['Cross Dissolve','Dip hitam','Wipe','Whip','Zoom punch','Flash','Geser','Larut kabur','Lewat putih','Cahaya hangat']){
+for(const n of ['Cross Dissolve','Dip hitam','Wipe','Whip','Zoom punch','Flash','Geser','Larut kabur','Lewat putih','Cahaya hangat','Piksel','Pita','Belah']){
  const p=await current(),clips=[{...edits[0],tr:{n,d:.3}},...effects]
  assert.ok(!(await call('edit_timeline',{revision:p.revision,clips})).isError)
  assert.deepEqual((await current()).project.clips,clips)
 }
-console.log('Ten transitions persisted and reloaded')
+console.log('Thirteen transitions persisted and reloaded')
 {
  const before=await current()
  assert.ok(!(await call('edit_timeline',{revision:before.revision,clips:before.project.clips.map(c=>c.id===edits[0].id?{...c,tr:{n:'Whip',d:.4,tune:{dir:'r',blur:140,slide:80}}}:c)})).isError)
@@ -66,6 +66,12 @@ console.log('Ten transitions persisted and reloaded')
  assert.ok(!(await call('edit_timeline',{revision:tuned.revision,clips:tuned.project.clips.map(c=>c.id===edits[0].id?{...c,tr:{n:'Cross Dissolve',d:.3}}:c)})).isError)
  const built=(await import('node:fs')).readFileSync('editor.html','utf8')
  for(const name of ['Geser','Larut kabur','Lewat putih','Cahaya hangat'])assert.ok(built.includes("n==='"+name+"'"),name+' missing from transition paint')
+ for(const fn of ['function pixelCut','function bandCut','function seamCut','function captureShots'])assert.ok(built.includes(fn),fn+' missing from build')
+ for(const [tr,bad] of [[{n:'Piksel',d:.5,tune:{amt:150}},false],[{n:'Piksel',d:.5,tune:{amt:10}},true],[{n:'Pita',d:.6,tune:{dir:'d',n:6,blur:120}},false],[{n:'Pita',d:.6,tune:{n:12}},true],[{n:'Pita',d:.6,tune:{dir:'v'}},true],[{n:'Belah',d:.5,tune:{dir:'h',bend:60}},false],[{n:'Belah',d:.5,tune:{dir:'l'}},true],[{n:'Belah',d:.5,tune:{amt:50}},true]]){
+  const now=await current(),res=await call('edit_timeline',{revision:now.revision,clips:now.project.clips.map(c=>c.id===edits[0].id?{...c,tr}:c)})
+  assert.equal(!!res.isError,bad,JSON.stringify(tr))
+  if(!bad)assert.deepEqual((await current()).project.clips.find(c=>c.id===edits[0].id).tr,tr)
+ }
  console.log('Transition tune values persist and reject foreign or out-of-range settings')
 }
 const dialogProject={...project,tracks:[{k:'video',m:false},{k:'video',m:false}],markers:[{t:2,label:'mid'},{t:4,label:'after'}],media:{m1:{...project.media.m1,dur:12,words:[[1,2,'Aku'],[3,5,'eh'],[5,6,'suka'],[7,9,'baca.']]}},clips:[{...project.clips[0],in:1,sp:2,track:1},{...project.clips[0],id:'c3',start:.5,dur:3,in:2,vol:0}]}
@@ -399,6 +405,22 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
   assert.ok(d.ain+d.aout<=.400001)
   selectAnimation(c,'aout','')
   assert.equal(c.aoutDur,undefined)
+ }
+ {
+  // Fokus: visible at once, racks from soft and offset to sharp on its place in 0.2 s.
+  const c={start:1,dur:3,ain:'fokus'}
+  assert.equal(animationTimes(c).ain,.2)
+  const first=anim(c,1),mid=anim(c,1.1),late=anim(c,1.2)
+  assert.ok(first.a>=.4&&first.a<.5&&first.blur>5&&first.dx>20)
+  assert.ok(mid.blur<first.blur&&mid.dx<first.dx&&mid.a>first.a)
+  assert.equal(late.a,1);assert.ok(!late.blur&&!late.dx)
+  const out=anim({start:1,dur:3,aout:'fokus'},3.95)
+  assert.ok(out.dx<0&&out.blur>0)
+  const {withBlur}=Function('const W=1920,H=1080,clamp=(v,a,b)=>Math.max(a,Math.min(v,b));'+readFileSync('animation.js','utf8')+';return {withBlur}')()
+  assert.equal(withBlur('none',{blur:3}),'blur(3.00px)')
+  assert.equal(withBlur('contrast(1.2)',{blur:1.5}),'contrast(1.2) blur(1.50px)')
+  assert.equal(withBlur('contrast(1.2)',{blur:0}),'contrast(1.2)')
+  console.log('Fokus entrance racks into focus and adds its blur to existing filters')
  }
  assert.ok(!studioPage.includes('SPD.map('))
  assert.ok(studioPage.includes('function animationTimes(c)'))

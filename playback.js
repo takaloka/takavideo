@@ -82,7 +82,7 @@ function coversFrame(c,t,joins){
  const k=keyedClip(c,t),cr=k.crop||{}
  if((k.op??1)<1||k.rot||cr.l>0||cr.r>0||cr.t>0||cr.b>0)return false
  const A=anim(c,t)
- if(A.a<1||A.dx||A.dy||A.s<1||A.rot)return false
+ if(A.a<1||A.dx||A.dy||A.s<1||A.rot||A.blur)return false
  const b=mbox(c,t)
  return !!b&&b.l<=0&&b.t<=0&&b.l+b.w>=W&&b.t+b.h>=H
 }
@@ -162,7 +162,7 @@ function syncPlayers(act,t,joins=[]){
  // Keep both ends seekable even when scrubbing backwards into a blend.
  const held=new Map()
  for(const {a,b,n} of joins){
-  if(!['Cross Dissolve','Wipe','Geser','Larut kabur'].includes(n))continue
+  if(!TR_BOTH.includes(n))continue
   for(const c of [a,b])if(!exportFrames?.has(c.id)&&isAV(c)&&!act.includes(c))held.set(playerFor(c),c)
  }
  const assigned=new Map(act.filter(isAV).map(c=>[playerFor(c),c]))
@@ -228,11 +228,82 @@ function paintClip(c,t){
  const b=mbox(c,local)
  if(b)return drawPlaced(c,exportFrames?.get(c.id)||playerFor(c),b,local)
 }
+// Transitions adapted from Cinetic v3 (MIT, Leonxlnx/cinetic, scripts/fx.py):
+// coarse_cut, bands and split, rebuilt on 2D canvas. Both shots are painted
+// once into scratch canvases over whatever lies below, then recombined.
+const trScratch=[0,1,2,3,4].map(()=>document.createElement('canvas'))
+function scratch(i,w,h){const c=trScratch[i];if(c.width!==w||c.height!==h){c.width=w;c.height=h}return c}
+function captureShots(oc,paintA,paintB){
+ const cv=oc.canvas,w=cv.width,h=cv.height,base=scratch(0,w,h),A=scratch(1,w,h),B=scratch(2,w,h)
+ const copy=(to,from)=>{const g=to.getContext('2d');g.save();g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='copy';g.globalAlpha=1;g.filter='none';g.drawImage(from,0,0);g.restore()}
+ copy(base,cv);paintA();copy(A,cv);copy(cv,base);paintB();copy(B,cv);copy(cv,base)
+ return [A,B]
+}
+function trSmooth(x){const y=clamp(x,0,1);return y*y*(3-2*y)}
+function plain(oc){oc.save();oc.setTransform(1,0,0,1,0,0);oc.globalAlpha=1;oc.filter='none';oc.globalCompositeOperation='source-over'}
+// Piksel: detail drains into a coarse grid around the centre, the shot changes
+// once at the coarsest level, then the new picture resolves. Neighbouring grid
+// sizes of the same shot cross-fade so the pitch never jumps.
+function pixelBlocks(oc,src,cell,alpha){
+ const w=src.width,h=src.height
+ if(cell<=1.01){oc.globalAlpha=alpha;oc.drawImage(src,0,0);return}
+ const ox=((-w/2)%cell+cell)%cell,oy=((-h/2)%cell+cell)%cell
+ const rw=Math.ceil((w+ox)/cell)+1,rh=Math.ceil((h+oy)/cell)+1,small=scratch(cell>=24?3:4,rw,rh),g=small.getContext('2d')
+ g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.clearRect(0,0,rw,rh);g.drawImage(src,ox/cell,oy/cell,w/cell,h/cell)
+ oc.imageSmoothingEnabled=false;oc.globalAlpha=alpha;oc.drawImage(small,-ox,-oy,rw*cell,rh*cell);oc.imageSmoothingEnabled=true
+}
+function pixelCut(oc,W,H,p,A,B,tr){
+ const peak=.42,cell=Math.max(4,Math.round(Math.min(A.width,A.height)*.045*trTune(tr,'amt',100)/100))
+ const src=p<peak?A:B,u=p<peak?p/peak:(1-p)/(1-peak),scale=u*Math.log2(cell)
+ const lo=2**Math.floor(scale),hi=Math.min(cell,lo*2),mix=lo===hi?0:trSmooth((scale-Math.log2(lo))/Math.log2(hi/lo))
+ plain(oc);pixelBlocks(oc,src,Math.min(lo,cell),1);if(mix>0)pixelBlocks(oc,src,hi,mix);oc.restore()
+}
+// Pita: the frame is cut into strips that exchange the shots at staggered
+// times, smeared along their travel while fastest.
+const BAND_ORDER=[.45,0,.35,1,.7,.15,.85,.3]
+function bandCut(oc,W,H,p,A,B,tr){
+ const w=A.width,h=A.height,dir=trDir(tr||{n:'Pita'}),across=dir==='l'||dir==='r',sign=dir==='r'||dir==='d'?1:-1
+ const n=Math.round(clamp(trTune(tr,'n',4),2,8)),lag=.42,blur=trTune(tr,'blur',100)/100*(across?w:h)*.012
+ const order=BAND_ORDER.slice(0,n),lo=Math.min(...order),hi=Math.max(...order),span=(across?h:w)/n
+ plain(oc)
+ for(let i=0;i<n;i++){
+  const delay=hi>lo?(order[i]-lo)/(hi-lo):0,t=clamp((p-lag*delay)/(1-lag),0,1),k=trSmooth(t),travel=(across?w:h)*k*sign
+  const r=Math.round(blur*4*t*(1-t)),a0=Math.round(i*span),a1=Math.round((i+1)*span)
+  oc.save();oc.beginPath();across?oc.rect(0,a0,w,a1-a0):oc.rect(a0,0,a1-a0,h);oc.clip()
+  const taps=r>=1?[-r,0,r]:[0]
+  taps.forEach((d,j)=>{
+   oc.globalAlpha=1/(j+1)
+   const dx=across?travel+d:0,dy=across?0:travel+d
+   if(t<1)oc.drawImage(A,dx,dy)
+   if(t>0)oc.drawImage(B,dx-(across?w*sign:0),dy-(across?0:h*sign))
+  })
+  oc.restore()
+ }
+ oc.restore()
+}
+// Belah: a seam opens and its lips carry the old shot away, bowed in the
+// middle, while the next shot waits underneath in register.
+function seamCut(oc,W,H,p,A,B,tr){
+ const w=A.width,h=A.height,vertical=trDir(tr||{n:'Belah'})!=='h',bend=trTune(tr,'bend',30)/100
+ const len=vertical?w:h,cross=vertical?h:w,pivot=.5,steps=24
+ plain(oc);oc.drawImage(B,0,0)
+ for(const side of [-1,1]){
+  const room=len*(side<0?pivot:1-pivot),edge=[],mid=trSmooth(p)*room
+  for(let i=0;i<=steps;i++){const v=i/steps*2-1,phase=p+bend*p*(1-p)*(1-2*v*v);edge.push([len*pivot+side*trSmooth(phase)*room,(i/steps)*cross])}
+  oc.save();oc.beginPath()
+  const pt=(a,b)=>vertical?[a,b]:[b,a]
+  oc.moveTo(...pt(side<0?0:len,0));edge.forEach(([a,b])=>oc.lineTo(...pt(a,b)));oc.lineTo(...pt(side<0?0:len,cross));oc.closePath();oc.clip()
+  const d=side*mid;oc.drawImage(A,vertical?d:0,vertical?0:d)
+  oc.restore()
+ }
+ oc.restore()
+}
 // Pure given its three painters, so the transition tiles in the library can run
 // the real thing against two stand-in shots instead of a second copy of the
 // maths that would drift the moment a transition is tuned here.
 function composeTransition(oc,W,H,n,p,paintA,paintB,paintCurrent,tr){
  const u=easeMix(p)
+ if(TR_PIXEL.includes(n)){const [A,B]=captureShots(oc,paintA,paintB);(n==='Piksel'?pixelCut:n==='Pita'?bandCut:seamCut)(oc,W,H,p,A,B,tr);return}
  if(n==='Cross Dissolve'||n==='Wipe'||n==='Geser'||n==='Larut kabur'){
   if(n==='Geser'){
    const dir=trDir(tr||{n}),dx=dir==='r'?u*W:dir==='l'?-u*W:0,dy=dir==='d'?u*H:dir==='u'?-u*H:0
@@ -294,7 +365,7 @@ function sameSplitLook(a,b){
 function paintTrack(c,t,j){
  if(!j){paintClip(c,t);return}
  const {a,b,n,p,tr}=j
- if(n==='Cross Dissolve'||n==='Wipe'||n==='Geser'||n==='Larut kabur'){
+ if(TR_BOTH.includes(n)){
   if(!available(b)){paintClip(a,t);return}
   if(!available(a)){paintClip(b,t);return}
  }
@@ -350,7 +421,7 @@ function render(encoding=false){
  // Hold the last complete composite while the browser decodes a seek.
  if(vis.some(c=>!available(c))){if(playing)perf.hold++;return false}
  if(samePicture(act,vis,joins))return
- if(rec?.offline&&joins.some(({a,b,n})=>['Cross Dissolve','Wipe','Geser','Larut kabur'].includes(n)&&(!available(a)||!available(b))))return false
+ if(rec?.offline&&joins.some(({a,b,n})=>TR_BOTH.includes(n)&&(!available(a)||!available(b))))return false
  previewResolution()
  oc.fillStyle='#000';oc.fillRect(0,0,W,H)
  const zoom=Math.max(1,...act.filter(c=>c.type==='text'&&c.camera).map(c=>cameraScale(c,t-c.start)))
