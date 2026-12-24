@@ -783,6 +783,26 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
   const bad=await (await req('/mcp',{id:9,method:'tools/call',params:{name:'edit_clips',arguments:{revision:fixed.revision,steps:[{op:'set',src:'m1',settings:{media:{origin:'curian'}}}]}}},who)).json()
   assert.ok(bad.result.isError)
  }
+ // reformat: aim at the subject, keep the frame covered, move text into the new safe area, list what needs eyes.
+ {
+  const who='reformat'
+  const q={ar:'16:9',tracks:[{k:'text',m:false},{k:'video',m:false},{k:'video',m:false}],
+   media:{m1:{name:'bicara',key:'rf1',kind:'vid',dur:20},m2:{name:'tanpa bentuk',key:'rf2',kind:'vid',dur:9}},markers:[],
+   clips:[{id:'c1',type:'media',src:'m1',name:'bicara',start:0,in:0,dur:6,track:2},
+    {id:'c2',type:'media',src:'m1',name:'panel',start:1,in:8,dur:2,track:1,zm:.5,x:.75,vol:0},
+    {id:'c3',type:'media',src:'m2',name:'tanpa bentuk',start:3,in:0,dur:2,track:1,vol:0},
+    {id:'c4',type:'text',name:'halo',start:0,dur:2,in:0,track:0,x:.97,y:.9}]}
+  await req('/project',{project:q,revision:'0'},who)
+  let s=await invoke('read_timeline',{},who)
+  s=await invoke('edit_clips',{revision:s.revision,steps:[{op:'set',src:'m1',settings:{media:{aspect:16/9,focus:[.7,.4]}}}]},who)
+  const r=await invoke('edit_clips',{revision:s.revision,steps:[{op:'reformat',settings:{ar:'9:16'}}]},who)
+  const p2=(await invoke('read_timeline',{},who)).project,c=id=>p2.clips.find(x=>x.id===id)
+  assert.equal(p2.ar,'9:16')
+  assert.ok(Math.abs(c('c1').x-(.5-.2*(16/9)/(9/16)))<1e-3&&c('c1').y===.5,JSON.stringify(c('c1')))
+  assert.deepEqual([c('c4').x,c('c4').y],[.88,.79])
+  assert.deepEqual(r.changes.layers.map(l=>l.id).sort(),['c2','c3'])
+  assert.ok(r.changes.layers.every(l=>l.review))
+ }
  console.log('Sound effects: '+lib.SFX_ALL.length+' effects, deterministic WAV, sizes, classic files, AI placement and limits passed')
 }
 {

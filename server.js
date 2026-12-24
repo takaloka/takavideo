@@ -8,7 +8,7 @@ const tools=[sequenceTool,footageTool,...agentTools,
  ['edit_dialogue','Remove inclusive word index ranges from read_dialogue, ripple all tracks, optionally rebuild subtitles. For talking heads use cuts:[], subtitles:true and motion:{style:"auto",camera:true}. Choose one accent per phrase via accents:[{word,style,camera}] using read_dialogue word indices, without cuts. Replaces automatic captions. Use only for confirmed edits.',obj({revision:str,cuts:arr(obj({first:num,last:num},['first','last'])),subtitles:{type:'boolean'},motion:obj({style:{type:'string',enum:['auto',...motionStyles()]},camera:{type:'boolean'},accents:arr(obj({word:{type:'integer',minimum:0},style:{type:'string',enum:motionStyles()},camera:{type:'boolean'}},['word','style']))},['style'])},['revision','cuts'])]
 ,['studio_status','Check the most recent browser command, progress or failure. Waiting needs the Studio tab open. Stale means the timeline changed. Only completed previews for the current revision are returned before expiry.',obj()],
  ['control_studio','Request a local action at current revision. review_frames with time and duration shows six moments of that stretch as composed; with a zero-based page it walks every cut. Read the picture via studio_status. freeze takes clip id, timeline time and duration (0.1 to 60s). stabilize and select_clip need id. select_left/right use time. import_media and reconnect require user file selection. reconnect optionally targets src. Check studio_status for actual result. listen requests a private temporary WAV excerpt from source src (time in source seconds, duration 0.1-20). Read audio via studio_status. Prefer listen for chat review. transcribe uses optional local Whisper on missing sources. frame with src reads original video at source time, duration optionally returns six ordered samples in a half-open window up to 20s. Omit src for timeline frame, play or seek. beats needs clip id. stabilize needs a video clip id; Studio reads local frames, reports percent and saves the path. Never invent a shake path. zoom in pixels/sec. export and backup request local downloads only when user wants files. Browser must be open with local media. Import files in Studio.',obj({revision:str,action:{type:'string',enum:actions},page:num,src:str,duration:num,time:num,id:str,zoom:num,format:{type:'string',enum:['mp4','webm']},resolution:num,fps:num},['revision','action'])],
- ['edit_clips','Atomic ordered operations. compose adds any number of layers (footage, a copy of the speaker, text, effects, graphics, music, sound effects) at any time with full settings and keyframes, without resending the timeline. Read controls.compose. For AI Director assembly read controls.assembly, simulate then verify previewId. For mixer and local actions use read_timeline.controls.mixer and .browser. Read read_timeline.controls. dryRun:true checks without saving. set supports autoColor and adj (read controls.color), rot, mask transforms, trim, curve:{name,points?}, keyframe:{action,property,time,value,to,easing} in timeline seconds. time/end in timeline seconds. split at time, remove_range ripples all tracks. set with src and settings {media:{cuts:[source s baked into the file], focus:[x,y] where the subject sits, origin:milik|arsip|stok|generate, credit, license}} records facts about a source; set takes settings as edit_timeline clip properties including tr, flt, sp, vol, pan, adj, wheels, animation, crop, mask, ck, nr, col hex, ff (legacy biasa/anton/bebas/playfair/pacifico/mono or a Google Fonts family name), effect tune, text motion/camera/focusWord, and stab:{on} only when a matching path already exists, null clears. replace uses src and source offset time. duplicate at time. effect/text uses name,time,end. A text preset name places that template. mute takes track and muted. sound_map adds built-in effects at the moments already on the timeline (inserts, panels, graphics, big words, returns to the speaker, titles); settings {density: kunci|utama|semua, level: subtle|punchy}; dryRun first and keep only what serves the meaning. Read timeline after applying.',obj({revision:str,dryRun:{type:'boolean'},steps:arr(obj({op:{type:'string',enum:['split','remove_range','extract_audio','replace','duplicate','delete','set','effect','text','mute','compose','sound_map']},layers:arr({type:'object',additionalProperties:true,properties:{ref:str,src:str,copy:str,text:str,preset:str,effect:{type:'string',enum:effectNames()},graphic:{type:'object',additionalProperties:true},sfx:str,time:num,end:num,in:num,over:str,under:str,settings:{type:'object',additionalProperties:true},keyframes:arr(obj({property:str,time:num,value:num,easing:{type:'string',enum:['linear','smooth','in','out']}},['property','time','value']))},required:['time']}),id:str,time:num,end:num,src:str,name:str,track:num,muted:{type:'boolean'},settings:{type:'object',additionalProperties:true}},['op']))},['revision','steps'])]
+ ['edit_clips','Atomic ordered operations. compose adds any number of layers (footage, a copy of the speaker, text, effects, graphics, music, sound effects) at any time with full settings and keyframes, without resending the timeline. Read controls.compose. For AI Director assembly read controls.assembly, simulate then verify previewId. For mixer and local actions use read_timeline.controls.mixer and .browser. Read read_timeline.controls. dryRun:true checks without saving. set supports autoColor and adj (read controls.color), rot, mask transforms, trim, curve:{name,points?}, keyframe:{action,property,time,value,to,easing} in timeline seconds. time/end in timeline seconds. split at time, remove_range ripples all tracks. set with src and settings {media:{cuts:[source s baked into the file], focus:[x,y] where the subject sits, origin:milik|arsip|stok|generate, credit, license, aspect:width/height}} records facts about a source; set takes settings as edit_timeline clip properties including tr, flt, sp, vol, pan, adj, wheels, animation, crop, mask, ck, nr, col hex, ff (legacy biasa/anton/bebas/playfair/pacifico/mono or a Google Fonts family name), effect tune, text motion/camera/focusWord, and stab:{on} only when a matching path already exists, null clears. replace uses src and source offset time. duplicate at time. effect/text uses name,time,end. A text preset name places that template. mute takes track and muted. reformat with settings {ar: 9:16|4:5|1:1|16:9} makes another format from the approved edit: full-frame pictures re-aimed at media.focus (or what was centred), text into the new safe area, and changes.layers lists what still needs a look; export the master first. sound_map adds built-in effects at the moments already on the timeline (inserts, panels, graphics, big words, returns to the speaker, titles); settings {density: kunci|utama|semua, level: subtle|punchy}; dryRun first and keep only what serves the meaning. Read timeline after applying.',obj({revision:str,dryRun:{type:'boolean'},steps:arr(obj({op:{type:'string',enum:['split','remove_range','extract_audio','replace','duplicate','delete','set','effect','text','mute','compose','sound_map','reformat']},layers:arr({type:'object',additionalProperties:true,properties:{ref:str,src:str,copy:str,text:str,preset:str,effect:{type:'string',enum:effectNames()},graphic:{type:'object',additionalProperties:true},sfx:str,time:num,end:num,in:num,over:str,under:str,settings:{type:'object',additionalProperties:true},keyframes:arr(obj({property:str,time:num,value:num,easing:{type:'string',enum:['linear','smooth','in','out']}},['property','time','value']))},required:['time']}),id:str,time:num,end:num,src:str,name:str,track:num,muted:{type:'boolean'},settings:{type:'object',additionalProperties:true}},['op']))},['revision','steps'])]
 ,['correct_transcript','Replace a source transcript with reviewed timed words or phrases. Supply full list in source seconds. Preserve unreviewed parts. Raw media is unchanged. Rebuild captions separately.',obj({revision:str,src:str,words:arr(obj({start:num,end:num,text:str},['start','end','text']))},['revision','src','words'])]
 ,...reviewTools
 ].map(([name,description,inputSchema])=>{
@@ -81,13 +81,14 @@ function audioSettings(c){
 }
 const MEDIA_ORIGIN=['milik','arsip','stok','generate']
 function mediaFacts(m,v){
- requireEdit(v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).every(k=>['cuts','focus','origin','credit','license'].includes(k)),'media: cuts, focus, origin, credit, license')
+ requireEdit(v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).every(k=>['cuts','focus','origin','credit','license','aspect'].includes(k)),'media: cuts, focus, origin, credit, license, aspect')
  const out={...m}
  for(const [k,x] of Object.entries(v)){
   if(x===null){delete out[k];continue}
   if(k==='cuts'){requireEdit(Array.isArray(x)&&x.length<=200&&x.every(t=>Number.isFinite(t)&&t>0&&t<m.dur),'cuts: detik sumber di dalam durasi');out.cuts=[...new Set(x.map(t=>+t.toFixed(3)))].sort((a,b)=>a-b)}
   if(k==='focus'){requireEdit(Array.isArray(x)&&x.length===2&&x.every(u=>Number.isFinite(u)&&u>=0&&u<=1),'focus: [x,y] 0–1');out.focus=x.map(u=>+u.toFixed(3))}
   if(k==='origin'){requireEdit(MEDIA_ORIGIN.includes(x),'origin: '+MEDIA_ORIGIN.join(', '));out.origin=x}
+  if(k==='aspect'){requireEdit(Number.isFinite(x)&&x>=.2&&x<=5,'aspect: lebar dibagi tinggi sumber, 0.2–5');out.aspect=+x.toFixed(4)}
   if(k==='credit'||k==='license'){requireEdit(typeof x==='string'&&x.trim()&&x.length<=200,k+' teks 1–200 karakter');out[k]=x.trim()}
  }
  return out
@@ -101,6 +102,7 @@ function validate(p){
   if(m.cuts!==undefined){check(Array.isArray(m.cuts)&&m.cuts.length<=200);for(const t of m.cuts)range(t,0,m.dur)}
   if(m.focus!==undefined){check(Array.isArray(m.focus)&&m.focus.length===2);for(const u of m.focus)range(u,0,1)}
   if(m.origin!==undefined)check(MEDIA_ORIGIN.includes(m.origin))
+  if(m.aspect!==undefined)range(m.aspect,.2,5)
   for(const k of ['credit','license'])if(m[k]!==undefined)text(m[k],200)
  if(m.words!==undefined){
  check(Array.isArray(m.words)&&m.words.length<=25000)
@@ -281,6 +283,14 @@ async function batchEdit(p,steps,getSamples,made=[]){
     try{done=await composeLayers(p,plan.map((e,k)=>({ref:'suara'+(k+1),sfx:e.sfx,time:e.time,end:e.end,settings:{vol:e.vol}})),seq,refs,getSamples)}catch(e){throw Error((steps.length>1?'Langkah '+(i+1)+', ':'')+e.message)}
     for(const [k,m] of done.made.entries()){const x=p.clips.find(c=>c.id===m.id);if(x)x.name=(sfxById(plan[k].sfx).name+' · '+plan[k].why).slice(0,80)}
     seq=done.seq;made.push(...done.made.map((m,k)=>({...m,role:plan[k].role,sfx:plan[k].sfx,why:plan[k].why})));break
+   }
+   case 'reformat':{
+    // Another aspect ratio from the same edit: pictures re-aimed at their subject, text in the new safe area.
+    requireEdit(a.settings&&Object.keys(a.settings).every(k=>['ar','previewOnly'].includes(k)),'reformat: settings {ar}')
+    const aspects={}
+    for(const [src,m] of Object.entries(p.media))if(m.kind!=='aud')aspects[src]=m.aspect||(await getSamples(m.key)).aspect
+    for(const r of reformat(p,a.settings.ar,aspects))made.push({id:r.id,review:r.why})
+    break
    }
    case 'mute':check(Number.isInteger(a.track)&&p.tracks[a.track]&&typeof a.muted==='boolean');p.tracks[a.track].m=a.muted;break
    default:throw Error('Perintah tidak dikenali')
@@ -662,7 +672,10 @@ export default {async fetch(req,env,ctx){
   async function getSamples(id){
    if(!cache.has(id)){
     const item=await b.get(sample(id))
-    cache.set(id,item?(await item.json()).frames.map(({t,color})=>({t,color})):[])
+    const row=item?await item.json():null,frames=row?row.frames.map(({t,color})=>({t,color})):[]
+    const size=row?.frames?.[0]?.data&&jpegSize(row.frames[0].data)
+    if(size?.w&&size?.h)frames.aspect=size.w/size.h
+    cache.set(id,frames)
    }
    return cache.get(id)
   }
