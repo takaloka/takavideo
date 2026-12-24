@@ -1009,6 +1009,20 @@ assert.match(studioPage,/function drawSpeedPanel\(/)
   const space=g.measureText(' ').width,[a,n]=b.lines[0].runs,wa=g.measureText(a.text).width,wn=g.measureText(n.text).width
   assert.ok(n.x-wn/2-(a.x+wa*1.08/2)>=space*.99,'Highlight leaves a full space beside the grown word')
  }
+ {
+  // Half of the styles pair two different faces; the rest keep one voice.
+  const fam=f=>f.replace(/^.*?px /,''),of=(motion,more={})=>kineticLayout(g,{motion,type:'text',name:'mulai dari sini',focusWord:0,dur:2,start:0,...more},540,960)
+  const pairs={Editorial:['Pinyon Script','DM Serif Display'],Keynote:['biasa','playfair'],Dynamic:['bebas','Yellowtail'],Cinematic:['playfair','Instrument Sans']}
+  for(const [motion,faces] of Object.entries(pairs))assert.deepEqual(of(motion).lines.map(l=>fam(l.font)),faces,motion)
+  for(const motion of ['Highlight','Minimal'])assert.equal(new Set(of(motion).lines.map(l=>fam(l.font))).size,1,motion)
+  assert.match(of('Keynote').lines[1].font,/italic/)
+  assert.deepEqual(of('Cinematic').lines.map(l=>l.runs.map(r=>r.text).join(' ')),['mulai','DARI SINI'])
+  // A typeface the person picked leads, at a size meant for ordinary letters.
+  const own=of('Editorial',{ff:'Lora'});assert.equal(fam(own.lines[0].font),'Lora');assert.ok(own.lines[0].px<of('Editorial').lines[0].px)
+  // Support stays large enough to read on a phone.
+  for(const motion of Object.keys(pairs)){const b=of(motion);assert.ok(b.lines[1].px*b.fit>=540*.092*.4,motion)}
+  assert.ok(/S\.clips\.filter\(c=>c\.type==='text'\)\.flatMap\(c=>c\.motion\?motionFonts\(c\)/.test(built),'export waits for both faces of a pair')
+ }
  assert.ok(built.includes('function motionPanel(')&&built.includes('function motionTile('),'Manual and automatic motion controls')
  const phraseText='Hari ini kita mulai dengan satu langkah kecil lalu mencoba cara baru bersama teman kita'
  p.media.m1.dur=28

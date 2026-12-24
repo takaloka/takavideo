@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Editor video</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Pacifico&family=Playfair+Display:wght@700&family=Space+Mono:wght@700&display=swap">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Pacifico&family=Playfair+Display:ital,wght@0,700;1,700&family=Space+Mono:wght@700&display=swap">
 <meta name="claude:search" content="Editor video di browser dengan pratinjau dan timeline multi-track, mirip CapCut atau Premiere versi ringan. Pengguna dan Claude memotong, membelah, menghapus kiri atau kanan playhead, memberi marker, menyeret klip, menggeser teks, mengubah ukuran, warna dan jenis hurufnya langsung di pratinjau, menambah efek seperti Retro Shake, Diamond dan Play Day, teks dan musik, mengatur volume, kecepatan, ukuran dan posisi video, lalu menyimpan hasilnya sebagai file video. Tampilan gelap dengan klip biru muda di atas jalur-jalur timeline.">
 <style>
 :root{color-scheme:dark;--f:ui-sans-serif,-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;--bg:#1f1e1d;--pn:#262624;--row:#2a2a28;--ln:#30302e;--bd:#3a3936;--hov:#ffffff0f;--ink:#f0eee6;--mut:#9c9a92;--clip:#acdcec;--clipd:#163a47;--txt:#f1dc8f}
@@ -222,7 +222,7 @@ const assetGroups={
  "Transisi":{"Gerak":["Wipe","Whip","Zoom punch","Geser"],"Pudar":["Cross Dissolve","Dip hitam","Larut kabur","Lewat putih"],"Cahaya":["Flash","Cahaya hangat"]}
 }
 const TC=[{c:'#ffffff',n:'Putih'},{c:'#ffd43b',n:'Kuning'},{c:'#ff6b6b',n:'Merah'},{c:'#5ec8ff',n:'Biru'},{c:'#69db7c',n:'Hijau'},{c:'#111111',n:'Hitam'}];
-const TF=[{k:'biasa',n:'Biasa',w:600,f:'-apple-system,BlinkMacSystemFont,Segoe UI,system-ui,sans-serif'},{k:'anton',n:'Anton',w:400,f:"'Anton',sans-serif"},{k:'bebas',n:'Bebas Neue',w:400,f:"'Bebas Neue',sans-serif"},{k:'playfair',n:'Playfair',w:700,f:"'Playfair Display',serif"},{k:'pacifico',n:'Pacifico',w:400,f:"'Pacifico',cursive"},{k:'mono',n:'Space Mono',w:700,f:"'Space Mono',monospace"}];
+const TF=[{k:'biasa',n:'Biasa',w:600,f:'-apple-system,BlinkMacSystemFont,Segoe UI,system-ui,sans-serif'},{k:'anton',n:'Anton',w:400,f:"'Anton',sans-serif"},{k:'bebas',n:'Bebas Neue',w:400,f:"'Bebas Neue',sans-serif"},{k:'playfair',n:'Playfair',w:700,i:true,f:"'Playfair Display',serif"},{k:'pacifico',n:'Pacifico',w:400,f:"'Pacifico',cursive"},{k:'mono',n:'Space Mono',w:700,f:"'Space Mono',monospace"}];
 const SC={
  court:{n:'Lapangan',g:'linear-gradient(115deg,#8ecfe0 0 30%,#e98bb0 30%)'},
  sunset:{n:'Senja',g:'linear-gradient(#ff9a5a,#8a3d8f)'},
