@@ -146,6 +146,15 @@ def a_real_conflict_still_stops(ctx):
     assert p.until(lambda: p('return conflict')); equal(s.project['clips'][0]['start'], 7)
 
 @check
+def a_tab_that_only_measured_a_file_follows_the_newer_version(ctx):
+    s = Server(project([text()], {'m1': item()})); p = Page(ctx, s)
+    newer = project([text(start=7)], {'m1': item()}); newer['media']['m1']['name'] = 'nama baru'
+    p("mInfo.m1={...mInfo.m1,size:99,dur:5.02}"); s.put(newer)
+    assert p.until(lambda: p('return !conflict&&S.clips[0].start===7')), p('return [conflict,S.clips[0].start]')
+    p("S.clips[0].start=4"); assert p.until(lambda: s.project['clips'][0]['start'] == 4)
+    equal(s.project['media']['m1']['name'], 'nama baru')
+
+@check
 def restoring_during_a_conflict_is_refused(ctx):
     s = Server(project([text()])); p = Page(ctx, s)
     got = p("conflict=true;const f=new File([JSON.stringify({ar:'16:9',tracks:[],markers:[],clips:[],media:{}})],'a.json');const d=new DataTransfer();d.items.add(f);openProject();$('jsonFile').files=d.files;$('jsonFile').dispatchEvent(new Event('change'));await sleep(400);return [S.clips.length,$('settings').open,$('syncInfo').textContent]")
@@ -160,6 +169,44 @@ def chroma_strength_belongs_to_one_clip(ctx):
     const r=[...document.querySelectorAll('input[type=range]')].find(i=>/Kekuatan/.test(i.closest('label,div')?.textContent||'')&&i.offsetParent);
     if(!r)return 'no slider';r.value=80;r.dispatchEvent(new Event('input',{bubbles:true}));return S.clips.map(c=>c.ck.t)""")
     equal(sorted(got), [.4, .8])
+
+@check
+def the_person_menu_sets_and_clears_the_clip(ctx):
+    p = Page(ctx, Server(project([video()], {'m1': item()})))
+    p("media.m1={kind:'vid',el:document.createElement('video')};setPanel('properties',true);sel='c1';propertyKey='';render();paintProperties();propertySub='Latar';propertyKey='';paintProperties()")
+    got = []
+    for name in ['Hanya orangnya', 'Tanpa orangnya', 'Tampilkan semua']:
+        p.p.locator('#personShowTrigger').click(); p.p.get_by_role('menuitemradio', name=name).click(); p.wait(150)
+        got.append(p("return [cur().person??null,$('personShowTrigger').textContent.trim()]"))
+    equal(got, [[True, 'Hanya orangnya'], ['hide', 'Tanpa orangnya'], [None, 'Tampilkan semua']])
+
+@check
+def every_panel_row_keeps_the_same_layout(ctx):
+    clips = [text(name='halo\ndunia', shadow=.4, weight=300, spacing=.05, leading=1.3, bg='#111111', z=.2),
+             video(z=.1, ck={'c': '#00ff00', 't': .4}, bl='screen', mask='rrect', person='hide', pan=.2, vol=.5),
+             {'type': 'fx', 'name': 'Kamera', 'id': 'c3', 'start': 0, 'in': 0, 'dur': 3, 'track': 0}]
+    p = Page(ctx, Server(project(clips, {'m1': item()})))
+    p.p.set_viewport_size({'width': 1440, 'height': 1200})
+    bad = p("""setPanel('properties',true);media.m1={kind:'vid',el:document.createElement('video')};const bad=[];let seen=0
+    for(const id of S.clips.map(c=>c.id)){sel=id;propertyKey='';render();paintProperties()
+     for(const tab of [...propertyView.querySelector('nav').children].map(b=>b.textContent)){if(tab==='Laju')continue;propertyKind=tab;propertySub='';propertyKey='';forcePropertyPaint=true;paintProperties()
+      const subs=[...propertyView.querySelectorAll('nav.panelSides button')].map(b=>b.textContent)
+      for(const sub of subs.length?subs:['']){propertySub=sub;propertyKey='';forcePropertyPaint=true;paintProperties();await new Promise(r=>setTimeout(r,60))
+       const say=(row,why)=>bad.push([id,tab,sub,row.textContent.slice(0,30),why].join(' / ')),room=propertyView.querySelector('.propertyBody').getBoundingClientRect()
+       for(const row of propertyView.querySelectorAll('.propertyBody .rangeRow,.propertyBody .textSplit')){
+        if(!row.offsetParent)continue
+        seen++
+        if(row.matches('.rangeRow')&&!row.closest('.fields'))say(row,'slider outside a field block')
+        const label=row.querySelector(':scope>span'),lines=label&&label.getBoundingClientRect().height/parseFloat(getComputedStyle(label).lineHeight)
+        if(lines>1.6)say(row,'label wraps')
+        const boxes=[...row.children].filter(e=>e.offsetParent).map(e=>{if(e===label){const r=document.createRange();r.selectNodeContents(e);return r.getBoundingClientRect()}return e.getBoundingClientRect()})
+        boxes.forEach((a,i)=>{if(a.right>room.right+1)say(row,'leaves the panel');boxes.slice(i+1).forEach(b=>{if(a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-1&&b.top<a.bottom-1)say(row,'parts overlap')})})}
+       const ends=new Set([...propertyView.querySelectorAll('.propertyBody [role=switch]')].filter(e=>e.offsetParent&&!e.closest('.fields:has(.keyRow)')).map(e=>Math.round(e.getBoundingClientRect().right-(getComputedStyle(e,'::after').justifySelf==='center'&&e.offsetWidth>40?(parseFloat(getComputedStyle(e).gridTemplateColumns.split(' ')[1])-24)/2:0))))
+       if(ends.size>1)bad.push([id,tab,sub,'switches do not line up'].join(' / '))
+      }}}
+    return [...new Set(bad),seen]""")
+    assert bad.pop() > 60, 'too few rows were looked at'
+    equal(bad, [])
 
 @check
 def media_that_could_not_be_stored_stays_visible(ctx):

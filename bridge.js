@@ -22,15 +22,18 @@ async function audioSample(src,start,duration){
 }
 async function runStudio(j){
  const a=j.action,c=S.clips.find(x=>x.id===j.id)
+ let missing=[]
+ const noted=r=>missing.length&&r?.detail?{...r,detail:r.detail+' · Huruf tidak tersedia, digambar dengan pengganti: '+missing.join(', ')}:r
  if(j.revision!==revision||baseline!==project()||loading||rec||conflict||drag||tdrag||speechJob||stabJob)throw Error('Editor berubah atau sedang digunakan')
  if(a==='review_frames'||a==='frame'&&!j.src){
   if(playing)setPlay(false)
   const times=a==='frame'?[j.time]:j.schedule.samples.map(s=>s.time)
   await fontsFor(S.clips,times)
+  missing=fontsMissing(S.clips,times)
   await personReady(personAround(times),()=>j.revision!==revision||rec)
   if(j.revision!==revision||baseline!==project()||loading||rec||drag||tdrag)throw Error('Editor berubah atau sedang digunakan')
  }
- if(a==='review_frames')return reviewFrames(j)
+ if(a==='review_frames')return noted(await reviewFrames(j))
  if(a==='scan_source'){
   const m=mInfo[j.src],f=localFiles[m.key]||await fileDB(m.key)
   if(!f||!media[j.src]||pending)throw Error('Tunggu impor selesai dan hubungkan media')
@@ -124,7 +127,7 @@ async function runStudio(j){
   const canvas=document.createElement('canvas'),ratio=Math.min(1,800/Math.max(cv.width,cv.height))
   canvas.width=Math.round(cv.width*ratio);canvas.height=Math.round(cv.height*ratio)
   canvas.getContext('2d').drawImage(cv,0,0,canvas.width,canvas.height)
-  return {detail:'Pratinjau pada '+S.t,image:canvas.toDataURL('image/jpeg',.84).split(',')[1]}
+  return noted({detail:'Pratinjau pada '+S.t,image:canvas.toDataURL('image/jpeg',.84).split(',')[1]})
  }
  return 'Posisi '+S.t
 }

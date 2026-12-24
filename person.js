@@ -202,22 +202,19 @@ function roomPatch(el,matte){
  matteViews.set(key,room)
  return room
 }
-function paintPersonPanel(c,section){
- const p=section('Hanya orangnya',['person'])
- const toggle=(host,text,label,value)=>{
-  const b=panelButton(host,text,()=>{
-   save()
-   if(c.person===value)delete c.person
-   else{c.person=value;matteFail.delete(mInfo[c.src]?.key)}
-   draw();render();refreshPanels();personRun()
-  })
-  b.classList.remove('studioAction')
-  b.setAttribute('role','switch');b.setAttribute('aria-label',label);b.setAttribute('aria-checked',String(c.person===value))
-  b.disabled=!!rec||loading||!ready
- }
- toggle(p.head,'','Hanya orangnya',true)
- p.classList.add('switchFields')
- toggle(p,'Tanpa orangnya','Tanpa orangnya','hide')
+function paintPersonPanel(c,section,dropdown){
+ const p=section('Orang',['person'])
+ p.head.classList.add('mixAlign')
+ dropdown(p.head,'personShow','Orang',[['','Tampilkan semua'],['only','Hanya orangnya'],['hide','Tanpa orangnya']],c.person===true?'only':c.person||'',v=>{
+  if(rec||loading||!ready)return
+  save()
+  if(v){c.person=v==='only'?true:v;matteFail.delete(mInfo[c.src]?.key)}
+  else delete c.person
+  draw();render();refreshPanels();personRun()
+ },true)
+ p.head.querySelector('.propertyPicker').classList.add('compactChoice')
+ const reset=p.head.querySelector(':scope > button')
+ if(reset)p.head.append(reset)
  const note=elementAt(p,'span','stabNote',c.person?personNote:'')
  note.dataset.personStatus='';note.hidden=!note.textContent;note.setAttribute('aria-live','polite')
 }

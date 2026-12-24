@@ -46,6 +46,32 @@ function critiqueHow(p,c,speakers){
  if(moving.length)parts.push('moves '+moving.join('+'))
  return parts.join(', ')
 }
+// What the design is made of. Plates are panels, cards, pills and framed windows:
+// anything that puts a surface between the viewer and the footage.
+function critiquePlate(c){
+ if(c.type==='text')return !!c.bg
+ if(c.type==='gen')return c.g?.place==='full'||(c.g?.layers||[]).some(l=>l.shape==='box'&&l.fill!==false)
+ return c.type==='media'&&!c.person&&(c.mask==='rrect'&&!c.invertMask||!!c.maskCol)
+}
+function critiqueLook(added,rows){
+ const plates=added.filter(critiquePlate).sort((a,b)=>a.start-b.start),texts=added.filter(c=>c.type==='text'),colours=new Set(),entrances={}
+ let seconds=0,at=0
+ for(const c of plates){const from=Math.max(at,c.start),to=c.start+c.dur;if(to>from){seconds+=to-from;at=to}}
+ for(const c of added){
+  if(c.type==='text')for(const v of [c.col||'#ffffff',c.bg])if(v)colours.add(v.toLowerCase())
+  if(c.maskCol)colours.add(c.maskCol.toLowerCase())
+  for(const l of c.g?.layers||[])if(l.color)colours.add(l.color.toLowerCase())
+  const enters=c.ain||c.motion
+  if(enters)entrances[enters]=(entrances[enters]||0)+1
+ }
+ const plain=s=>s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu,'').split(/\s+/).filter(Boolean)
+ const echo=texts.filter(c=>{
+  const said=new Set(rows.filter(r=>r.end>c.start-1&&r.start<c.start+c.dur+1).flatMap(r=>plain(r.text))),own=plain(c.name)
+  return own.length&&own.every(w=>said.has(w))
+ }).map(c=>({id:c.id,text:c.name.slice(0,60),start:+c.start.toFixed(2)}))
+ return {plates:{count:plates.length,seconds:+seconds.toFixed(2)},colours:[...colours].sort(),typefaces:[...new Set(texts.map(c=>c.ff||'biasa'))].sort(),
+  textSizes:[...new Set(texts.map(c=>+(c.sz||.08).toFixed(3)))].sort((a,b)=>a-b),entrances,echo:echo.slice(0,12)}
+}
 // What a passage looks and sounds like, independent of where it sits.
 function critiqueMark(p,at){
  const parts=p.clips.filter(c=>!c.autoCaption&&c.start<at.end-.02&&c.start+c.dur>at.start+.02).sort((a,b)=>a.track-b.track).map(c=>{
@@ -93,13 +119,15 @@ function critique(p,saved){
   const n=added.filter(o=>o.start<=c.start+1e-6&&o.start+o.dur>c.start+1e-6).length
   if(!busiest||n>busiest.layers)busiest={time:+c.start.toFixed(2),layers:n}
  }
- return {passages,still:critiqueStill(spans,0,total).slice(0,3),
+ const look=critiqueLook(added,rows)
+ look.plates.share=+(look.plates.seconds/Math.max(total,.01)).toFixed(3)
+ return {passages,look,still:critiqueStill(spans,0,total).slice(0,3),
   sameArrangement:[...ways].filter(([,ids])=>ids.length>1).sort((a,b)=>b[1].length-a[1].length).map(([how,ids])=>({how,passages:ids,of:passages.length})),
   reused,busiest,sounds:sounds.length,
   ideaNotOnScreen:passages.filter(x=>x.see&&!x.added&&!x.sounds&&!spans.some(([a,b])=>b>x.start+.05&&a<x.end-.05)).map(x=>x.id),
   unseen:passages.filter(x=>!x.seen||x.seen.stale||x.seen.basis!=='frames').map(x=>x.id),
   notLanding:passages.filter(x=>x.seen&&!x.seen.stale&&!x.seen.lands).map(x=>x.id),
-  use:'Facts, not faults. A long still can be tension, a repeat can be a motif. Decide from the meaning. Watch a passage with control_studio review_frames time+duration, then save_story seen: write what a stranger would understand from picture and sound alone, before rereading the idea. Do this right after each look.'}
+  use:'Facts, not faults. A long still can be tension, a repeat can be a motif. Decide from the meaning. look counts what the design is made of (plates are cards, panels, pills and framed windows; echo is text that only repeats what is being said): weigh it with controls.craft. Watch a passage with control_studio review_frames time+duration, then save_story seen: write what a stranger would understand from picture and sound alone, before rereading the idea. Do this right after each look.'}
 }
 // Which passages a finished preview showed, remembered by how they look, so a
 // look stays valid until that passage itself changes.

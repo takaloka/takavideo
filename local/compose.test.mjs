@@ -316,3 +316,14 @@ test('a preview for the AI waits for the typefaces it shows',async()=>{
  const bridge=readFileSync('bridge.js','utf8')
  assert.ok(bridge.indexOf('await fontsFor(')>0&&bridge.indexOf('await fontsFor(')<bridge.indexOf("if(a==='review_frames')return"))
 })
+
+test('type can be set: weight, letter spacing, leading and line breaks',async()=>{
+ const s=await studio(),r=await s.compose([{ref:'t',text:'kelasnya\nbuka',time:1,end:3,settings:{ff:'Fraunces',weight:300,spacing:-.03,leading:.95,align:'left'}}])
+ const c=await s.made(r,'t')
+ assert.deepEqual([c.name,c.weight,c.spacing,c.leading],['kelasnya\nbuka',300,-.03,.95])
+ for(const [settings,why] of [[{weight:350},/weight harus/],[{spacing:3},/spacing harus/],[{leading:9},/leading harus/]])await assert.rejects(s.compose([{text:'a',time:1,end:3,settings}]),why)
+ await assert.rejects(s.compose([{src:'m3',time:1,end:3,settings:{weight:300}}]),/weight hanya untuk klip teks/)
+ const {controls}=await s.read()
+ for(const k of ['weight','spacing','leading'])assert.ok(controls.abilities.properties[k],k)
+ assert.match(controls.craft.type,/pair/)
+})

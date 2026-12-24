@@ -54,6 +54,7 @@ function ensureFace(face){
 }
 function textAlignOf(c){return c?.align==='left'||c?.align==='right'?c.align:'center'}
 function textWeight(c,face){
+ if(c?.weight)return c.weight
  if(!c?.bold)return face.w
  return face.w>=700?900:700
 }
@@ -66,14 +67,14 @@ function textEdges(align,x,width){
  return {l:x-width/2,r:x+width/2}
 }
 function styleHref(face,c){
- if(!face?.g||(!c?.bold&&!c?.italic))return ''
+ if(!face?.g||(!c?.bold&&!c?.italic&&!c?.weight))return ''
  const weight=textWeight(c,face),ital=c.italic?1:0
  return 'https://fonts.googleapis.com/css2?family='+face.k.replace(/ /g,'+')+(ital?':ital,wght@1,'+weight:':wght@'+weight)+'&display=swap'
 }
 function styleFace(face,c){
  const href=styleHref(face,c)
  if(!href)return Promise.resolve()
- const id='gf-style-'+face.k.replace(/[^A-Za-z0-9]+/g,'-')+'-'+(c.bold?'b':'')+(c.italic?'i':'')
+ const id='gf-style-'+face.k.replace(/[^A-Za-z0-9]+/g,'-')+'-'+(c.weight||(c.bold?'b':''))+(c.italic?'i':'')
  let link=document.getElementById(id)
  if(link?.dataset.ready)return Promise.resolve()
  return new Promise(resolve=>{
@@ -92,6 +93,19 @@ function faceReady(face,style){
  const italic=style?.italic?'italic ':''
  const weight=style?textWeight(style,face):face.w
  return ensureFace(face).then(()=>styleFace(face,style)).then(()=>document.fonts?document.fonts.load(italic+weight+' 40px '+face.f):null).catch(()=>null)
+}
+// Extra room between letters, in ems. The last letter has none after it.
+function textSpacing(g,c,px){if('letterSpacing' in g)g.letterSpacing=(c?.spacing||0)*px+'px'}
+// Names and weights that did not arrive, so the picture shows a stand-in.
+function fontsMissing(clips,times){
+ const out=new Set()
+ for(const c of clips.filter(c=>c.type==='text'&&times.some(t=>t>=c.start&&t<c.start+c.dur)))for(const k of c.motion?motionFonts(c):[c.ff||'biasa']){
+  const face=textFont(k);if(!face?.g)continue
+  const own=[...document.fonts].filter(f=>f.family.replace(/['"]/g,'')===face.k&&f.status==='loaded'),want=textWeight(c,face)
+  if(!own.length)out.add(face.k)
+  else if(!own.some(f=>{const [a,b=a]=String(f.weight).replace('normal','400').replace('bold','700').split(' ').map(Number);return want>=a&&want<=b}))out.add(face.k+' '+want)
+ }
+ return [...out]
 }
 // The typefaces on screen at these moments, for a picture that is taken once.
 function fontsFor(clips,times,limit=8000){

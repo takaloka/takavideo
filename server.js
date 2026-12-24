@@ -116,6 +116,8 @@ function validate(p){
  if(c.mask)check(['circle','rrect','linear','mirror','star','heart'].includes(c.mask))
  if(c.maskCol!=null)check((c.type==='media'||c.type==='gen')&&typeof c.maskCol==='string'&&/^#[0-9a-f]{6}$/i.test(c.maskCol))
  for(let k of ['mf','nr'])if(k in c)range(c[k],0,1,k)
+ if(c.weight!=null)check(c.type==='text'&&Number.isInteger(c.weight)&&c.weight%100===0&&c.weight>=100&&c.weight<=900,c.type==='text'?'weight harus 100–900, kelipatan 100':'weight hanya untuk klip teks')
+ for(const [k,lo,hi] of [['spacing',-.15,1.5],['leading',.6,3]])if(c[k]!=null){check(c.type==='text',k+' hanya untuk klip teks');range(c[k],lo,hi,k)}
  if(c.shadow!=null){check(c.type==='text','shadow hanya untuk klip teks');range(c.shadow,0,1,'shadow')}
  if(c.layered!=null)check(c.type==='text'&&typeof c.layered==='boolean','layered hanya true atau false pada teks')
  if('pan' in c){check(c.type==='media'&&p.media[c.src]?.kind!=='img');range(c.pan,-1,1,'pan')}
@@ -415,6 +417,12 @@ export default {async fetch(req,env,ctx){
     if(!clip||!data.available?.includes(clip.src))return json({})
    }
    if(data.revision!==current||!data.hasMedia&&['transcribe','export','frame','play','beats','stabilize'].includes(job.action))return json({})
+   // Several tabs can be open. One that lacks footage waits a moment, so the tab
+   // that has it takes the work; alone, it still answers and names the problem.
+   if(!job.src&&!['import_media','reconnect','stabilize','freeze'].includes(job.action)&&Date.now()-job.created<9000){
+    const row=await b.get(key),clips=row?(await row.json()).clips:[],at=job.action==='frame'?job.time:null
+    if(clips.some(c=>c.type==='media'&&(at==null||at>=c.start&&at<c.start+c.dur)&&!data.available?.includes(c.src)))return json({})
+   }
    job.state='running';job.until=Date.now()+120000
    await jobWrite(job,tag);return json({job})
   }

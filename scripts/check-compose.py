@@ -114,6 +114,14 @@ try:
             got = [colour(d) for d in r['dots']]
             assert got == list(spots.values()), f'{name}: {got} instead of {list(spots.values())}'
             print('passed:', name, flush=True)
+        w = run('''const b=x=>{const c={type:'text',name:'MMMM',start:0,dur:9,sz:.1,x:.5,y:.4,...x},b=tbox(c);return [b.r-b.l,b.b-b.t]}
+return {plain:b({}),wide:b({spacing:.3}),thin:b({weight:100}),lines:b({name:'MMMM\\nMM'}),loose:b({name:'MMMM\\nMM',leading:2})}''')
+        fs = 72
+        assert abs(w['wide'][0] - w['plain'][0] - 3 * .3 * fs) < 3, ('spacing', w)
+        assert w['thin'][0] < w['plain'][0] - 2, ('weight', w)
+        assert abs(w['lines'][0] - w['plain'][0]) < 1 and abs(w['lines'][1] - w['plain'][1] - 1.1 * fs) < 2, ('lines', w)
+        assert abs(w['loose'][1] - w['plain'][1] - 2 * fs) < 2, ('leading', w)
+        print('passed: weight, spacing, line breaks and leading change the setting', flush=True)
     code = 0
 except Exception as e: print('FAILED:', e, flush=True)
 finally: sys.stdout.flush(); TMP.cleanup(); os._exit(code)

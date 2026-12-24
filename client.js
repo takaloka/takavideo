@@ -229,7 +229,7 @@ async function indexSource(id,f,kind,dur,key,allowCache){
 }
 function upload(id,f,kind,dur,old=false){
  let key=old?mInfo[id].key:crypto.randomUUID()
- mInfo[id]={...(old?mInfo[id]:{}),kind,dur,name:f.name,key,size:f.size};localFiles[key]=f
+ mInfo[id]={...(old?mInfo[id]:{}),kind,dur,name:old&&mInfo[id].name||f.name,key,size:f.size};localFiles[key]=f
  storeFile(key,f)
  navigator.storage?.persist?.().catch(()=>{})
  pending++;queue=queue.then(async()=>{
@@ -390,6 +390,12 @@ async function receive(p,initial){
 }
 const busy=()=>beatBusy||pickC||playing||playPending||drag||tdrag||rec||scrub||loading||document.activeElement?.closest('input,select,textarea,[contenteditable]:not([contenteditable="false"])')||document.querySelector('dialog[open]')
 let poll=0,onlyHere=false
+// What the user made, without the facts each tab measures from the file itself.
+function madeByHand(text){
+ const p=JSON.parse(text)
+ for(const m of Object.values(p.media||{})){delete m.dur;delete m.size}
+ return JSON.stringify(p)
+}
 async function sync(){
  if(!navigator.onLine||updating||conflict||loading||rec||drag||tdrag||Date.now()<retryAt)return
  updating=true
@@ -412,7 +418,12 @@ async function sync(){
  }}else return
  retryAt=failures=0;syncError=''
  status(pending?'Analisis…':S.clips.some(c=>c.type==='media'&&!media[c.src])?'Media hilang':notStored()?'Media belum tersimpan di browser':onlyHere?'Tersimpan di browser ini saja':project()===baseline?'Tersimpan':'Menyimpan…')
- }catch(e){conflict=e.message==='Konflik versi';retryAt=Date.now()+Math.min(30000,1000*2**Math.min(5,failures++))
+ }catch(e){
+ // Two open tabs measure a new file at the same time. Losing that race loses no
+ // work, so follow the newer version instead of stopping this tab for good.
+ const mine=project()
+ if(e.message==='Konflik versi'&&ready&&madeByHand(mine)===madeByHand(baseline)){baseline=mine;poll=0;return}
+ conflict=e.message==='Konflik versi';retryAt=Date.now()+Math.min(30000,1000*2**Math.min(5,failures++))
  syncError=conflict?'Konflik versi':e.message==='Periksa login Studio'||/tidak bisa disimpan/.test(e.message)?e.message:'Belum sinkron'
  if(syncError===e.message&&failures===1)say(syncError)
  status(syncError);if(!ready)say(syncError+' · Mencoba lagi')

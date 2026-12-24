@@ -137,3 +137,31 @@ test('built-in sounds side by side are not reported as a speech join',async()=>{
  // The manual comes with read_timeline once, not with every check.
  assert.equal(q.standard.workflow,undefined)
 })
+
+test('it shows the AI what its design is made of: plates, colours, type, entrances and echoes',async()=>{
+ const s=await studio()
+ let l=(await s.creative()).look
+ assert.deepEqual([l.plates.count,l.colours,l.typefaces,l.echo],[0,[],[],[]])
+ const box=color=>({v:1,concept:'panel',place:'free',layers:[{id:'l1',shape:'box',w:.5,h:.3,color}]})
+ await s.compose([
+  {graphic:box('#ff9900'),time:0,end:6,settings:{ain:'zoom'}},
+  {text:'label',time:4,end:8,settings:{bg:'#1D5CFF',col:'#ffffff',ff:'anton',sz:.1,ain:'zoom'}},
+  {src:'m2',time:10,end:12,settings:{mask:'rrect',zm:.4,ain:'zoom'}},
+  {text:'kata6 kata7',time:6,end:8,settings:{col:'#ffffff',ff:'bebas',sz:.05}},
+  {text:'maksud lain',time:14,end:16,settings:{col:'#ffffff',ff:'bebas',sz:.05}}])
+ l=(await s.creative()).look
+ assert.equal(l.plates.count,3);near(l.plates.seconds,10);near(l.plates.share,1/3,.01)
+ assert.deepEqual(l.colours,['#ff9900','#ffffff','#1d5cff'].sort());assert.deepEqual(l.typefaces,['anton','bebas']);assert.deepEqual(l.textSizes,[.05,.1])
+ assert.deepEqual(l.entrances,{zoom:3})
+ assert.equal(l.echo.length,1);assert.equal(l.echo[0].text,'kata6 kata7');near(l.echo[0].start,6)
+ // The cut-out of a person or a full picture is not a plate.
+ const t=await studio();await t.compose([{src:'m2',time:0,end:5},{copy:'c1',time:0,end:5,settings:{person:true}}])
+ assert.equal((await t.creative()).look.plates.count,0)
+})
+
+test('the AI is given ways to judge craft, not a style to copy',async()=>{
+ const s=await studio(),{controls,standard}=await s.call('read_timeline')
+ for(const k of ['surface','focus','material','type','colour','motion','restraint','tell'])assert.ok(controls.craft[k],k)
+ assert.doesNotMatch(JSON.stringify(controls.craft),/#[0-9a-f]{6}|always use/i)
+ assert.match(standard.workflow,/ARAH RUPA/)
+})

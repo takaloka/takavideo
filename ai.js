@@ -1,7 +1,7 @@
 // AI commands use the renderer's own units, frame grid, interpolation and speed integrator.
 function controlGuide(){
  return {
-  abilities:abilityGuide(),
+  abilities:abilityGuide(),craft:craftGuide(),
   tool:'edit_clips',usage:'Use steps [{op:"set",id:"c2",settings:{...}}]. Target one clip at a time. Read the actual IDs first. Pass dryRun:true for a simulation. With older clients put previewOnly:true in the first set settings. Repeat without simulation to commit at the same revision. Steps run in order.',
   review:'After editing run editorial_qc. Inspect actual timeline composites through edit_clips set settings:{studioAction:"review_frames",page:0} then studio_status. Check all relevant pages, numbered left to right. Verify flags, motion and sound separately. repairs[].step are suggestions only for authorized corrections. Simulate using edit_clips dryRun, compare qcDelta then apply only appropriate fixes. Repeat QC and inspect again. Never infer complete playback from samples.',
   learning:'Read styleMemory on read_timeline. Only save on explicit request for future edits. Use edit_clips with current revision and a single set step settings:{styleMemory:{version:"from read_timeline",set:{pace:0.5}}}. Dry run first. Instead of set, use learn:{id:"c1",property:"zoom"} from a user-approved example, forget:["pace"] or reset:true. Pace 0..1 applies when omitted, zoom 0.01..0.3, ramp 0.05..0.75, transitionDuration 0.2..1 apply only to auto treatments, musicVolume 0.01..1 applies to music/mix when unspecified. Use explicit values for this edit to override. No inference from a single project.',
@@ -72,7 +72,7 @@ function patchClip(p,c,settings){
  const s={...settings},kind=p.media[c.src]?.kind
  delete s.previewOnly;delete s.probe
  const media=c.type==='media',picture=c.type==='gen'||media&&kind!=='aud'
- const fields='in start dur track vol pan fadeIn fadeOut joinMs gainDb nr op sp x y sz zm col ff bold italic under strike bg align flt adj wheels crop ain aout ainDur aoutDur tr bl mask ck name rot rev flip tune motion camera focusWord layered shadow person rx ry z'.split(' ').concat(maskFields)
+ const fields='in start dur track vol pan fadeIn fadeOut joinMs gainDb nr op sp x y sz zm col ff bold italic under strike bg align flt adj wheels crop ain aout ainDur aoutDur tr bl mask ck name rot rev flip tune motion camera focusWord layered shadow weight spacing leading person rx ry z'.split(' ').concat(maskFields)
  function compatible(k){
   if(k==='vol')requireEdit(media&&kind!=='img','Klip tidak memiliki audio')
   else if(k==='sz')requireEdit(c.type==='text','Ukuran keyframe hanya untuk teks')
@@ -136,7 +136,7 @@ function patchClip(p,c,settings){
   if(v!==null&&k==='flt')requireEdit(['hangat','sejuk','film','vivid','bw','pudar'].includes(v),'Filter tidak dikenal')
   if(v!==null&&k==='col')requireEdit(typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v),'Warna tidak valid')
   if(v!==null&&k==='ff')requireEdit(typeof v==='string'&&(['biasa','anton','bebas','playfair','pacifico','mono'].includes(v)||/^[A-Za-z0-9][A-Za-z0-9 +\-]{0,79}$/.test(v)),'Font tidak dikenal')
-  if(['bold','italic','under','strike','bg','align','motion','camera','focusWord','layered','shadow'].includes(k))requireEdit(c.type==='text',k+' hanya untuk klip teks')
+  if(['bold','italic','under','strike','bg','align','motion','camera','focusWord','layered','shadow','weight','spacing','leading'].includes(k))requireEdit(c.type==='text',k+' hanya untuk klip teks')
   if(v!==null&&['bold','italic','under','strike'].includes(k))requireEdit(typeof v==='boolean','Gaya teks tidak valid')
   if(v!==null&&['rx','ry','z'].includes(k))compatible(k)
   if(v!==null&&c.type==='fx'&&(k==='x'||k==='y'))requireEdit(isCamera(c),'Posisi pada efek hanya untuk Kamera')

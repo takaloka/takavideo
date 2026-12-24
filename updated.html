@@ -973,12 +973,13 @@ function paintText(c,t,oc=off.getContext('2d')){
  const lt=t-c.start,own=c.ain||c.aout,a=own?1:playing?Math.min(1,lt/.35,(c.dur-lt)/.35):1,A=own?anim(c,t):{a:1,dx:0,dy:0,s:1,rot:0};
  if(c.motion){paintKinetic(oc,c,tbox(c),lt,A);return}
  if(c.autoCaption){paintCaption(oc,c,tbox(c),lt,A,!own&&(playing||rec));return}
- const b=tbox(c);oc.save();oc.globalAlpha=clamp(a*A.a*clamp(c.op??1,0,1),0,1);oc.font=b.font;oc.textAlign=b.align;oc.textBaseline='alphabetic';
+ const b=tbox(c);oc.save();oc.globalAlpha=clamp(a*A.a*clamp(c.op??1,0,1),0,1);oc.font=b.font;textSpacing(oc,c,b.fs);oc.textAlign=b.align;oc.textBaseline='alphabetic';
  const y=b.y+(1-clamp(a,0,1))*16;
  oc.translate(b.x+A.dx,y+A.dy);oc.rotate(A.rot);oc.scale(A.s,A.s);
- paintTextPlate(oc,c,c.name,0,0,b.fs,b.align,'alphabetic');
+ const slip=b.align==='left'?0:b.align==='right'?b.gap:b.gap/2;
+ b.lines.forEach((s,i)=>paintTextPlate(oc,c,s,slip,i*b.lead,b.fs,b.align,'alphabetic'));
  oc.shadowColor='rgba(0,0,0,'+.533*(c.shadow??1)+')';oc.shadowBlur=18;oc.shadowOffsetY=2;oc.fillStyle=c.col||'#fff';
- oc.fillText(c.name,0,0);paintTextMarks(oc,c,c.name,0,0,b.fs,b.align,'alphabetic');
+ b.lines.forEach((s,i)=>{oc.fillText(s,slip,i*b.lead);paintTextMarks(oc,c,s,slip,i*b.lead,b.fs,b.align,'alphabetic')});
  oc.restore();
 }
 function render(){
@@ -1022,15 +1023,16 @@ function render(){
 }
 /* ---------- text on the preview: move and resize ---------- */
 const FL=new Set();
-function fontLoad(F,c){if(!F)return;const key=F.k+(c?.bold?'b':'')+(c?.italic?'i':'');if(FL.has(key))return;FL.add(key);faceReady(F,c).then(()=>render()).catch(()=>FL.delete(key))}
+function fontLoad(F,c){if(!F)return;const key=F.k+(c?.weight||(c?.bold?'b':''))+(c?.italic?'i':'');if(FL.has(key))return;FL.add(key);faceReady(F,c).then(()=>render()).catch(()=>FL.delete(key))}
 function tbox(c){
  c=keyedClip(c,S.t)
  if(c.motion){for(const key of motionFonts(c))fontLoad(textFont(key),c);return kineticLayout(oc,c,W,H)}
  if(c.autoCaption){fontLoad(textFont(c.ff),c);return captionLayout(oc,c,W,H,S.t-c.start)}
  const F=textFont(c.ff),fs=Math.round(Math.min(W,H)*(c.sz||.08)),font=textFaceCss(c,F,fs),align=textAlignOf(c);fontLoad(F,c);
- oc.save();oc.font=font;const w=oc.measureText(c.name).width;oc.restore();
+ const lines=c.name.split('\n'),gap=(c.spacing||0)*fs,lead=fs*(c.leading??1.1);
+ oc.save();oc.font=font;textSpacing(oc,c,fs);const w=Math.max(...lines.map(s=>oc.measureText(s).width))-gap;oc.restore();
  const x=W*(c.x??.5),y=H*(c.y??.88),pad=c.bg?fs*.22:0,edge=textEdges(align,x,w);
- return{font,fs,x,y,w,align,l:edge.l-pad,r:edge.r+pad,t:y-fs*.85-(c.bg?fs*.12:0),b:y+fs*.25+(c.bg?fs*.12:0)};
+ return{font,fs,x,y,w,align,lines,lead,gap,l:edge.l-pad,r:edge.r+pad,t:y-fs*.85-(c.bg?fs*.12:0),b:y+lead*(lines.length-1)+fs*.25+(c.bg?fs*.12:0)};
 }
 const cpt=e=>{const r=cv.getBoundingClientRect(),s=Math.min(r.width/W,r.height/H);return{x:(e.clientX-r.left-(r.width-W*s)/2)/s,y:(e.clientY-r.top-(r.height-H*s)/2)/s}};
 function hitText(p){

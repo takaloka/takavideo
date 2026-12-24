@@ -561,7 +561,7 @@ function paintProperties(){
  }
  function spaceFields(p){
   keyed(p,'Kedalaman','z')
-  keyed(p,'Miring depan belakang','rx','°',1,0,[-85,85]);keyed(p,'Miring kiri kanan','ry','°',1,0,[-85,85])
+  keyed(p,'Miring X','rx','°',1,0,[-85,85]);keyed(p,'Miring Y','ry','°',1,0,[-85,85])
  }
  function choices(p,items,value,fn){
   const box=elementAt(p,'div','choices')
@@ -691,7 +691,7 @@ function paintProperties(){
    if(mixReset)mix.head.append(mixReset)
    keyed(mix,'Opasitas','op')
   }else if(sub==='Latar'){
-   if(c.type==='media')paintPersonPanel(c,flatGroup)
+   if(c.type==='media')paintPersonPanel(c,flatGroup,dropdown)
    const p=flatGroup('Chroma key',['ck'])
    dropdown(p.head,'chromaColor','Chroma key',[['','Mati'],...KEYC],c.ck?.c||'',k=>{if(k)c.ck={c:k,t:c.ck?.t??.4};else delete c.ck})
    p.head.classList.add('keyAlign')
@@ -888,8 +888,11 @@ function paintProperties(){
    putKey(c,'sz',clamp(+v/100,.02,.3))
   })
   fontLine.lastElementChild.classList.add('sizePicker')
+  const weightRow=textSplit('Ketebalan',['weight'])
+  dropdown(weightRow,'fontWeight','Ketebalan',[['','Bawaan'],...[100,200,300,400,500,600,700,800,900].map(n=>[String(n),String(n)])],String(c.weight||''),v=>{if(v)c.weight=+v;else delete c.weight})
+  const weightReset=weightRow.querySelector(':scope > button')
+  if(weightReset)weightRow.append(weightReset)
   textColor(textSplit('Warna',['col']),c.col||'#ffffff',k=>c.col=k)
-  range(textSplit('Bayangan',['shadow']),'Kekuatan',(c.shadow??1)*100,0,100,v=>{if(v>=100)delete c.shadow;else c.shadow=v/100})
   const latar=textSplit('Latar teks',['bg'])
   const bgHex=c.bg||''
   const bgBox=swatches(latar,TC,bgHex,k=>c.bg=k,'Latar teks')
@@ -904,6 +907,10 @@ function paintProperties(){
   bgCustom.setAttribute('aria-haspopup','dialog');bgCustom.setAttribute('aria-expanded','false');bgCustom.setAttribute('aria-controls','textColorMenu')
   paintCustomSwatch(bgCustom,bgHex||'#ffffff')
   if(!c.bg)bgCustom.setAttribute('aria-pressed','false')
+  const setting=flatGroup('Jarak',['spacing','leading'])
+  range(setting,'Huruf',(c.spacing||0)*100,-15,150,v=>{if(v)c.spacing=v/100;else delete c.spacing})
+  if(!c.motion&&c.name.includes('\n'))range(setting,'Baris',(c.leading??1.1)*100,60,300,v=>c.leading=v/100)
+  range(flatGroup('Bayangan',['shadow']),'Kekuatan',(c.shadow??1)*100,0,100,v=>{if(v>=100)delete c.shadow;else c.shadow=v/100})
   const keys=['sz','x','y','rot','op'],placeHead=textSplit('Transformasi',keys)
   keyButtons(placeHead,c,keys,'Transformasi',change)
   const place=elementAt(body,'div','fields textBlock')
@@ -917,7 +924,7 @@ function paintProperties(){
   const spec=FX_TUNE[c.name]||[],p=flatGroup(c.name,c.tune?['tune']:[])
   if(isCamera(c)){
    keyed(p,'Geser X','x','%',100,.5);keyed(p,'Geser Y','y','%',100,.5);keyed(p,'Mendekat','z','%',100,0,[-1,.8])
-   keyed(p,'Ayun atas bawah','rx','°',1,0,[-80,80]);keyed(p,'Ayun kiri kanan','ry','°',1,0,[-80,80])
+   keyed(p,'Ayun X','rx','°',1,0,[-80,80]);keyed(p,'Ayun Y','ry','°',1,0,[-80,80])
   }
   for(const [key,label,fallback,min,max,suffix] of spec){
    range(p,label,c.tune?.[key]??fallback,min,max,v=>{c.tune={...c.tune,[key]:key==='count'||key==='bits'?Math.round(v):v}},suffix,1)
